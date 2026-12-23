@@ -18,6 +18,20 @@ const DEF = {
     put(cyl(0.006, 0.006, 0.24, 6, K), 0.03, 0.0, -0.56, 1.4, 0, 0.1), put(cyl(0.006, 0.006, 0.24, 6, K), -0.03, 0.0, -0.56, 1.4, 0, -0.1)] },
 };
 export const gunMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 });
+/** gun skins are painted over the whole gun, following its length */
+const PAINT = {
+  bagh: 'float w = sin(p.y * 60. + sin(p.z * 26.) * 2.2) * .5 + p.z * 34.; c = mix(vec3(.80, .27, .03), vec3(.012, .009, .007), smoothstep(.15, .45, sin(w)));',
+  padma: 'float w = p.z * 9. + sin(p.y * 40. + p.z * 22.) * .5; c = mix(vec3(.004, .025, .09), vec3(.01, .36, .45), .5 + .5 * sin(w)); c = mix(c, vec3(.75, .92, .86), smoothstep(.93, .99, sin(w)));',
+  agun: 'float w = -p.z * 1.5 + sin(p.y * 46. + p.z * 30.) * .12 + sin(p.z * 70.) * .05; c = mix(vec3(.03, .004, .003), vec3(.75, .05, .01), smoothstep(-.1, .3, w)); c = mix(c, vec3(1., .5, .03), smoothstep(.35, .85, w));',
+};
+const paints = {};
+function paint(skin) {
+  if (!PAINT[skin]) return gunMaterial; if (paints[skin]) return paints[skin]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.34 }); m.customProgramCacheKey = () => 'gun-' + skin;
+  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 p = vG, c; ${PAINT[skin]} float dark = step(max(vColor.r, max(vColor.g, vColor.b)), .0095); diffuseColor.rgb = mix(c, diffuseColor.rgb, dark * .9); }`); };
+  return (paints[skin] = m);
+}
+/** white side view of a gun, for the screen */
+export function gunIcon(id, w = 150, h = 52) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), G = gunGeo(id), p = G.attributes.position, n = G.index ? G.index.count : p.count; G.computeBoundingBox(); const b = G.boundingBox, k = Math.min((c.width - 8) / (b.max.z - b.min.z), (c.height - 8) / (b.max.y - b.min.y)), X = i => c.width / 2 + ((b.min.z + b.max.z) / 2 - p.getZ(i)) * -k, Y = i => c.height / 2 + ((b.min.y + b.max.y) / 2 - p.getY(i)) * k; g.fillStyle = '#eef1e6'; g.strokeStyle = '#eef1e6'; g.beginPath(); for (let i = 0; i < n; i += 3) { const [q, r, s] = [0, 1, 2].map(j => (G.index ? G.index.getX(i + j) : i + j)); g.moveTo(X(q), Y(q)); g.lineTo(X(r), Y(r)); g.lineTo(X(s), Y(s)); g.closePath(); } g.fill('nonzero'); g.stroke(); return c.toDataURL(); }
 const cache = {};
 export const gunGeo = id => (cache[id] ||= merge(DEF[id].parts()));
-export function makeGun(id) { const m = new THREE.Mesh(gunGeo(id), gunMaterial); m.castShadow = true; m.userData = { fore: new THREE.Vector3(...DEF[id].fore), muzzle: new THREE.Vector3(...DEF[id].muzzle) }; return m; }
+export function makeGun(id, skin) { const m = new THREE.Mesh(gunGeo(id), paint(skin)); m.castShadow = true; m.userData = { fore: new THREE.Vector3(...DEF[id].fore), muzzle: new THREE.Vector3(...DEF[id].muzzle) }; return m; }

@@ -1,7 +1,7 @@
 {
-  "name": "deatwish-battle-zone",
+  "name": "final-rush",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host",
@@ -9,7 +9,8 @@
     "preview": "vite preview --host",
     "test": "node --test test/*.test.js",
     "smoke": "node test/smoke.mjs",
-    "onefile": "vite build && node tools/onefile.mjs"
+    "onefile": "vite build && node tools/onefile.mjs",
+    "apk": "vite build && tools/android/build.sh"
   },
   "dependencies": {
     "@fontsource/anek-bangla": "^5.3.1",

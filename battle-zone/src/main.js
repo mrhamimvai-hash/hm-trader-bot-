@@ -12,29 +12,30 @@ import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
 import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { QUALITY } from './view/quality.js';
 import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js';
+import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { showProfile, openPanel, today, COIN } from './ui/lobby.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
 const $ = s => document.querySelector(s), HZ = 60, STEP = 1 / HZ, KEY = 'dw_battle_zone_v1';
-const save = { char: 'rudra', sens: 1, sound: true, quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', matches: 0, wins: 0, kills: 0 };
+const save = { char: 'rudra', sens: 1, sound: true, quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', matches: 0, wins: 0, kills: 0, lang: 'bn', hud: {}, p: fresh(today()) };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is blocked: play without saving */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
-if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid';
+if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
 let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'br', state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0;
 
 const fail = msg => { $('#load').hidden = false; $('#load').style.opacity = 1; $('#loadtext').textContent = msg; };
 async function boot() {
   const canvas = $('#view');
-  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return fail('এই ব্রাউজারে 3D চলছে না। Chrome আপডেট করে আবার চেষ্টা করো।'); }
+  try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return fail(t('এই ব্রাউজারে 3D চলছে না। Chrome আপডেট করে আবার চেষ্টা করো।')); }
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
-  camera = new THREE.PerspectiveCamera(62, 1, 0.08, 1500); controls = new Controls(document, canvas); hud = new Hud(); audio.setSound(save.sound); controls.sens = save.sens;
-  try { assets = await loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; }); } catch (e) { console.error(e); return fail('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।'); }
+  camera = new THREE.PerspectiveCamera(62, 1, 0.08, 1500); controls = new Controls(document, canvas); hud = new Hud(); audio.setSound(save.sound); controls.sens = save.sens; controls.onRest = () => applyLayout(save.hud); applyLayout(save.hud); document.body.classList.toggle('touch', controls.touch);
+  try { assets = await loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; }); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
   await Promise.all([document.fonts.load('800 40px "Anek Bangla"', 'গ্রাম'), document.fonts.load('500 20px "Anek Bangla"', 'গ্রাম')]).catch(() => {});
-  $('#loadtext').textContent = 'গ্রাম সাজানো হচ্ছে'; await new Promise(r => setTimeout(r, 30));
+  $('#loadtext').textContent = t('গ্রাম সাজানো হচ্ছে'); await new Promise(r => setTimeout(r, 30));
   world = createWorld(7); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
-  setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(t => { last = t; requestAnimationFrame(loop); });
+  setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.models); fx = new Effects(scene, assets.tex); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
+  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8;
@@ -42,36 +43,42 @@ function resize() {
 }
 
 // ---------------------------------------------------------------- lobby
-const spot = { x: 5, z: 20 };
-function lobby() { state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; $('#record').innerHTML = `ম্যাচ <b>${save.matches}</b> · জয় <b>${save.wins}</b> · কিল <b>${save.kills}</b>`; pick(save.char); }
+const spot = { x: -1, z: 21 };
+function lobby() { state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
+const face = id => window.__FILES?.[`ui/${id}.webp`] || `${import.meta.env.BASE_URL}ui/${id}.webp`;
 function pick(id) {
-  save.char = id; keep(); const c = CHARS[id]; $('#lobby').style.setProperty('--c', '#' + c.color.toString(16)); $('#cname').textContent = c.name; $('#crole').textContent = c.role; $('#cskill').textContent = c.skill; $('#cdesc').textContent = c.desc; for (const b of $('#chars').children) b.classList.toggle('on', b.dataset.id === id);
-  hero?.dispose(); hero = actors.make(id); hero.mode = 'show'; hero.p = { id: -1, char: id, x: spot.x, y: world.height(spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, yaw: 2.75, pitch: 0, alive: true, state: 'ground', weapons: [{ id: id === 'eagle' ? 'sr' : id === 'maya' ? 'sg' : 'ar' }, null], cur: 0, lastShot: -9, reloadT: 0, healT: 0 };
+  save.char = id; keep(); const c = CHARS[id]; $('#lobby').style.setProperty('--c', '#' + c.color.toString(16)); $('#cname').textContent = t(c.name); $('#crole').textContent = t(c.role); $('#cskill').textContent = t(c.skill); $('#cdesc').textContent = t(c.desc); showProfile(save, face(id)); for (const b of $('#chars').children) { b.classList.toggle('on', b.dataset.id === id); b.querySelector('b').textContent = t(CHARS[b.dataset.id].name); }
+  if (!actors) return; hero?.dispose(); hero = actors.make(id); hero.skin = save.p.skin; hero.mode = 'show'; hero.p = { id: -1, char: id, x: spot.x, y: world.height(spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, yaw: 2.75, pitch: 0, alive: true, state: 'ground', weapons: [{ id: id === 'eagle' ? 'sr' : id === 'maya' ? 'sg' : 'ar' }, null], cur: 0, lastShot: -9, reloadT: 0, healT: 0 };
 }
 function bindUi() {
-  for (const [id, c] of Object.entries(CHARS)) { const b = document.createElement('button'); b.dataset.id = id; b.style.setProperty('--c', '#' + c.color.toString(16)); b.innerHTML = `<u></u><span><b>${c.name}</b><i>${c.role}</i></span>`; b.onclick = () => { audio.unlock(); audio.play('ui'); pick(id); }; $('#chars').append(b); }
+  for (const [id, c] of Object.entries(CHARS)) { const b = document.createElement('button'); b.dataset.id = id; b.style.setProperty('--c', '#' + c.color.toString(16)); b.innerHTML = `<img src="${face(id)}" alt=""><b></b>`; b.onclick = () => { audio.unlock(); audio.play('ui'); pick(id); }; $('#chars').append(b); }
   for (const b of $('#modes').children) b.onclick = () => { audio.unlock(); audio.play('ui'); mode = b.dataset.mode; for (const o of $('#modes').children) o.classList.toggle('on', o === b); };
-  $('#start').onclick = () => start(); $('#again').onclick = () => start(); $('#tolobby').onclick = lobby; $('#leave').onclick = e => { const b = e.target; if (b.dataset.sure) { clearTimeout(+b.dataset.sure); calm(b); lobby(); } else { b.textContent = 'সত্যিই বের হবে?'; b.dataset.sure = setTimeout(calm, 2500, b); } };
+  $('#start').onclick = () => start(); $('#again').onclick = () => start(); $('#tolobby').onclick = lobby; $('#leave').onclick = e => { const b = e.target; if (b.dataset.sure) { clearTimeout(+b.dataset.sure); calm(b); lobby(); } else { b.textContent = t('সত্যিই বের হবে?'); b.dataset.sure = setTimeout(calm, 2500, b); } };
+  for (const k of ['store', 'missions', 'record']) $('#m-' + k).onclick = () => { audio.unlock(); audio.play('ui'); openPanel(k, save, ok => { keep(); if (ok) audio.play('pickup'); if (state === 'lobby') pick(save.char); }); };
+  $('#profile').onclick = () => { $('#settings').hidden = false; $('#nick').focus(); }; $('#nick').value = save.p.name; $('#nick').oninput = e => { save.p.name = e.target.value.trim(); keep(); showProfile(save, face(save.char)); };
+  const edit = () => { $('#settings').hidden = true; if (match) return; openEditor(save.hud, l => { save.hud = clean(l); keep(); }); hud.demo(); }; $('#m-hud').onclick = $('#edithud').onclick = edit;
+  const speak = l => { save.lang = l; setLang(l); keep(); translatePage(); hud.last = {}; for (const b of $('#lset').children) b.classList.toggle('on', b.dataset.l === getLang()); for (const b of $('#qset').children) b.textContent = t(QUALITY[b.dataset.id].name); if (state === 'lobby') pick(save.char); };
+  for (const b of $('#lset').children) b.onclick = () => speak(b.dataset.l); $('#langs').onclick = () => speak(getLang() === 'bn' ? 'en' : 'bn');
   $('#opensettings').onclick = () => { $('#settings').hidden = false; }; $('#closesettings').onclick = () => { $('#settings').hidden = true; };
-  for (const [id, q] of Object.entries(QUALITY)) { const b = document.createElement('button'); b.textContent = q.name; b.classList.toggle('on', id === save.quality); b.onclick = () => { save.quality = id; keep(); for (const o of $('#qset').children) o.classList.toggle('on', o === b); buildScene(); resize(); pick(save.char); }; $('#qset').append(b); }
-  $('#sens').value = save.sens; $('#sens').oninput = e => { controls.sens = save.sens = +e.target.value; keep(); }; $('#sound').checked = save.sound; $('#sound').onchange = e => { save.sound = e.target.checked; audio.unlock(); audio.setSound(save.sound); keep(); };
+  for (const [id, q] of Object.entries(QUALITY)) { const b = document.createElement('button'); b.dataset.id = id; b.textContent = t(q.name); b.classList.toggle('on', id === save.quality); b.onclick = () => { save.quality = id; keep(); for (const o of $('#qset').children) o.classList.toggle('on', o === b); buildScene(); resize(); pick(save.char); }; $('#qset').append(b); }
+  speak(save.lang); $('#sens').value = save.sens; $('#sens').oninput = e => { controls.sens = save.sens = +e.target.value; keep(); }; $('#sound').checked = save.sound; $('#sound').onchange = e => { save.sound = e.target.checked; audio.unlock(); audio.setSound(save.sound); keep(); };
   $('#mini').onclick = toggleMap; $('#closemap').onclick = toggleMap; $('#map canvas').onpointerdown = e => { const r = e.target.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 480 - 240, z = ((e.clientY - r.top) / r.height) * 480 - 240; marker = marker && Math.hypot(marker.x - x, marker.z - z) < 9 ? null : { x, z, y: Math.max(0, world.height(x, z)) }; fx.mark(marker); audio.play('ui'); };
 }
-const calm = b => { delete b.dataset.sure; b.textContent = 'বের হও'; };
+const calm = b => { delete b.dataset.sure; b.textContent = t('বের হও'); };
 function toggleMap() { const m = $('#map'); m.hidden = !m.hidden; if (!m.hidden) { document.exitPointerLock?.(); controls.release(); } }
 
 // ---------------------------------------------------------------- match
 function start() {
   audio.unlock(); hero?.dispose(); hero = null; actors.clear(); fx.reset(); marker = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
-  match = createMatch({ mode, seed: (Math.random() * 1e9) | 0, char: save.char }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z };
+  match = createMatch({ mode, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়') }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z };
   const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
-  hud.note(mode === 'br' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে', 5000);
+  hud.note(t(mode === 'br' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
 }
 function finish(win) {
-  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; keep(); audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
-  const s = Math.round(match.time), r = $('#result'); r.hidden = false; r.classList.toggle('win', win); $('#rsmall').textContent = win ? 'শেষ পর্যন্ত টিকে গেছ' : me.hitBy != null && match.time - me.lastHit < 6 ? `${match.players[me.hitBy].name} তোমাকে হারিয়েছে` : 'জোন তোমাকে হারিয়েছে'; $('#rplace').textContent = win ? 'তুমিই রাজা!' : `${me.place} নম্বর`; $('#rstats').innerHTML = [[me.kills, 'কিল'], [Math.round(me.dealt), 'ড্যামেজ'], [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'টিকে ছিলে']].map(([a, b]) => `<div><b>${a}</b><span>${b}</span></div>`).join('');
+  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place, time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
+  const s = Math.round(match.time), r = $('#result'); r.hidden = false; r.classList.toggle('win', win); $('#rsmall').textContent = win ? t('শেষ পর্যন্ত টিকে গেছ') : me.hitBy != null && match.time - me.lastHit < 6 ? t('{0} তোমাকে হারিয়েছে', match.players[me.hitBy].name) : t('জোন তোমাকে হারিয়েছে'); $('#rplace').textContent = win ? t('ফাইনাল জয়!') : t('{0} নম্বর', me.place); $('#rstats').innerHTML = [[me.kills, 'কিল'], [Math.round(me.dealt), 'ড্যামেজ'], [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'টিকে ছিলে']].map(([a, b]) => `<div><b>${a}</b><span>${t(b)}</span></div>`).join('');
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -85,16 +92,16 @@ function handle(events) {
     switch (e.t) {
       case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (a) { a.kick = 1; if (e.w === 'fist') { a.now?.stop(); a.now = null; a.play('Punch_Right', 0.05); a.swingT = 0.45; } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
       case 'hit': if (e.by === 0 && !own) { hud.hit(e, project(e.at)); audio.play(e.head ? 'head' : 'hit'); } if (own) { const by = match.players[e.by]; audio.play('hurt'); shake = 0.6; hud.hurt(controls.yaw - Math.atan2(me.x - by.x, me.z - by.z)); } break;
-      case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(e.head ? `হেডশট! ${me.kills} কিল` : `${me.kills} কিল`); } break;
-      case 'pickup': if (own) { audio.play('pickup'); hud.note(`${ITEMS[e.item]} পেলে`, 1300); } break;
+      case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
+      case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
       case 'reload': audio.play('reload', own ? undefined : ear(p)); break;
-      case 'empty': if (own) { audio.play('empty'); hud.note('গুলি শেষ', 900); } break;
-      case 'land': audio.play('land', ear(p)); fx.puff(p.x, p.y + 0.1, p.z, 10, [0.5, 0.42, 0.3, 0.5], { up: 0.5, size: 0.35 }); if (own && e.first) hud.note('বাড়ির ভেতর গান খোঁজো', 3000); break;
+      case 'empty': if (own) { audio.play('empty'); hud.note(t('গুলি শেষ'), 900); } break;
+      case 'land': audio.play('land', ear(p)); fx.puff(p.x, p.y + 0.1, p.z, 10, [0.5, 0.42, 0.3, 0.5], { up: 0.5, size: 0.35 }); if (own && e.first) hud.note(t('বাড়ির ভেতর গান খোঁজো'), 3000); break;
       case 'chute': case 'jump': audio.play('chute', ear(p)); break;
       case 'heal': if (own) audio.play('heal'); break;
-      case 'skill': audio.play('skill', own ? undefined : ear(p)); if (own) hud.note(CHARS[e.char].skill, 1500); fx.puff(p.x, p.y + 1, p.z, 18, [...new THREE.Color(CHARS[e.char].color).toArray(), 0.8], { up: 1.2, grav: -1, size: 0.2, life: 0.8 }); break;
+      case 'skill': audio.play('skill', own ? undefined : ear(p)); if (own) hud.note(t(CHARS[e.char].skill), 1500); fx.puff(p.x, p.y + 1, p.z, 18, [...new THREE.Color(CHARS[e.char].color).toArray(), 0.8], { up: 1.2, grav: -1, size: 0.2, life: 0.8 }); break;
       case 'wall': audio.play('wall', ear(p)); break;
-      case 'zone': if (e.shrinking) { audio.play('zone'); hud.note('জোন ছোট হচ্ছে, সাদা বৃত্তে যাও'); } break;
+      case 'zone': if (e.shrinking) { audio.play('zone'); hud.note(t('জোন ছোট হচ্ছে, সাদা বৃত্তে যাও')); } break;
     }
   }
 }
@@ -145,7 +152,7 @@ function frame(dt) {
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else if (hero) {
     scene.fog.density = 0.0042;
-    const y = hero.p.y, a = Math.sin(time * 0.25) * 0.1; hero.update(hero.p, hero.p, dt, time); camera.fov = 34; camera.position.set(spot.x + Math.sin(a + 0.12) * 5.6, y + 1.35, spot.z + Math.cos(a + 0.12) * 5.6); camera.lookAt(spot.x, y + 1.02, spot.z); camera.updateProjectionMatrix(); sun.userData.follow(hero.p, { x: 0, z: -0.3 }); view.update(time, hero.p); fx.update(null, dt, time, camera);
+    const y = hero.p.y, a = Math.sin(time * 0.25) * 0.1; hero.update(hero.p, hero.p, dt, time); camera.fov = 34; camera.position.set(spot.x + Math.sin(a + 0.12) * 4.5, y + 1.3, spot.z + Math.cos(a + 0.12) * 4.5); camera.lookAt(spot.x, y + 0.9, spot.z); camera.updateProjectionMatrix(); sun.userData.follow(hero.p, { x: 0, z: -0.3 }); view.update(time, hero.p); fx.update(null, dt, time, camera);
   }
   if (quiet) return; composer ? composer.render() : renderer.render(scene, camera);
 }
@@ -156,6 +163,8 @@ function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = fals
 function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
-window.__dw = { manual: false, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
+window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
 let quiet = false;
+/** the back button of a phone; true when it closed or asked something here */
+window.__back = () => { for (const [box, button] of [['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };
 boot();

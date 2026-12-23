@@ -1,15 +1,19 @@
-# DEAT-WISH: Battle Zone
+# Final Rush
 
-ব্রাউজারে চলা 3D ব্যাটল রয়্যাল (ধাপ ১: একা বনাম ৯ বট)।
+3D ব্যাটল রয়্যাল, ব্রাউজার আর Android এ চলে (এখন: একা বনাম ৯ বট)।
 
 - `npm install`, তারপর `npm run dev` : চালানো
-- `npm test` : খেলার নিয়মের টেস্ট
+- `npm test` : খেলার নিয়ম, চরিত্র, ভাষা ও স্ক্রিন সাজানোর টেস্ট
 - `npm run build && npm run smoke -- laptop` (বা `phone`) : আসল ব্রাউজারে পুরো খেলা টেস্ট (Playwright লাগে)
+- `npm run onefile` : এক ফাইলের অফলাইন গেম, `dist/Final-Rush.html`
+- `KEY_PASS=... npm run apk` : Android অ্যাপ, `dist/Final-Rush.apk` (কী লাগবে দেখো `tools/android/build.sh` এ)
 
-`src/sim` খেলার নিয়ম (গ্রাফিক্স ছাড়া), `src/view` 3D, `src/ui` স্ক্রিন, কন্ট্রোল ও সাউন্ড, `tools/textures.py` টেক্সচার বানায়।
+`src/sim` খেলার নিয়ম (গ্রাফিক্স ছাড়া), `src/view` 3D, `src/ui` স্ক্রিন, কন্ট্রোল, ভাষা ও সাউন্ড। `tools/textures.py` টেক্সচার আর `tools/humans.py` চরিত্র বানায়।
+নতুন লেখা যোগ করলে কোডে বাংলায় লেখো, ইংরেজিটা `src/ui/lang.js` এ দাও (টেস্ট বাদ পড়া লেখা ধরে)।
 
 ## Credits
-- Characters: Quaternius (https://quaternius.com), CC0 1.0
+- People (bodies, skin, clothes, hair): MakeHuman community, CC0 1.0, from the npm package `ara3d-data`; vests, packs, helmets and pads were made for this game
+- Movement clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0
 - Normal maps (`public/tex/n_*`): @pmndrs/assets, CC0 1.0
 - Font: Anek Bangla, SIL Open Font License
 - Everything else (map, textures, guns, sounds, code) was made for this game.

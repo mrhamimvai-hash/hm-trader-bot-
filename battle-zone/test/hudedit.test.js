@@ -1,0 +1,3 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import { place, clean } from '../src/ui/hudedit.js';
+test('a dragged button stays on the screen, at any size', () => { for (const [x, y] of [[-50, -50], [9999, 9999], [400, 200]]) { const p = place(x, y, 80, 60, 1.8, 844, 390); assert.ok(p.x * 844 >= 72 - 1e-6 && p.x * 844 <= 844 - 72 + 1e-6 && p.y * 390 >= 54 - 1e-6 && p.y * 390 <= 390 - 54 + 1e-6); } });
+test('a broken saved layout does not break the game', () => { assert.deepEqual(clean(null), {}); assert.deepEqual(clean({ 'b-fire': { x: 'a', y: 1 }, nope: { x: 0.5, y: 0.5, s: 1, o: 1 }, 'b-jump': { x: 0.5, y: 2, s: 99, o: 0 } }), { 'b-jump': { x: 0.5, y: 1, s: 2, o: 0.15 } }); });

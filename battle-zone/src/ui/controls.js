@@ -20,10 +20,10 @@ export class Controls {
     const move = e => { const l = looks.get(e.pointerId); if (!l) return; this.look((e.clientX - l[0]) * 0.0058, (e.clientY - l[1]) * 0.0048); l[0] = e.clientX; l[1] = e.clientY; };
     pad.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse') return; this.touch = this.wasTouch = true; e.preventDefault();
-      if (e.clientX < innerWidth * 0.42 && id === null) { id = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.classList.add('on'); try { pad.setPointerCapture(id); } catch { /* pointer already gone */ } } else drag(e, pad);
+      if (e.clientX < innerWidth * 0.42 && id === null) { id = e.pointerId; ox = e.clientX; oy = e.clientY; base.style.left = ox + 'px'; base.style.top = oy + 'px'; base.style.right = base.style.bottom = 'auto'; base.classList.add('on'); try { pad.setPointerCapture(id); } catch { /* pointer already gone */ } } else drag(e, pad);
     });
     pad.addEventListener('pointermove', e => { if (e.pointerId !== id) return move(e); let x = e.clientX - ox, y = e.clientY - oy; const d = Math.hypot(x, y), m = Math.min(1, R / (d || 1)); x *= m; y *= m; this.stick.x = x / R; this.stick.y = y / R; knob.style.transform = `translate(${x}px,${y}px)`; });
-    const end = e => { looks.delete(e.pointerId); if (e.pointerId === id) { id = null; this.stick.x = this.stick.y = 0; knob.style.transform = ''; base.classList.remove('on'); } }; pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
+    const end = e => { looks.delete(e.pointerId); if (e.pointerId === id) { id = null; this.stick.x = this.stick.y = 0; knob.style.transform = ''; base.classList.remove('on'); this.onRest?.(); } }; pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end);
     for (const b of root.querySelectorAll('[data-act]')) {
       const a = b.dataset.act; b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); b.classList.add('down'); if (a === 'fire') { this.firing.add(e.pointerId); drag(e, b); } else if (a === 'ads') this.ads = !this.ads; else if (a === 'crouch') this.crouch = !this.crouch; else if (a === 'slot0' || a === 'slot1') this.once.slot = +a[4]; else this.press(a); });
       b.addEventListener('pointermove', move); const up = e => { b.classList.remove('down'); this.firing.delete(e.pointerId); looks.delete(e.pointerId); }; b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
