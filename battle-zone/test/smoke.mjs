@@ -1,8 +1,8 @@
-// Plays the built game in a real browser. Usage: node test/smoke.mjs [laptop|phone] [folder for screenshots]
+// Plays the built game in a real browser. Usage: node test/smoke.mjs [laptop|phone] [folder for screenshots]. GAME_URL plays another copy.
 import { createRequire } from 'node:module'; import { preview } from 'vite'; import { execSync } from 'node:child_process';
 const req = createRequire(import.meta.url); let pw; try { pw = req('playwright'); } catch { pw = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright'); }
 const kind = process.argv[2] || 'laptop', out = process.argv[3], errors = [], check = (ok, what) => { console.log(ok ? 'ok  ' : 'FAIL', kind, what); if (!ok) process.exitCode = 1; };
-const server = await preview({ preview: { port: kind === 'phone' ? 5301 : 5300, strictPort: true }, logLevel: 'silent' }), url = server.resolvedUrls.local[0];
+const server = await preview({ preview: { port: kind === 'phone' ? 5301 : 5300, strictPort: true }, logLevel: 'silent' }), url = process.env.GAME_URL || server.resolvedUrls.local[0];
 const b = await pw.chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 const ctx = await b.newContext(kind === 'phone' ? { viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true } : { viewport: { width: 1120, height: 630 } }), p = await ctx.newPage(); p.setDefaultTimeout(8000);
 p.on('pageerror', e => errors.push(e.stack)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
