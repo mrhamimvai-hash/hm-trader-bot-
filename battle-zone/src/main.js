@@ -6,11 +6,11 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson } from './sim/match.js';
-import { canSee } from './sim/bots.js';
+import { canSee } from './sim/bots.js'; import { carOf } from './sim/cars.js';
 import { createWorld } from './sim/world.js';
 import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
-import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { QUALITY } from './view/quality.js';
+import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars } from './view/cars.js'; import { QUALITY } from './view/quality.js';
 import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js';
 import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { showProfile, openPanel, today, COIN } from './ui/lobby.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
@@ -20,7 +20,7 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catc
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
-let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'br', state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0;
+let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0;
 
 const fail = msg => { $('#load').hidden = false; $('#load').style.opacity = 1; $('#loadtext').textContent = msg; };
 async function boot() {
@@ -35,7 +35,7 @@ async function boot() {
   setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
+  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8;
@@ -44,7 +44,7 @@ function resize() {
 
 // ---------------------------------------------------------------- lobby
 const spot = { x: -1, z: 21 };
-function lobby() { state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
+function lobby() { state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); cars.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
 const face = id => window.__FILES?.[`ui/${id}.webp`] || `${import.meta.env.BASE_URL}ui/${id}.webp`;
 function pick(id) {
   save.char = id; keep(); const c = CHARS[id]; $('#lobby').style.setProperty('--c', '#' + c.color.toString(16)); $('#cname').textContent = t(c.name); $('#crole').textContent = t(c.role); $('#cskill').textContent = t(c.skill); $('#cdesc').textContent = t(c.desc); showProfile(save, face(id)); for (const b of $('#chars').children) { b.classList.toggle('on', b.dataset.id === id); b.querySelector('b').textContent = t(CHARS[b.dataset.id].name); }
@@ -69,16 +69,16 @@ function toggleMap() { const m = $('#map'); m.hidden = !m.hidden; if (!m.hidden)
 
 // ---------------------------------------------------------------- match
 function start() {
-  audio.unlock(); hero?.dispose(); hero = null; actors.clear(); fx.reset(); marker = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
-  match = createMatch({ mode, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়') }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z };
+  audio.unlock(); hero?.dispose(); hero = null; actors.clear(); cars.clear(); fx.reset(); marker = null; watchYaw = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
+  match = createMatch({ mode: mode === 'training' ? mode : 'br', squad: mode === 'squad' ? 4 : 1, bots: mode === 'squad' ? 19 : 9, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়') }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z }; for (const c of match.cars) c.was = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
   const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
-  hud.note(t(mode === 'br' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
+  hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
 }
 function finish(win) {
-  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place, time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
-  const s = Math.round(match.time), r = $('#result'); r.hidden = false; r.classList.toggle('win', win); $('#rsmall').textContent = win ? t('শেষ পর্যন্ত টিকে গেছ') : me.hitBy != null && match.time - me.lastHit < 6 ? t('{0} তোমাকে হারিয়েছে', match.players[me.hitBy].name) : t('জোন তোমাকে হারিয়েছে'); $('#rplace').textContent = win ? t('ফাইনাল জয়!') : t('{0} নম্বর', me.place); $('#rstats').innerHTML = [[me.kills, 'কিল'], [Math.round(me.dealt), 'ড্যামেজ'], [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'টিকে ছিলে']].map(([a, b]) => `<div><b>${a}</b><span>${t(b)}</span></div>`).join('');
+  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place * (match.squad > 1 ? 2 : 1), time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
+  const s = Math.round(match.time), r = $('#result'); r.hidden = false; r.classList.toggle('win', win); $('#rsmall').textContent = win ? t(match.squad > 1 ? 'তোমার দল শেষ পর্যন্ত টিকে গেছে' : 'শেষ পর্যন্ত টিকে গেছ') : match.squad > 1 ? t('তোমার দলের সবাই শেষ') : me.hitBy != null && match.time - me.lastHit < 6 ? t('{0} তোমাকে হারিয়েছে', match.players[me.hitBy].name) : t('জোন তোমাকে হারিয়েছে'); $('#rplace').textContent = win ? t('ফাইনাল জয়!') : t('{0} নম্বর', me.place); $('#rstats').innerHTML = [[me.kills, 'কিল'], [Math.round(me.dealt), 'ড্যামেজ'], [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'টিকে ছিলে']].map(([a, b]) => `<div><b>${a}</b><span>${t(b)}</span></div>`).join('');
 }
 
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -93,6 +93,11 @@ function handle(events) {
       case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (a) { a.kick = 1; if (e.w === 'fist') { a.now?.stop(); a.now = null; a.play('Punch_Right', 0.05); a.swingT = 0.45; } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
       case 'hit': if (e.by === 0 && !own) { hud.hit(e, project(e.at)); audio.play(e.head ? 'head' : 'hit'); } if (own) { const by = match.players[e.by]; audio.play('hurt'); shake = 0.6; hud.hurt(controls.yaw - Math.atan2(me.x - by.x, me.z - by.z)); } break;
       case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
+      case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
+      case 'up': if (p.team === me.team) { audio.play('up'); hud.note(own ? t('{0} তোমাকে তুলেছে', match.players[e.by].name) : t('{0} উঠে দাঁড়িয়েছে', p.name)); } break;
+      case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
+      case 'crash': audio.play('crash', ear(e)); fx.puff(e.x, e.y, e.z, 10, [1, 0.75, 0.3, 1], { spread: 3, size: 0.06, life: 0.4, grav: 9 }); if (me.state === 'car' && carOf(match, me)?.hurt) shake = 1; break;
+      case 'boom': audio.play('boom', ear(e)); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
       case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
       case 'reload': audio.play('reload', own ? undefined : ear(p)); break;
       case 'empty': if (own) { audio.play('empty'); hud.note(t('গুলি শেষ'), 900); } break;
@@ -111,26 +116,36 @@ function project(p) { if (!p) return null; pv.set(p.x, p.y, p.z).project(camera)
 /** touch players get a gentle pull towards an enemy who is already near the crosshair */
 function assist(me, dt) {
   if (!controls.wasTouch || !controls.touch || me.state !== 'ground' || !(controls.firing.size || me.ads) || weaponOf(me).melee) return; let best = null, bs = 0.13;
-  for (const e of match.players) { if (e === me || !e.alive || e.state === 'plane' || Math.hypot(e.x - me.x, e.z - me.z) > 90) continue; const a = aimPoint(match, me, e), dy = Math.atan2(Math.sin(a.yaw - controls.yaw), Math.cos(a.yaw - controls.yaw)), dp = a.pitch - controls.pitch, s = Math.hypot(dy, dp); if (s < bs && canSee(match, me, e)) { bs = s; best = [dy, dp]; } }
+  for (const e of match.players) { if (e.team === me.team || !e.alive || e.state === 'plane' || Math.hypot(e.x - me.x, e.z - me.z) > 90) continue; const a = aimPoint(match, me, e), dy = Math.atan2(Math.sin(a.yaw - controls.yaw), Math.cos(a.yaw - controls.yaw)), dp = a.pitch - controls.pitch, s = Math.hypot(dy, dp); if (s < bs && canSee(match, me, e)) { bs = s; best = [dy, dp]; } }
   if (best) { const k = Math.min(1, dt * 7); controls.yaw += best[0] * k; controls.pitch += best[1] * k * 0.8; }
 }
 
 function simulate(dt) {
   const me = match.players[0]; assist(me, dt); acc += dt; let first = true;
   while (acc >= STEP) {
-    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch } = inp; held = { mx, mz, fire, ads, crouch }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
-    for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } handle(step(match, STEP, inp));
+    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, brake } = inp; held = { mx, mz, fire, ads, crouch, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
+    for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } for (const c of match.cars) Object.assign(c.was, { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); handle(step(match, STEP, inp));
   }
-  for (const p of match.players) { if (!p.alive || p.state !== 'ground' || !p.grounded) continue; const v = Math.hypot(p.vx, p.vz); if (v < 2.8) continue; stepT[p.id] = (stepT[p.id] || 0) + v * dt; if (stepT[p.id] > 2.1) { stepT[p.id] = 0; audio.play('step', p.id === 0 ? { d: 6, pan: 0 } : ear(p)); if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 }); } }
-  if (state === 'play' && !endT && match.mode === 'br' && (!me.alive || match.phase === 'over')) endT = me.alive ? 1.6 : 2.2;
-  if (endT > 0 && (endT -= dt) <= 0) finish(match.winner === 0);
+  for (const p of match.players) { if (!p.alive || p.down || p.state !== 'ground' || !p.grounded) continue; const v = Math.hypot(p.vx, p.vz); if (v < 2.8) continue; stepT[p.id] = (stepT[p.id] || 0) + v * dt; if (stepT[p.id] > 2.1) { stepT[p.id] = 0; audio.play('step', p.id === 0 ? { d: 6, pan: 0 } : ear(p)); if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 }); } }
+  if (state === 'play' && !endT && match.mode === 'br' && (match.phase === 'over' || !match.players.some(p => p.team === me.team && p.alive))) endT = me.alive ? 1.6 : 2.2;
+  if (endT > 0 && (endT -= dt) <= 0) finish(match.winTeam === me.team);
 }
+/** whom the camera follows: me, or after I am out, a mate who is still playing */
+const star = () => { const me = match.players[0]; return me.alive || deadCam < 2 ? me : match.players.find(p => p.team === me.team && p.alive) || me; };
+const carPose = c => { const k = acc / STEP, w = c.was || c; return { x: lerp(w.x, c.x, k), y: lerp(w.y, c.y, k), z: lerp(w.z, c.z, k), yaw: lerp(w.yaw, c.yaw, k) }; };
+const rideOf = p => { const c = carOf(match, p), g = cars.get(c.id); return { yaw: carPose(c).yaw, pitch: c.pitch, roll: c.roll, seat: c.seats.indexOf(p.id), wheel: g.userData.ring }; };
 let held = {};
 
 function placeCamera(dt) {
   const me = match.players[0], q = pos(me), yaw = controls.yaw, pitch = controls.pitch; let fov = 62; me.scoped = false;
-  if (!me.alive) { deadCam += dt; const a = me.yaw + deadCam * 0.25, x = q.x + Math.sin(a) * 4.5, z = q.z + Math.cos(a) * 4.5; camera.position.set(x, Math.max(world.height(x, z) + 0.6, q.y + 2.6), z); camera.lookAt(q.x, q.y + 0.6, q.z); }
-  else if (me.state !== 'ground') { const f = forward(yaw, pitch), d = me.state === 'plane' ? 30 : 7.5, y = me.state === 'plane' ? 5 : 1.6; camera.position.set(q.x - f.x * d, Math.max(q.y + y - f.y * d, Math.max(0, world.height(q.x - f.x * d, q.z - f.z * d)) + 0.7), q.z - f.z * d); camera.rotation.set(pitch, yaw, 0, 'YXZ'); fov = 68; eyeY = null; }
+  const w = star();
+  if (!me.alive && w !== me) { // watching a mate from behind
+    deadCam += dt; const s = pos(w), c = w.state === 'car', to = c ? carOf(match, w).yaw : w.yaw; watchYaw = watchYaw === null ? to : watchYaw + Math.atan2(Math.sin(to - watchYaw), Math.cos(to - watchYaw)) * Math.min(1, dt * 4); const v = orbit(s, watchYaw, -0.16, c ? 6.5 : 4.2, w.down ? 1 : 1.7); camera.position.set(v.x, v.y, v.z); camera.rotation.set(-0.16, watchYaw, 0, 'YXZ'); fov = 62;
+  } else if (!me.alive) { deadCam += dt; const a = me.yaw + deadCam * 0.25, x = q.x + Math.sin(a) * 4.5, z = q.z + Math.cos(a) * 4.5; camera.position.set(x, Math.max(world.height(x, z) + 0.6, q.y + 2.6), z); camera.lookAt(q.x, q.y + 0.6, q.z); }
+  else if (me.state === 'car') {
+    const c = carOf(match, me), a = carPose(c); if (performance.now() - controls.lookT > 900 && Math.abs(c.v) > 1.5) { const k = Math.min(1, dt * 2.6); controls.yaw += Math.atan2(Math.sin(a.yaw - controls.yaw), Math.cos(a.yaw - controls.yaw)) * k; controls.pitch += (-0.08 - controls.pitch) * k; }
+    const tilt = pitch - 0.14, v = orbit(a, yaw, tilt, 6.4, 1.9); camera.position.set(v.x, v.y, v.z); camera.rotation.set(tilt, yaw, 0, 'YXZ'); fov = 62 + Math.abs(c.v) * 0.7; eyeY = null; shake = Math.max(shake, Math.abs(c.v) * 0.008);
+  } else if (me.state !== 'ground') { const f = forward(yaw, pitch), d = me.state === 'plane' ? 30 : 7.5, y = me.state === 'plane' ? 5 : 1.6; camera.position.set(q.x - f.x * d, Math.max(q.y + y - f.y * d, Math.max(0, world.height(q.x - f.x * d, q.z - f.z * d)) + 0.7), q.z - f.z * d); camera.rotation.set(pitch, yaw, 0, 'YXZ'); fov = 68; eyeY = null; }
   else {
     eyeY = eyeY === null ? q.y : lerp(eyeY, q.y, Math.min(1, dt * 22)); const sp = weaponOf(me), ghost = { ...me, x: q.x, y: eyeY, z: q.z }; crouchK += ((me.crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 12); adsK += ((me.ads ? 1 : 0) - adsK) * Math.min(1, dt * 14); ghost.crouch = false; ghost.y -= 0.45 * crouchK; const a = cameraOf(match, ghost, yaw, pitch, false), b = cameraOf(match, ghost, yaw, pitch, true);
     camera.position.set(lerp(a.x, b.x, adsK), lerp(a.y, b.y, adsK), lerp(a.z, b.z, adsK)); camera.rotation.set(pitch, yaw, 0, 'YXZ'); me.scoped = me.ads && sp.scope && adsK > 0.7; fov = me.scoped ? 17 : lerp(62, 46, adsK); const v = Math.hypot(me.vx, me.vz); if (v > 7) fov += 6;
@@ -138,17 +153,19 @@ function placeCamera(dt) {
   camera.fov = me.scoped ? fov : lerp(camera.fov < 30 ? fov : camera.fov, fov, Math.min(1, dt * 14)); camera.updateProjectionMatrix(); controls.zoom = Math.min(1, camera.fov / 62); shake = Math.max(0, shake - dt * 3.2); if (shake > 0) { camera.rotation.z += Math.sin(time * 71) * shake * 0.008; camera.rotation.x += Math.sin(time * 93) * shake * 0.004; } $('#hud').classList.toggle('scoped', me.scoped);
 }
 let crouchK = 0, adsK = 0;
+/** a camera spot behind something, `up` metres above it, that never goes through walls or the ground */
+function orbit(q, yaw, pitch, d, up) { const f = forward(yaw, pitch), h = match.world.raycast(q.x, q.y + up, q.z, -f.x, -f.y, -f.z, d + 0.3), k = Math.max(0.4, Math.min(d, h.t - 0.3)), x = q.x - f.x * k, z = q.z - f.z * k; return { x, y: Math.max(q.y + up - f.y * k, world.height(x, z) + 0.35, 0.3), z }; }
 
 function loop(t) {
   requestAnimationFrame(loop); const raw = (t - last) / 1000, dt = Math.min(0.1, raw); last = t; if (document.hidden || window.__dw.manual) return; time += dt; frame(dt); adapt(raw);
 }
 function frame(dt) {
   if (match) {
-    simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
-    actors.sync(match.players, { pos, eye: camera.position, hide: me.scoped || (near && me.alive) ? 0 : -1 }, dt, match.time); fx.update(match, dt, time, camera); const c = me.alive ? pos(me) : me;
-    const f = forward(controls.yaw, 0); sun.userData.follow(c, f); view.update(time, me.state === 'ground' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : 0, me.state === 'plane' ? 1 : 0);
-    let hot = false; if (me.alive && me.state === 'ground') { const cam = cameraOf(match, me), w = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p !== me && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, w.t)); }
-    const sp = weaponOf(me); hud.update(match, me, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
+    simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); camera.updateMatrixWorld(); cars.sync(match, carPose, dt, fx); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
+    actors.sync(match.players, { pos, car: rideOf, eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
+    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0.85 : 0, jeep ? 0.75 + Math.abs(jeep.v) * 0.075 : 1);
+    let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
+    const sp = weaponOf(me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else if (hero) {
     scene.fog.density = 0.0042;
@@ -156,6 +173,7 @@ function frame(dt) {
   }
   if (quiet) return; composer ? composer.render() : renderer.render(scene, camera);
 }
+const headOf = p => { const q = pos(p); return project({ x: q.x, y: q.y + (p.down ? 0.8 : p.state === 'car' ? 1.5 : 2.05), z: q.z }); };
 /** Eagle's skill: a red marker over enemies, visible through walls */
 const tags = new Map();
 function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = false; return; } if (!s) { s = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xff4d3d, depthTest: false, transparent: true, fog: false })); s.renderOrder = 9; tags.set(p.id, s); } if (s.parent !== scene) scene.add(s); s.visible = true; const q = pos(p); s.position.set(q.x, q.y + 2.25, q.z); const k = Math.max(1, camera.position.distanceTo(s.position) / 14); s.scale.set(k, k * 1.4, k); }
@@ -163,7 +181,7 @@ function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = fals
 function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
-window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
+window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
 let quiet = false;
 /** the back button of a phone; true when it closed or asked something here */
 window.__back = () => { for (const [box, button] of [['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };

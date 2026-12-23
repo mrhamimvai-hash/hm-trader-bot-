@@ -1,5 +1,6 @@
 import { WEAPONS } from './config.js';
 import { clamp } from './rng.js';
+import { carNear, carOf } from './cars.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -12,19 +13,25 @@ export function canSee(m, a, b) {
   return m.world.raycast(a.x, eye(a), a.z, dx / d, dy / d, dz / d, d).t >= d - 0.05;
 }
 
+/** whom a squad member stays with: the first of the team still on their feet */
+const leadOf = (m, b) => (m.squad > 1 ? m.players.find(q => q.team === b.team && q.alive && !q.down) : null);
+
 /** decide what a bot presses this frame */
 export function botInput(m, b, dt) {
   const r = m.rnd, ai = b.ai ||= { think: r() * 0.25, foe: null, err: { x: 0, y: 0 }, strafe: 1, strafeT: 0, stuckT: 0, dodge: 0, px: 0, pz: 0, nerve: r.range(0.75, 1.25), wait: 0 };
   const out = { mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, direct: true };
 
+  if (b.down) { const h = m.players.find(q => q.team === b.team && q.alive && !q.down); if (h && dist(b, h) > 2) { out.yaw = Math.atan2(b.x - h.x, b.z - h.z); out.mz = 1; } return out; }
+  const lead = leadOf(m, b), human = lead && !lead.isBot && lead !== b;
   if (b.state === 'plane') {
+    if (human) { ai.drop = null; ai.hop = lead.state === 'plane' ? 0 : (ai.hop || 0) + dt; out.jump = ai.hop > 0.25 * b.id; return out; } // jump together with the player
     if (!ai.drop) { // choose a village, and jump when the plane is closest to it
       const q = m.plane, along = p => clamp((p.x - q.ox) * q.dx + (p.z - q.oz) * q.dz, -165, 165);
-      const P = m.world.places, p = P[(b.id + m.seed) % P.length], a = r() * 6.28; ai.drop = { x: p.x + Math.cos(a) * 16, z: p.z + Math.sin(a) * 16 }; ai.jumpAt = along(ai.drop) - 12 + r.range(-10, 10);
+      const P = m.world.places, p = P[((m.squad > 1 ? b.team : b.id) + m.seed) % P.length], a = r() * 6.28; ai.drop = { x: p.x + Math.cos(a) * 16, z: p.z + Math.sin(a) * 16 }; ai.jumpAt = along(ai.drop) - 12 + r.range(-10, 10);
     }
     out.jump = m.plane.s >= ai.jumpAt; return out;
   }
-  if (b.state !== 'ground') { const d = dist(b, ai.drop ||= { x: 0, z: 0 }); out.yaw = Math.atan2(b.x - ai.drop.x, b.z - ai.drop.z); out.mz = clamp(d / 8, 0, 1); return out; }
+  if (b.state !== 'ground' && b.state !== 'car') { if (human) ai.drop = { x: lead.x + Math.cos(b.id * 2.1) * 6, z: lead.z + Math.sin(b.id * 2.1) * 6 }; const d = dist(b, ai.drop ||= { x: 0, z: 0 }); out.yaw = Math.atan2(b.x - ai.drop.x, b.z - ai.drop.z); out.mz = clamp(d / 8, 0, 1); return out; }
 
   const gun = b.weapons[b.cur], armed = usable(gun) ? gun : b.weapons.find(usable);
   if (armed && armed !== gun) { out.slot = b.weapons.indexOf(armed); return out; }
@@ -33,24 +40,32 @@ export function botInput(m, b, dt) {
   if ((ai.think -= dt) <= 0) {
     ai.think = 0.22 + r() * 0.1; let best = null, bs = 1e9;
     for (const e of m.players) {
-      if (e === b || !e.alive || e.state === 'plane') continue;
+      if (e.team === b.team || !e.alive || e.state === 'plane') continue;
       const d = dist(b, e), noticed = b.hitBy === e.id && m.time - b.lastHit < 3, loud = m.time - e.lastShot < 1 && d < 60;
       if (m.time - (b.landT ?? -99) < 14 && !noticed) continue; // loot first
       if (d > (!armed ? 9 : m.time < 80 && !noticed ? 28 : 65)) continue;
       const off = Math.abs(wrap(Math.atan2(b.x - e.x, b.z - e.z) - b.yaw));
       if (!(off < 1.05 || d < 7 || noticed || loud)) continue;
-      const s = d - (ai.foe === e.id ? 12 : 0) - (noticed ? 20 : 0); if (s < bs && canSee(m, b, e)) { bs = s; best = e; }
+      const s = d - (ai.foe === e.id ? 12 : 0) - (noticed ? 20 : 0) + (e.down ? 40 : 0); if (s < bs && canSee(m, b, e)) { bs = s; best = e; }
     }
     if (best) { if (ai.foe !== best.id) { ai.foe = best.id; ai.wait = (0.35 + r() * 0.45) * ai.nerve; ai.spread = 0.09; } ai.seenT = m.time; ai.last = { x: best.x, z: best.z }; ai.sees = true; }
     else { ai.sees = false; if (m.time - (ai.seenT ?? -99) > 4) ai.foe = null; }
-    plan(m, b, ai, armed);
+    plan(m, b, ai, armed, lead);
   }
 
+  const car = carOf(m, b);
+  if (car) { // a passenger only shoots; everybody gets out when the leader does
+    if (!lead || lead === b || !car.seats.includes(lead.id)) { out.pickup = Math.abs(car.v) < 9; return out; }
+    const f = ai.foe == null ? null : m.players[ai.foe]; if (f?.alive && ai.sees) { fight(m, b, ai, f, armed, out, dt); out.mx = out.mz = 0; out.wall = false; } else out.yaw = b.yaw + wrap(car.yaw - b.yaw) * Math.min(1, dt * 4); return out;
+  }
+  if (b.helpId !== null) { out.crouch = true; return out; }
   const foe = ai.foe == null ? null : m.players[ai.foe];
   if (foe?.alive && (ai.sees || m.time - ai.seenT < 4)) fight(m, b, ai, foe, armed, out, dt);
   else {
     if (b.hp < 110 && b.medkits && m.time - b.lastHit > 2.5 && !b.healT && b.inZone !== false) out.heal = true;
     if (b.healT) { out.crouch = true; return out; }
+    if (ai.goal?.help != null) { const q = m.players[ai.goal.help]; if (!q.alive || !q.down) ai.goal = null; else { ai.goal.x = q.x; ai.goal.z = q.z; if (dist(b, q) < 1.6) { out.pickup = true; return out; } } }
+    if (ai.goal?.ride && carNear(m, b, 1.2)) { out.pickup = true; ai.goal = null; return out; }
     if (gun && gun.mag < WEAPONS[gun.id].mag * 0.5) out.reload = true;
     if (ai.goal && dist(b, ai.goal) > 0.8) {
       const h = steer(m, b, ai, Math.atan2(b.x - ai.goal.x, b.z - ai.goal.z), dt);
@@ -82,8 +97,17 @@ function fight(m, b, ai, foe, gun, out, dt) {
   if (b.walls && ai.sees && d > 6 && b.hp < 120 && m.time - b.lastHit < 0.6 && m.time - (b.wallT ?? -99) > 7 && r() < 0.05) out.wall = true;
 }
 
-function plan(m, b, ai, armed) {
+function plan(m, b, ai, armed, lead) {
   const r = m.rnd, z = m.zone; if (!z) return;
+  if (m.squad > 1) {
+    const mate = m.players.find(q => q !== b && q.team === b.team && q.alive && q.down && dist(b, q) < 60 && !m.players.some(h => h !== b && h.team === b.team && h.alive && !h.down && (h.isBot || h.helpId === q.id) && (h.helpId === q.id || dist(h, q) < dist(b, q) - 0.5)));
+    if (mate) { if (ai.goal?.help !== mate.id) ai.goal = { x: mate.x, z: mate.z, help: mate.id, until: m.time + 40 }; return; } if (ai.goal?.help != null) ai.goal = null;
+    if (lead && lead !== b) {
+      const c = carOf(m, lead); if (c && !c.dead && c.seats.includes(null) && dist(b, c) < 40 && Math.abs(c.v) < 8) { ai.goal = { x: c.x, z: c.z, ride: true, until: m.time + 6 }; return; } if (ai.goal?.ride) ai.goal = null;
+      const far = dist(b, lead); if ((lead.state === 'ground' || lead.state === 'car') && far > (armed ? 17 : 45) && b.inZone !== false) { const a = b.id * 2.1; ai.goal = { x: lead.x + Math.cos(a) * 5, z: lead.z + Math.sin(a) * 5, follow: true, until: m.time + 4 }; return; }
+      if (ai.goal?.follow && far < 9) ai.goal = null;
+    }
+  }
   const out = Math.hypot(b.x - z.nx, b.z - z.nz) > z.nr * 0.9;
   if (out && (z.wait < 22 || b.inZone === false) && armed || Math.hypot(b.x - z.x, b.z - z.z) > z.r - 4) {
     if (!ai.goal?.zone || Math.hypot(ai.goal.x - z.nx, ai.goal.z - z.nz) > z.nr) { const a = r() * 6.28, q = r() * z.nr * 0.7; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, zone: true }; }
@@ -96,6 +120,7 @@ function plan(m, b, ai, armed) {
   let best = null, bs = armed ? 45 : 140;
   for (const l of m.loot) { if (l.inside || ai.skip?.has(l.id) || Math.hypot(l.x - z.x, l.z - z.z) > z.r - 5) continue; const d = dist(b, l) + (WEAPONS[l.item] && !armed ? -20 : armed ? 0 : 60); if (d < bs && wants(l)) { bs = d; best = l; } }
   if (best) { ai.goal = { x: best.x, z: best.z, loot: best.id, until: m.time + 25 }; return; }
+  if (lead && lead !== b && b.inZone !== false) { if (!ai.goal && r() < 0.06) { const a = r() * 6.28; ai.goal = { x: lead.x + Math.cos(a) * 7, z: lead.z + Math.sin(a) * 7, until: m.time + 6 }; } return; }
   if (!ai.goal || m.time > ai.goal.until) { const a = r() * 6.28, q = Math.sqrt(r()) * z.nr * 0.85; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, until: m.time + 30 }; }
 }
 

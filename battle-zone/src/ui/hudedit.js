@@ -1,6 +1,6 @@
 import { t } from './lang.js';
 /** the parts of the screen a player can move, resize and fade */
-export const PARTS = ['mini', 'zone', 'stats', 'feed', 'guns', 'me', 'leave', 'base', 'b-fire', 'b-fire2', 'b-ads', 'b-jump', 'b-crouch', 'b-reload', 'b-heal', 'b-wall', 'b-skill'];
+export const PARTS = ['mini', 'zone', 'stats', 'feed', 'guns', 'me', 'leave', 'base', 'b-fire', 'b-fire2', 'b-ads', 'b-jump', 'b-crouch', 'b-reload', 'b-heal', 'b-wall', 'b-skill', 'team', 'b-exit', 'b-brake'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), num = v => typeof v === 'number' && Number.isFinite(v);
 /** centre of a part as a share of the screen, kept fully visible */
 export function place(cx, cy, w, h, s, W, H) { const a = Math.min((w * s) / 2, W / 2), b = Math.min((h * s) / 2, H / 2); return { x: clamp(cx, a, W - a) / W, y: clamp(cy, b, H - b) / H }; }
@@ -11,7 +11,7 @@ export function applyLayout(l) {
 /** the editing screen: drag a part, change its size and strength, then save */
 export function openEditor(saved, done) {
   const $ = s => document.querySelector(s), hud = $('#hud'), bar = $('#editbar'), size = $('#esize'), fade = $('#efade'); let l = structuredClone(saved), on = null, drag = null;
-  const was = hud.hidden, lobby = $('#lobby').hidden; hud.hidden = bar.hidden = false; $('#lobby').hidden = true; document.body.classList.add('editing'); hud.classList.remove('air', 'scoped'); applyLayout(l);
+  const was = hud.hidden, lobby = $('#lobby').hidden; hud.hidden = bar.hidden = false; $('#lobby').hidden = true; document.body.classList.add('editing'); hud.classList.remove('air', 'scoped', 'incar', 'out'); applyLayout(l);
   const now = id => { if (l[id]) return l[id]; const r = document.getElementById(id).getBoundingClientRect(); return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s: 1, o: 1 }; };
   const pick = id => { on = id; for (const p of PARTS) document.getElementById(p)?.classList.toggle('picked', p === id); size.disabled = fade.disabled = !id; if (id) { const v = now(id); size.value = v.s; fade.value = v.o; } $('#ehelp').textContent = id ? t('টেনে সরাও, নিচ থেকে মাপ বদলাও') : t('যেটা বদলাতে চাও, সেটায় চাপ দাও'); };
   const put = (id, v) => { const e = document.getElementById(id); l[id] = { ...v, ...place(v.x * innerWidth, v.y * innerHeight, e.offsetWidth, e.offsetHeight, v.s, innerWidth, innerHeight) }; applyLayout(l); };

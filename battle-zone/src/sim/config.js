@@ -22,5 +22,5 @@ export const ZONES = [
   { r: 12, wait: 20, shrink: 20, dps: 10 },
   { r: 0.5, wait: 12, shrink: 20, dps: 16 },
 ];
-export const BOT_NAMES = ['Shikari', 'Toofan', 'Nil Akash', 'Dada Bhai', 'Bijoy71', 'Kalo Bagh', 'Rongdhonu', 'Joddha', 'Pagla Raju', 'Meghna', 'Ustad', 'Badsha'];
+export const BOT_NAMES = ['Shikari', 'Toofan', 'Nil Akash', 'Dada Bhai', 'Bijoy71', 'Kalo Bagh', 'Rongdhonu', 'Joddha', 'Pagla Raju', 'Meghna', 'Ustad', 'Badsha', 'Shonar Tori', 'Jhor', 'Lathial', 'Sundori', 'Tufan Mail', 'Rokto Joba', 'Chil', 'Bajra'];
 export const HEAL_TIME = 3.5, HEAL_HP = 100, WALL_HP = 400, WALL_LIFE = 30;

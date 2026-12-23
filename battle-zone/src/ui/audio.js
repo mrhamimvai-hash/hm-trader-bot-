@@ -6,11 +6,16 @@ function burst(t, dur, vol, freq, q, type, to, dest) { const s = ac.createBuffer
 function tone(t, dur, vol, a, b, type, dest) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02); }
 /** pos: { d: metres away, pan: -1..1 } */
 export function play(name, pos = { d: 0, pan: 0 }) {
-  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') ? 'shot' : name === 'step' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
+  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
   switch (name) {
     case 'gun-ar': burst(t, 0.13, 0.75 * v, 3800, 0.6, 'lowpass', 500, D); burst(t, 0.35, 0.16 * v, 900, 0.5, 'lowpass', 180, D); tone(t, 0.09, 0.6 * v, 190, 55, 'triangle', D); break;
     case 'gun-sg': burst(t, 0.28, 1 * v, 2600, 0.5, 'lowpass', 250, D); burst(t, 0.6, 0.25 * v, 600, 0.5, 'lowpass', 120, D); tone(t, 0.2, 0.9 * v, 130, 38, 'triangle', D); burst(t + 0.35, 0.05, 0.12 * v, 2500, 2, 'bandpass', 0, D); burst(t + 0.48, 0.05, 0.14 * v, 1900, 2, 'bandpass', 0, D); break;
     case 'gun-sr': burst(t, 0.2, 1 * v, 5200, 0.5, 'lowpass', 500, D); burst(t, 1.3, 0.3 * v, 1100, 0.4, 'lowpass', 90, D); tone(t, 0.18, 0.9 * v, 210, 40, 'triangle', D); break;
+    case 'boom': burst(t, 0.5, 1.2 * v, 1800, 0.5, 'lowpass', 120, D); burst(t, 1.8, 0.6 * v, 420, 0.4, 'lowpass', 50, D); tone(t, 0.5, 1 * v, 95, 26, 'sine', D); break;
+    case 'crash': burst(t, 0.25, 0.7 * v, 1500, 0.7, 'bandpass', 300, D); burst(t + 0.03, 0.18, 0.3 * v, 4200, 2, 'bandpass', 1800, D); tone(t, 0.16, 0.5 * v, 120, 45, 'triangle', D); break;
+    case 'door': burst(t, 0.07, 0.4 * v, 900, 1, 'bandpass', 300, D); tone(t, 0.08, 0.3 * v, 140, 70, 'sine', D); break;
+    case 'down': tone(t, 0.3, 0.3, 330, 130, 'sawtooth', D); burst(t, 0.3, 0.3, 400, 0.8, 'lowpass', 100, D); break;
+    case 'up': [440, 660, 880].forEach((f, i) => tone(t + i * 0.09, 0.2, 0.2, f, f, 'triangle', D)); break;
     case 'fist': burst(t, 0.12, 0.3 * v, 700, 1, 'bandpass', 250, D); break;
     case 'empty': burst(t, 0.03, 0.25, 3200, 4, 'bandpass', 0, D); break;
     case 'reload': for (const [o, f] of [[0.1, 1800], [0.75, 1300], [1.5, 2400], [1.62, 1700]]) burst(t + o, 0.05, 0.28 * v, f, 3, 'bandpass', 0, D); break;
@@ -31,9 +36,9 @@ export function play(name, pos = { d: 0, pan: 0 }) {
     case 'ui': tone(t, 0.05, 0.12, 900, 1200, 'triangle', D); break;
   }
 }
-/** wind level 0..1 (loud while falling) and engine level 0..1 */
-export function air(wind, engine) { if (!hum) return; const t = ac.currentTime; hum.w.gain.setTargetAtTime(0.012 + wind * 0.3, t, 0.2); hum.f.frequency.setTargetAtTime(350 + wind * 900, t, 0.2); hum.e.gain.setTargetAtTime(engine * 0.12, t, 0.3); }
+/** wind level 0..1 (loud while falling) and engine level 0..1; rev makes the engine sound higher */
+export function air(wind, engine, rev = 1) { if (!hum) return; const t = ac.currentTime; hum.w.gain.setTargetAtTime(0.012 + wind * 0.3, t, 0.2); hum.f.frequency.setTargetAtTime(350 + wind * 900, t, 0.2); hum.e.gain.setTargetAtTime(engine * 0.12, t, 0.15); for (const [o, q] of hum.o) o.frequency.setTargetAtTime(q * rev, t, 0.12); hum.lp.frequency.setTargetAtTime(260 * Math.sqrt(rev), t, 0.12); }
 function ambience() {
-  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), e = ac.createGain(); s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 350; w.gain.value = 0.012; s.connect(f).connect(w).connect(out); s.start(); e.gain.value = 0; for (const q of [58, 61.5, 117]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(e); o.start(); } const lp = ac.createBiquadFilter(); lp.frequency.value = 260; e.connect(lp).connect(out); hum = { w, f, e };
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), e = ac.createGain(); s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 350; w.gain.value = 0.012; s.connect(f).connect(w).connect(out); s.start(); e.gain.value = 0; const os = []; for (const q of [58, 61.5, 117]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(e); o.start(); os.push([o, q]); } const lp = ac.createBiquadFilter(); lp.frequency.value = 260; e.connect(lp).connect(out); hum = { w, f, e, lp, o: os };
   const bird = () => { if (on && ac.state === 'running') { const n = 2 + Math.floor(Math.random() * 4), b = 2400 + Math.random() * 1800, t = ac.currentTime; for (let i = 0; i < n; i++) tone(t + i * 0.13, 0.09, 0.012, b * (1 + Math.random() * 0.15), b * 0.85, 'sine', out); } setTimeout(bird, 2500 + Math.random() * 6000); }; bird();
 }

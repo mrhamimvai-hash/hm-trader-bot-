@@ -26,7 +26,7 @@
     <button id="m-hud"><svg viewBox="0 0 24 24"><path d="M11 1l4 4h-3v6h6V8l4 4-4 4v-3h-6v6h3l-4 4-4-4h3v-6H4v3l-4-4 4-4v3h6V5H7z"/></svg><span>বাটন সাজাও</span></button>
   </nav>
   <section id="about"><h2 id="cname"></h2><p id="crole"></p><h3 id="cskill"></h3><p id="cdesc"></p></section>
-  <footer><section id="chars"></section><div id="go"><div id="modes"><button data-mode="br" class="on"><b>ব্যাটল রয়্যাল</b><i>একা, ১০ জনের লড়াই</i></button><button data-mode="training"><b>ট্রেনিং</b><i>নিশানা ঠিক করো</i></button></div><button id="start">খেলা শুরু</button></div></footer>
+  <footer><section id="chars"></section><div id="go"><div id="modes"><button data-mode="squad" class="on"><b>স্কোয়াড</b><i>৪ জনের দল, ২০ জনের লড়াই</i></button><button data-mode="br"><b>ব্যাটল রয়্যাল</b><i>একা, ১০ জনের লড়াই</i></button><button data-mode="training"><b>ট্রেনিং</b><i>নিশানা ঠিক করো</i></button></div><button id="start">খেলা শুরু</button></div></footer>
 </main>
 <div id="panel" hidden><div class="sheet"><h2 id="ptitle"></h2><div id="pbody"></div><p id="pmsg" aria-live="polite"></p><button id="pclose" class="ghost">বন্ধ</button></div></div>
 
@@ -36,13 +36,16 @@
   <div id="scope"></div><div id="nums"></div>
   <div id="mini"><canvas id="minimap" width="280" height="280"></canvas></div><div id="zone"></div>
   <div id="stats"><span><b id="alive">10</b><i>জীবিত</i></span><span><b id="kills">0</b><i>কিল</i></span></div><div id="feed" aria-live="polite"></div>
+  <div id="team"></div><div id="tags"></div><div id="spect"></div>
   <div id="note"></div><div id="big"></div><button id="prompt" data-act="pickup"></button>
-  <div id="me"><div id="heal"><span></span><em></em></div><div class="hp"><span id="hpbar"></span><em id="hpnum"></em></div><div class="ar"><span id="arbar"></span></div></div>
+  <div id="me"><div id="heal"><span></span><em></em></div><div id="drive"><b></b><i>km/h</i><u><s></s></u></div><div class="hp"><span id="hpbar"></span><em id="hpnum"></em></div><div class="ar"><span id="arbar"></span></div></div>
   <div id="guns"><button data-act="slot0"></button><button data-act="slot1"></button></div>
   <button class="act" id="b-heal" data-act="heal"><svg viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><em></em></button>
   <button class="act" id="b-wall" data-act="wall"><svg viewBox="0 0 24 24"><path d="M2 6h9v5H2zM13 6h9v5h-9zM2 13h5v5H2zM9 13h6v5H9zM17 13h5v5h-5z"/></svg><em></em></button>
   <button class="act" id="b-skill" data-act="skill"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><em></em></button>
+  <button class="act" id="b-exit" data-act="pickup" aria-label="নামো"><svg viewBox="0 0 24 24"><path d="M3 3h11v5h-3V6H6v12h5v-2h3v5H3zM15 7l6 5-6 5v-3.500H9v-3h6z"/></svg></button>
   <div id="touch">
+    <button class="act" id="b-brake" data-act="brake" aria-label="ব্রেক"><svg viewBox="0 0 24 24"><path d="M7 2h10l5 5v10l-5 5H7l-5-5V7zm1.200 3L5 8.200v7.600L8.200 19h7.600l3.200-3.200V8.200L15.800 5zM8 10.500h8v3H8z"/></svg></button>
     <button class="act fire" id="b-fire2" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
     <button class="act fire" id="b-fire" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
     <button class="act" id="b-ads" data-act="ads" aria-label="নিশানা"><svg viewBox="0 0 24 24"><path d="M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
@@ -62,7 +65,7 @@
   <label>বাটনের জায়গা ও মাপ<button id="edithud" class="ghost">বাটন সাজাও</button></label>
   <label>ঘোরানোর গতি<input id="sens" type="range" min="0.4" max="2" step="0.05"></label>
   <label>সাউন্ড<input id="sound" type="checkbox"></label>
-  <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · R রিলোড · F গান বদল · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
+  <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · R রিলোড · F গান বদল, দলের কাউকে তোলা, জিপে ওঠা-নামা · জিপে WASD চালানো, Space ব্রেক · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
   <button id="closesettings">ঠিক আছে</button></div></div>
 <div id="editbar" hidden><p id="ehelp"></p><label>মাপ<input id="esize" type="range" min="0.5" max="2" step="0.05"></label><label>স্পষ্টতা<input id="efade" type="range" min="0.15" max="1" step="0.05"></label><div><button id="eexit" class="ghost">বন্ধ</button><button id="ereset" class="ghost">আগের মতো</button><button id="esave">সেভ করো</button></div></div>
 <div id="rotate"><svg viewBox="0 0 24 24"><path d="M7 2h7a2 2 0 0 1 2 2v3h-2V5H7v13h3v2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 7h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8z"/></svg><p>ফোনটা আড়াআড়ি ধরো</p></div>

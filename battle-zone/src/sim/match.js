@@ -2,12 +2,14 @@ import { createWorld } from './world.js';
 import { rng, clamp } from './rng.js';
 import { WEAPONS, CHARS, ZONES, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
 import { botInput } from './bots.js';
+import { placeCars, putCar, stepCars, carNear, carOf, enter, leave, hurtCar } from './cars.js';
 
 export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
 const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, PLANE_SPEED = 32, EDGE = 222;
+export const HELP_TIME = 4;
 
-export const eyeH = p => (p.crouch ? 1.05 : 1.5);
-export const headH = p => (p.crouch ? 1.15 : 1.62);
+export const eyeH = p => (p.down ? 0.6 : p.crouch ? 1.05 : 1.5);
+export const headH = p => (p.down ? 0.6 : p.crouch ? 1.15 : 1.62);
 export const forward = (yaw, pitch) => { const c = Math.cos(pitch); return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }; };
 export const weaponOf = p => WEAPONS[p.weapons[p.cur]?.id || 'fist'];
 
@@ -27,13 +29,13 @@ export function aimPoint(m, a, b, part = 'chest') {
   return { yaw, pitch };
 }
 
-export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি' } = {}) {
-  const world = createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], events: [], phase: 'live', winner: null, nextId: 1000 };
-  m.damage = (...a) => damage(m, ...a);
+export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি', squad = 1 } = {}) {
+  const world = createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], squad, events: [], phase: 'live', winner: null, nextId: 1000 };
+  m.damage = (...a) => damage(m, ...a); m.hurtCar = (...a) => hurtCar(m, ...a);
   const ids = Object.keys(CHARS), names = [...BOT_NAMES].sort(() => rnd() - 0.5);
   if (mode === 'training') bots = 8;
   for (let i = 0; i <= bots; i++) m.players.push({
-    id: i, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
+    id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, ads: false, grounded: true,
     weapons: [null, null], cur: 0, medkits: 1, walls: 2, kills: 0, dealt: 0, place: 0,
     skillT: 0, skillCd: 0, shield: 0, revealed: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
@@ -44,12 +46,13 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
     m.plane = { dx, dz, ox: -dz * off, oz: dx * off, s: -235, x: 0, y: PLANE_Y, z: 0, yaw: Math.atan2(-dx, -dz) };
     movePlane(m, 0);
     for (const p of m.players) { p.state = 'plane'; p.yaw = m.plane.yaw; p.pitch = -0.25; follow(m, p); }
+    placeCars(m);
     m.zone = { x: 0, z: 0, r: 245, idx: 0, dps: 1, wait: ZONES[0].wait, shrink: 0 }; planZone(m);
     for (const s of world.lootSpots) { const n = s.inside && rnd() < 0.4 ? 2 : 1; for (let i = 0; i < n; i++) dropLoot(m, rollItem(rnd), s.x + i * 0.7, s.z, { inside: s.inside }); }
   } else if (mode === 'training') {
     const f = world.field, me = m.players[0]; place(m, me, f.x, f.z + 16); me.medkits = 5; me.walls = 9;
     me.weapons = [{ id: 'ar', mag: 30, reserve: 999 }, { id: 'sr', mag: 5, reserve: 999 }]; m.free = true;
-    dropLoot(m, 'sg', f.x + 3, f.z + 14); dropLoot(m, 'vest', f.x - 3, f.z + 14);
+    dropLoot(m, 'sg', f.x + 3, f.z + 14); dropLoot(m, 'vest', f.x - 3, f.z + 14); putCar(m, f.x + 9, f.z + 13, 0.5);
     m.players.slice(1).forEach((b, i) => { b.idle = true; b.name = `টার্গেট ${i + 1}`; b.home = { x: f.x - 10.5 + i * 3, z: f.z + (i % 2 ? -14 : -2) }; b.sway = i % 3 === 2; place(m, b, b.home.x, b.home.z); b.yaw = Math.PI; });
   } else m.players.forEach((p, i) => place(m, p, i * 2, 0));
   return m;
@@ -70,7 +73,7 @@ function stepZone(m, dt) {
     z.x = z.sx + (z.nx - z.sx) * k; z.z = z.sz + (z.nz - z.sz) * k; z.r = z.sr + (z.nr - z.sr) * k;
     if (z.shrink === 0) { z.dps = ZONES[z.idx].dps; if (z.idx < ZONES.length - 1) { z.idx++; z.wait = ZONES[z.idx].wait; planZone(m); m.events.push({ t: 'zone', shrinking: false }); } }
   }
-  for (const p of m.players) if (p.alive && p.state === 'ground' && Math.hypot(p.x - z.x, p.z - z.z) > z.r) { p.inZone = false; damage(m, p, z.dps * dt, null, 'zone'); } else p.inZone = true;
+  for (const p of m.players) if (p.alive && (p.state === 'ground' || p.state === 'car') && Math.hypot(p.x - z.x, p.z - z.z) > z.r) { p.inZone = false; damage(m, p, z.dps * dt, null, 'zone'); } else p.inZone = true;
 }
 
 function movePlane(m, dt) { const q = m.plane; q.s += PLANE_SPEED * dt; q.x = q.ox + q.dx * q.s; q.z = q.oz + q.dz * q.s; }
@@ -85,6 +88,7 @@ export function step(m, dt, input = NO_INPUT) {
     const inp = p.id === 0 ? input : p.idle ? swayInput(m, p) : botInput(m, p, dt);
     stepPlayer(m, p, inp, dt);
   }
+  stepCars(m, dt);
   if (m.phase === 'plane' && m.players.every(p => p.state !== 'plane')) m.phase = 'live';
   if (m.phase !== 'over') stepZone(m, dt);
   for (const w of [...m.walls]) if ((w.life -= dt) <= 0 || w.obs.hp <= 0) breakWall(m, w);
@@ -103,11 +107,14 @@ function stepPlayer(m, p, inp, dt) {
 
   let mx = inp.mx || 0, mz = inp.mz || 0; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), wx = c * mx - s * mz, wz = -s * mx - c * mz;
-  if (p.state !== 'ground') return fall(m, p, wx, wz, dt);
+  if (p.state !== 'ground' && p.state !== 'car') return fall(m, p, wx, wz, dt);
 
+  if (p.down) return crawl(m, p, wx, wz, dt);
   // ---- actions
+  if (inp.pickup && use(m, p)) inp = { ...inp, pickup: false };
+  help(m, p, inp, dt); const car = carOf(m, p), driving = car?.seats[0] === p.id; if (car) inp = { ...inp, wall: false, crouch: true, ...(driving && { fire: false, ads: false }) }; if (driving) car.inp = { mx, mz, brake: !!(inp.brake || inp.jump) };
   const w = p.weapons[p.cur], spec = weaponOf(p);
-  p.crouch = !!inp.crouch; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
+  p.crouch = !!inp.crouch || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
   if (inp.slot !== undefined && inp.slot !== p.cur && p.weapons[inp.slot]) { p.cur = inp.slot; p.reloadT = 0; p.fireCd = Math.max(p.fireCd, 0.35); m.events.push({ t: 'switch', id: p.id }); return; }
   skill(m, p, inp, dt);
   if (inp.heal && !p.healT && p.medkits > 0 && p.hp < MAX_HP) { p.healT = HEAL_TIME; p.reloadT = 0; m.events.push({ t: 'healstart', id: p.id }); }
@@ -123,6 +130,7 @@ function stepPlayer(m, p, inp, dt) {
   }
   p.trigger = !!inp.fire;
 
+  if (car) return;
   // ---- moving
   let speed = 5.6; if (mz > 0.8) speed = 6.6;
   if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (inp.fire) speed = 4.6;
@@ -159,7 +167,7 @@ function skill(m, p, inp, dt) {
   if (inp.skill && p.skillCd <= 0) {
     p.skillCd = c.cd; p.skillT = c.time; m.events.push({ t: 'skill', id: p.id, char: p.char });
     if (p.char === 'bagha') p.shield = 80;
-    if (p.char === 'eagle') for (const e of m.players) if (e !== p && e.alive && Math.hypot(e.x - p.x, e.z - p.z) < 60) e.revealed = c.time;
+    if (p.char === 'eagle') for (const e of m.players) if (e.team !== p.team && e.alive && Math.hypot(e.x - p.x, e.z - p.z) < 60) e.revealed = c.time;
   }
   if (p.skillT > 0) { p.skillT = Math.max(0, p.skillT - dt); if (p.char === 'maya') p.hp = Math.min(MAX_HP, p.hp + dt * 10); if (p.skillT === 0) p.shield = 0; }
 }
@@ -180,9 +188,11 @@ export function rayPerson(p, ox, oy, oz, d, max) {
   const t = Math.min(th, tb); return t < max ? { t, head: th <= tb } : null;
 }
 function trace(m, self, ox, oy, oz, d, max, from = 0) {
+  const own = carOf(m, self)?.obs, top = own?.y1; if (own) own.y1 = own.y0 - 1; // nobody shoots their own jeep from the seat
   const h = from ? m.world.raycast(ox + d.x * from, oy + d.y * from, oz + d.z * from, d.x, d.y, d.z, max - from) : m.world.raycast(ox, oy, oz, d.x, d.y, d.z, max);
+  if (own) own.y1 = top;
   let t = h.t + from, who = null, head = false;
-  for (const p of m.players) if (p !== self && p.alive && p.state !== 'plane') { const q = rayPerson(p, ox, oy, oz, d, t); if (q && q.t > from) { t = q.t; who = p; head = q.head; } }
+  for (const p of m.players) if (p.team !== self.team && p.alive && p.state !== 'plane') { const q = rayPerson(p, ox, oy, oz, d, t); if (q && q.t > from) { t = q.t; who = p; head = q.head; } }
   return { t, who, head, obs: who ? null : h.obs, terrain: who ? false : h.terrain };
 }
 function fire(m, p, w, s, direct) {
@@ -202,14 +212,14 @@ function fire(m, p, w, s, direct) {
     ends.push({ x: ex + x * h.t, y: ey + y * h.t, z: ez + z * h.t, on: h.who ? 'body' : h.obs ? h.obs.kind : h.terrain ? 'ground' : null });
     const fall = 1 - 0.5 * clamp((h.t - s.range) / s.range, 0, 1);
     if (h.who) { const q = sum.get(h.who) || { dmg: 0, head: false, end: ends[i] }; q.dmg += s.dmg * fall * (h.head ? s.head : 1); q.head ||= h.head; sum.set(h.who, q); }
-    else if (h.obs?.kind === 'cover') h.obs.hp -= s.dmg * fall;
+    else if (h.obs?.kind === 'cover') h.obs.hp -= s.dmg * fall; else if (h.obs?.car && !h.obs.car.seats.some(q => q !== null && m.players[q].team === p.team)) hurtCar(m, h.obs.car, s.dmg * fall, p);
   }
   m.events.push({ t: 'shot', id: p.id, w: w ? w.id : 'fist', ends });
   for (const [who, q] of sum) damage(m, who, q.dmg, p, w ? w.id : 'fist', q.head, q.end);
 }
 
 function damage(m, p, dmg, by, w, head = false, at = null) {
-  if (!p.alive || m.phase === 'over') return;
+  if (!p.alive || m.phase === 'over' || (by && by !== p && by.team === p.team)) return;
   if (by && by !== p && by.isBot) dmg *= 0.55; // bots hit softer, so fights last and beginners can react
   if (by) {
     if (p.shield > 0) { const a = Math.min(p.shield, dmg); p.shield -= a; dmg -= a; }
@@ -218,13 +228,35 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
     m.events.push({ t: 'hit', by: by.id, id: p.id, dmg, head, at });
   }
   p.hp -= dmg; if (p.hp > 0) return;
-  p.hp = 0; p.alive = false; p.healT = p.reloadT = 0; p.deadT = 3; if (by) by.kills++;
-  const left = m.players.filter(q => q.alive); p.place = left.length + 1;
-  m.events.push({ t: 'kill', by: by ? by.id : null, id: p.id, w, head });
+  if (!p.down && (p.state === 'ground' || p.state === 'car') && m.players.some(q => q !== p && q.team === p.team && q.alive && !q.down)) return knock(m, p, by, w, head);
+  die(m, p, by, w, head);
+}
+const DOWN_HP = 100, BLEED = 2.6;
+function knock(m, p, by, w, head) {
+  leave(m, p); Object.assign(p, { down: true, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
+}
+function crawl(m, p, wx, wz, dt) {
+  const k = Math.min(1, dt * 8), held = m.players.some(q => q.helpId === p.id); p.crouch = true; p.vx += (wx * (held ? 0 : 1.2) - p.vx) * k; p.vz += (wz * (held ? 0 : 1.2) - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; m.world.collide(p, RADIUS, 1); p.y = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));
+  if (!held && (p.hp -= BLEED * dt) <= 0) die(m, p, null, p.downW);
+}
+export const mateDown = (m, p, r = 2.3) => m.players.find(q => q !== p && q.team === p.team && q.alive && q.down && Math.abs(q.y - p.y) < 1.5 && Math.hypot(q.x - p.x, q.z - p.z) < r);
+/** the one button for everything nearby: get out, help a mate, get in */
+function use(m, p) {
+  if (p.state === 'car') { leave(m, p); return true; } const q = mateDown(m, p); if (q) { if (p.helpId !== q.id) { p.helpId = q.id; p.helpT = HELP_TIME; p.healT = p.reloadT = 0; m.events.push({ t: 'help', id: p.id, who: q.id }); } return true; }
+  const c = carNear(m, p); return !!c && enter(m, p, c);
+}
+function help(m, p, inp, dt) { if (p.helpId === null) return; const q = m.players[p.helpId]; if (!q.alive || !q.down || inp.fire || inp.heal || p.state !== 'ground' || Math.hypot(q.x - p.x, q.z - p.z) > 2.8) { p.helpId = null; return; } if ((p.helpT -= dt) <= 0) { p.helpId = null; q.down = false; q.crouch = false; q.hp = 70; m.events.push({ t: 'up', id: q.id, by: p.id }); } }
+function die(m, p, by, w, head = false) {
+  if (!p.alive) return; leave(m, p); const killer = p.down && p.downBy != null ? m.players[p.downBy] : by;
+  p.hp = 0; p.alive = false; p.down = false; p.healT = p.reloadT = 0; p.helpId = null; p.deadT = 3; if (killer) killer.kills++;
+  m.events.push({ t: 'kill', by: killer ? killer.id : null, id: p.id, w, head });
   if (m.mode === 'training') return;
   const bag = p.weapons.filter(Boolean).map(g => [g.id, { mag: g.mag, reserve: g.reserve }]); if (p.medkits) bag.push(['med', {}]); if (p.walls) bag.push(['wall', {}]); if (p.armor > 30) bag.push(['vest', { left: p.armor }]); bag.push(['ammo', {}]);
   bag.forEach(([item, extra], i) => dropLoot(m, item, p.x + Math.cos(i * 1.7) * 0.9, p.z + Math.sin(i * 1.7) * 0.9, extra));
-  if (m.mode === 'br' && left.length === 1) { left[0].place = 1; m.winner = left[0].id; m.phase = 'over'; m.events.push({ t: 'over', winner: left[0].id }); }
+  const team = m.players.filter(q => q.team === p.team), on = team.filter(q => q.alive);
+  if (on.length) { if (on.every(q => q.down)) for (const q of on) die(m, q, null, q.downW); return; }
+  const left = new Set(m.players.filter(q => q.alive).map(q => q.team)); for (const q of team) q.place = left.size + 1;
+  if (m.mode === 'br' && left.size === 1 && m.phase !== 'over') { m.winTeam = [...left][0]; for (const q of m.players) if (q.team === m.winTeam) { q.place = 1; if (q.alive) m.winner = q.id; } m.phase = 'over'; m.events.push({ t: 'over', winner: m.winner }); }
 }
 
 export function lootNear(m, p, r = 1.7) { return m.loot.filter(l => Math.abs(l.y - p.y) < 1.5 && Math.hypot(l.x - p.x, l.z - p.z) < r); }
