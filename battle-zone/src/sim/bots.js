@@ -1,0 +1,110 @@
+import { WEAPONS } from './config.js';
+import { clamp } from './rng.js';
+
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+const eye = p => p.y + (p.crouch ? 1.05 : 1.5);
+const usable = g => g && g.mag + g.reserve > 0;
+const BEST = { sg: 7, ar: 26, sr: 48 };
+
+export function canSee(m, a, b) {
+  const dx = b.x - a.x, dy = b.y + 1.15 - eye(a), dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1;
+  return m.world.raycast(a.x, eye(a), a.z, dx / d, dy / d, dz / d, d).t >= d - 0.05;
+}
+
+/** decide what a bot presses this frame */
+export function botInput(m, b, dt) {
+  const r = m.rnd, ai = b.ai ||= { think: r() * 0.25, foe: null, err: { x: 0, y: 0 }, strafe: 1, strafeT: 0, stuckT: 0, dodge: 0, px: 0, pz: 0, nerve: r.range(0.75, 1.25), wait: 0 };
+  const out = { mx: 0, mz: 0, yaw: b.yaw, pitch: b.pitch, direct: true };
+
+  if (b.state === 'plane') {
+    if (!ai.drop) { // choose a village, and jump when the plane is closest to it
+      const q = m.plane, along = p => clamp((p.x - q.ox) * q.dx + (p.z - q.oz) * q.dz, -165, 165);
+      const P = m.world.places, p = P[(b.id + m.seed) % P.length], a = r() * 6.28; ai.drop = { x: p.x + Math.cos(a) * 16, z: p.z + Math.sin(a) * 16 }; ai.jumpAt = along(ai.drop) - 12 + r.range(-10, 10);
+    }
+    out.jump = m.plane.s >= ai.jumpAt; return out;
+  }
+  if (b.state !== 'ground') { const d = dist(b, ai.drop ||= { x: 0, z: 0 }); out.yaw = Math.atan2(b.x - ai.drop.x, b.z - ai.drop.z); out.mz = clamp(d / 8, 0, 1); return out; }
+
+  const gun = b.weapons[b.cur], armed = usable(gun) ? gun : b.weapons.find(usable);
+  if (armed && armed !== gun) { out.slot = b.weapons.indexOf(armed); return out; }
+
+  // ---- look around a few times a second
+  if ((ai.think -= dt) <= 0) {
+    ai.think = 0.22 + r() * 0.1; let best = null, bs = 1e9;
+    for (const e of m.players) {
+      if (e === b || !e.alive || e.state === 'plane') continue;
+      const d = dist(b, e), noticed = b.hitBy === e.id && m.time - b.lastHit < 3, loud = m.time - e.lastShot < 1 && d < 60;
+      if (m.time - (b.landT ?? -99) < 14 && !noticed) continue; // loot first
+      if (d > (!armed ? 9 : m.time < 80 && !noticed ? 28 : 65)) continue;
+      const off = Math.abs(wrap(Math.atan2(b.x - e.x, b.z - e.z) - b.yaw));
+      if (!(off < 1.05 || d < 7 || noticed || loud)) continue;
+      const s = d - (ai.foe === e.id ? 12 : 0) - (noticed ? 20 : 0); if (s < bs && canSee(m, b, e)) { bs = s; best = e; }
+    }
+    if (best) { if (ai.foe !== best.id) { ai.foe = best.id; ai.wait = (0.35 + r() * 0.45) * ai.nerve; ai.spread = 0.09; } ai.seenT = m.time; ai.last = { x: best.x, z: best.z }; ai.sees = true; }
+    else { ai.sees = false; if (m.time - (ai.seenT ?? -99) > 4) ai.foe = null; }
+    plan(m, b, ai, armed);
+  }
+
+  const foe = ai.foe == null ? null : m.players[ai.foe];
+  if (foe?.alive && (ai.sees || m.time - ai.seenT < 4)) fight(m, b, ai, foe, armed, out, dt);
+  else {
+    if (b.hp < 110 && b.medkits && m.time - b.lastHit > 2.5 && !b.healT && b.inZone !== false) out.heal = true;
+    if (b.healT) { out.crouch = true; return out; }
+    if (gun && gun.mag < WEAPONS[gun.id].mag * 0.5) out.reload = true;
+    if (ai.goal && dist(b, ai.goal) > 0.8) {
+      const h = steer(m, b, ai, Math.atan2(b.x - ai.goal.x, b.z - ai.goal.z), dt);
+      out.yaw = b.yaw + clamp(wrap(h - b.yaw), -5 * dt, 5 * dt); out.pitch = b.pitch * 0.9; walk(out, h, 1);
+      if (ai.dodge > 0.6 && b.grounded) out.jump = true;
+    } else ai.goal = null;
+  }
+  if (b.skillCd <= 0 && ((b.char === 'maya' && b.hp < 120) || (foe && ai.sees && b.char !== 'maya' && r() < 0.02))) out.skill = true;
+  return out;
+}
+
+const walk = (out, h, k) => { const a = h - out.yaw; out.mz = Math.cos(a) * k; out.mx = -Math.sin(a) * k; };
+
+function fight(m, b, ai, foe, gun, out, dt) {
+  const r = m.rnd, seen = ai.sees ? foe : ai.last, d = dist(b, seen), want = Math.atan2(b.x - seen.x, b.z - seen.z);
+  ai.spread = Math.max(0.016, ai.spread - dt * 0.03);
+  if (!(ai.errT > m.time)) { ai.errT = m.time + 0.18; const a = r() * 6.28, q = ai.spread * ai.nerve * (0.4 + r()); ai.err = { x: Math.cos(a) * q, y: Math.sin(a) * q * 0.6 }; }
+  const ty = (ai.sees ? foe.y : b.y) + (foe.crouch ? 0.7 : 1.15), pitch = Math.atan2(ty - eye(b), d);
+  const dy = wrap(want + ai.err.x - b.yaw); out.yaw = b.yaw + clamp(dy, -6 * dt, 6 * dt); out.pitch = b.pitch + clamp(pitch + ai.err.y - b.pitch, -5 * dt, 5 * dt);
+  if ((ai.strafeT -= dt) <= 0) { ai.strafeT = 0.6 + r() * 1.1; ai.strafe = r() < 0.2 ? 0 : r() < 0.5 ? -1 : 1; ai.low = d > 18 && r() < 0.3; }
+  const best = gun ? BEST[gun.id] : 0.9; let h = want, k = 1;
+  if (!ai.sees || d > best * 1.35 || !gun) h = want; else if (d < best * 0.45) h = want + Math.PI + ai.strafe * 0.8; else { h = want + (Math.PI / 2) * (ai.strafe || 1); k = ai.strafe ? 0.85 : 0; }
+  const z = m.zone; if (z && Math.hypot(b.x - z.x, b.z - z.z) > z.r - 3) { h = Math.atan2(b.x - z.nx, b.z - z.nz); k = 1; }
+  walk(out, steer(m, b, ai, h, dt), k); out.crouch = ai.low && k < 1;
+  if (ai.wait > 0) ai.wait -= dt;
+  else if (ai.sees && Math.abs(dy) < 0.12 && d < (gun ? WEAPONS[gun.id].range * 1.8 : 1.7)) {
+    if (gun?.id === 'ar' && d > 20) { ai.burst = (ai.burst ?? 0.5) - dt; if (ai.burst < -0.4) ai.burst = 0.3 + r() * 0.4; out.fire = ai.burst > 0; } else out.fire = true;
+  }
+  if (b.walls && ai.sees && d > 6 && b.hp < 120 && m.time - b.lastHit < 0.6 && m.time - (b.wallT ?? -99) > 7 && r() < 0.05) out.wall = true;
+}
+
+function plan(m, b, ai, armed) {
+  const r = m.rnd, z = m.zone; if (!z) return;
+  const out = Math.hypot(b.x - z.nx, b.z - z.nz) > z.nr * 0.9;
+  if (out && (z.wait < 22 || b.inZone === false) && armed || Math.hypot(b.x - z.x, b.z - z.z) > z.r - 4) {
+    if (!ai.goal?.zone || Math.hypot(ai.goal.x - z.nx, ai.goal.z - z.nz) > z.nr) { const a = r() * 6.28, q = r() * z.nr * 0.7; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, zone: true }; }
+    return;
+  }
+  if (ai.goal?.zone) return;
+  if (ai.goal?.loot && m.loot.some(l => l.id === ai.goal.loot) && m.time < ai.goal.until) return;
+  if (ai.goal?.loot) { (ai.skip ||= new Set()).add(ai.goal.loot); ai.goal = null; }
+  const wants = l => WEAPONS[l.item] ? b.weapons.includes(null) && !b.weapons.some(g => g?.id === l.item) : l.item === 'vest' ? b.armor < 50 : l.item === 'med' ? b.medkits < 3 : l.item === 'ammo' ? b.weapons.some(g => g && g.reserve < WEAPONS[g.id].mag) : b.walls < 3;
+  let best = null, bs = armed ? 45 : 140;
+  for (const l of m.loot) { if (l.inside || ai.skip?.has(l.id) || Math.hypot(l.x - z.x, l.z - z.z) > z.r - 5) continue; const d = dist(b, l) + (WEAPONS[l.item] && !armed ? -20 : armed ? 0 : 60); if (d < bs && wants(l)) { bs = d; best = l; } }
+  if (best) { ai.goal = { x: best.x, z: best.z, loot: best.id, until: m.time + 25 }; return; }
+  if (!ai.goal || m.time > ai.goal.until) { const a = r() * 6.28, q = Math.sqrt(r()) * z.nr * 0.85; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, until: m.time + 30 }; }
+}
+
+/** heading that avoids what is straight ahead */
+function steer(m, b, ai, want, dt) {
+  if ((ai.stuckT += dt) > 0.8) { const moved = Math.hypot(b.x - ai.px, b.z - ai.pz); if (moved < 0.7 && ai.goal) { ai.dodge = 1; ai.side = m.rnd() < 0.5 ? -1 : 1; } ai.px = b.x; ai.pz = b.z; ai.stuckT = 0; }
+  if (ai.dodge > 0) { ai.dodge -= dt; return want + ai.side * 1.7; }
+  const clear = h => { const x = -Math.sin(h), z = -Math.cos(h); let c = 4; for (const s of [-0.36, 0.36]) c = Math.min(c, m.world.raycast(b.x - z * s, b.y + 0.75, b.z + x * s, x, 0, z, 4).t); return c; };
+  let best = want, bs = -1e9; const keep = ai.off || 0;
+  for (const o of [0, 0.45, -0.45, 0.95, -0.95, 1.5, -1.5]) { const s = clear(want + o) - Math.abs(o) * 1.1 - Math.abs(o - keep) * 0.35; if (s > bs) { bs = s; best = want + o; ai.off = o; } }
+  return best;
+}

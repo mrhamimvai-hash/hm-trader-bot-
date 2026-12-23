@@ -1,0 +1,20 @@
+{
+  "name": "deatwish-battle-zone",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test test/*.test.js",
+    "smoke": "node test/smoke.mjs"
+  },
+  "dependencies": {
+    "@fontsource/anek-bangla": "^5.3.1",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  }
+}

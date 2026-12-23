@@ -1,0 +1,67 @@
+import * as THREE from 'three';
+
+export const SUN = new THREE.Vector3(-0.62, 0.5, 0.42).normalize();
+export const HAZE = new THREE.Color(0.66, 0.70, 0.70);
+
+/** a painted sky with sun glow and clouds, baked once into a cube map (cheap on phones) */
+export function makeSky(renderer, scene) {
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, haze: { value: HAZE } },
+    vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `varying vec3 d; uniform vec3 sun, haze;
+      float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
+      float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 6; i++){ s += a * n(p); p = p * 2.07 + 11.3; a *= .5; } return s; }
+      void main(){
+        vec3 v = normalize(d); float up = max(v.y, 0.), s = max(dot(v, sun), 0.);
+        vec3 c = mix(haze * vec3(1.05, 1.02, .98), vec3(.13, .30, .56), pow(smoothstep(0., .75, up), .6));
+        c += vec3(1., .62, .30) * pow(s, 6.) * .28 * (1. - up * .6) + vec3(1., .85, .6) * pow(s, 90.) * .8;
+        vec2 p = v.xz / (up + .16) * 1.25; float k = fbm(p + 3.), k2 = fbm(p + sun.xz * .13 + 3.);
+        float cl = smoothstep(.47, .78, k) * smoothstep(.02, .22, v.y), lit = clamp(.62 + (k - k2) * 3.2, 0., 1.);
+        c = mix(c, mix(vec3(.50, .54, .60), vec3(1.25, 1.14, .98), lit) + vec3(1., .7, .4) * pow(s, 8.) * .6, cl * .88);
+        c += vec3(1., .88, .65) * smoothstep(.9992, .9997, s) * 30. * (1. - cl);
+        if (v.y < 0.) c = mix(haze, haze * .55, smoothstep(0., -.4, v.y));
+        gl_FragColor = vec4(c, 1.);
+      }`,
+  });
+  const box = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat), sky = new THREE.Scene(); sky.add(box);
+  const target = new THREE.WebGLCubeRenderTarget(768, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
+  new THREE.CubeCamera(0.1, 50, target).update(renderer, sky);
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(target.texture); pm.dispose();
+  renderer.toneMapping = tone; box.geometry.dispose(); mat.dispose();
+  scene.background = target.texture; scene.environment = env.texture; scene.environmentIntensity = 0.55;
+  scene.fog = new THREE.FogExp2(HAZE.clone().multiplyScalar(0.97), 0.0042);
+}
+
+export function makeSun(scene, quality) {
+  const sun = new THREE.DirectionalLight(0xffdfb0, 3.7); sun.castShadow = quality.shadow > 0;
+  const c = sun.shadow.camera, r = quality.shadowRange; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 190;
+  sun.shadow.mapSize.setScalar(quality.shadow || 512); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
+  scene.add(sun, sun.target); scene.add(new THREE.HemisphereLight(0xb9cfe6, 0x5c5136, 0.5));
+  const texel = (r * 2) / (quality.shadow || 512), right = new THREE.Vector3().crossVectors(SUN, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, SUN), t = new THREE.Vector3();
+  /** keep the shadow box on the player, moving in whole shadow-map pixels so edges do not shimmer */
+  sun.userData.follow = (p, f) => {
+    t.set(p.x + f.x * r * 0.55, p.y, p.z + f.z * r * 0.55); const a = Math.round(t.dot(right) / texel) * texel - t.dot(right), b = Math.round(t.dot(up) / texel) * texel - t.dot(up);
+    t.addScaledVector(right, a).addScaledVector(up, b); sun.target.position.copy(t); sun.position.copy(t).addScaledVector(SUN, 95);
+  };
+  return sun;
+}
+
+export function makeWater(scene, depthTex, normals) {
+  const n = normals.clone(); n.needsUpdate = true; n.repeat.set(1, 1);
+  const mat = new THREE.MeshStandardMaterial({ color: 0x1d4a47, roughness: 0.09, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, envMapIntensity: 1.6 });
+  const u = { time: { value: 0 }, depthMap: { value: depthTex } };
+  mat.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vW;').replace('#include <fog_vertex>', '#include <fog_vertex>\nvW = (modelMatrix * vec4(position, 1.0)).xyz;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float time; uniform sampler2D depthMap;')
+      .replace('#include <normal_fragment_maps>', `vec3 w1 = texture2D(normalMap, vW.xz * .055 + time * vec2(.012, .009)).xyz * 2. - 1., w2 = texture2D(normalMap, vW.zx * .13 - time * vec2(.017, .011)).xyz * 2. - 1.;
+        vec3 wn = normalize(vec3((w1.xy + w2.xy) * .16, 1.)); normal = normalize((viewMatrix * vec4(wn.x, wn.z, wn.y, 0.)).xyz);`)
+      .replace('#include <map_fragment>', `vec2 duv = vW.xz / 480. + .5; float g = (duv.x < 0. || duv.y < 0. || duv.x > 1. || duv.y > 1.) ? -5. : texture2D(depthMap, duv).r * 16. - 6.;
+        float dep = clamp(-g, 0., 5.), foam = smoothstep(.42, .0, dep + sin(time * .8 + vW.x * .35 + vW.z * .28) * .13 + (texture2D(normalMap, vW.xz * .21 + time * .01).x - .5) * .55);
+        diffuseColor.rgb = mix(vec3(.15, .27, .21), vec3(.025, .085, .10), smoothstep(0., 3.5, dep)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.85), foam * .75); diffuseColor.a = max(smoothstep(-.05, 1.9, dep) * .93, foam * .8);`);
+  };
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(2600, 2600).rotateX(-Math.PI / 2), mat); m.renderOrder = 2; scene.add(m);
+  return t => { u.time.value = t; };
+}

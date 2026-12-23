@@ -1,0 +1,39 @@
+/** every sound is synthesised here, so there is nothing to download */
+let ac, out, noise, on = true, hum;
+export function unlock() { if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(comp).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience(); }
+export function setSound(v) { on = v; if (out) out.gain.value = v ? 0.8 : 0; }
+function burst(t, dur, vol, freq, q, type, to, dest) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.02); }
+function tone(t, dur, vol, a, b, type, dest) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02); }
+/** pos: { d: metres away, pan: -1..1 } */
+export function play(name, pos = { d: 0, pan: 0 }) {
+  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') ? 'shot' : name === 'step' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
+  switch (name) {
+    case 'gun-ar': burst(t, 0.13, 0.75 * v, 3800, 0.6, 'lowpass', 500, D); burst(t, 0.35, 0.16 * v, 900, 0.5, 'lowpass', 180, D); tone(t, 0.09, 0.6 * v, 190, 55, 'triangle', D); break;
+    case 'gun-sg': burst(t, 0.28, 1 * v, 2600, 0.5, 'lowpass', 250, D); burst(t, 0.6, 0.25 * v, 600, 0.5, 'lowpass', 120, D); tone(t, 0.2, 0.9 * v, 130, 38, 'triangle', D); burst(t + 0.35, 0.05, 0.12 * v, 2500, 2, 'bandpass', 0, D); burst(t + 0.48, 0.05, 0.14 * v, 1900, 2, 'bandpass', 0, D); break;
+    case 'gun-sr': burst(t, 0.2, 1 * v, 5200, 0.5, 'lowpass', 500, D); burst(t, 1.3, 0.3 * v, 1100, 0.4, 'lowpass', 90, D); tone(t, 0.18, 0.9 * v, 210, 40, 'triangle', D); break;
+    case 'fist': burst(t, 0.12, 0.3 * v, 700, 1, 'bandpass', 250, D); break;
+    case 'empty': burst(t, 0.03, 0.25, 3200, 4, 'bandpass', 0, D); break;
+    case 'reload': for (const [o, f] of [[0.1, 1800], [0.75, 1300], [1.5, 2400], [1.62, 1700]]) burst(t + o, 0.05, 0.28 * v, f, 3, 'bandpass', 0, D); break;
+    case 'step': burst(t, 0.09, 0.16 * v, 420, 0.8, 'lowpass', 160, D); burst(t, 0.05, 0.05 * v, 2400, 0.8, 'highpass', 0, D); break;
+    case 'land': burst(t, 0.2, 0.45 * v, 350, 0.7, 'lowpass', 90, D); break;
+    case 'hit': tone(t, 0.05, 0.25, 1500, 1100, 'square', D); break;
+    case 'head': tone(t, 0.06, 0.3, 2300, 1700, 'square', D); tone(t + 0.06, 0.08, 0.2, 3000, 2400, 'square', D); break;
+    case 'kill': tone(t, 0.12, 0.3, 660, 660, 'triangle', D); tone(t + 0.1, 0.25, 0.32, 990, 985, 'triangle', D); break;
+    case 'hurt': burst(t, 0.12, 0.35, 500, 1, 'lowpass', 150, D); tone(t, 0.1, 0.25, 160, 80, 'sine', D); break;
+    case 'pickup': tone(t, 0.07, 0.16, 620, 930, 'triangle', D); break;
+    case 'heal': tone(t, 0.25, 0.2, 520, 1040, 'sine', D); break;
+    case 'skill': tone(t, 0.4, 0.25 * v, 260, 880, 'sawtooth', D); burst(t, 0.4, 0.15 * v, 800, 1, 'bandpass', 4000, D); break;
+    case 'wall': burst(t, 0.3, 0.5 * v, 500, 0.6, 'lowpass', 120, D); tone(t, 0.15, 0.4 * v, 110, 50, 'sine', D); break;
+    case 'chute': burst(t, 0.5, 0.5 * v, 300, 0.6, 'bandpass', 1400, D); break;
+    case 'zone': for (const o of [0, 0.45, 0.9]) tone(t + o, 0.35, 0.22, 520, 390, 'sawtooth', D); break;
+    case 'win': [523, 659, 784, 1047, 1319].forEach((f, i) => tone(t + i * 0.14, 0.5, 0.25, f, f, 'triangle', D)); break;
+    case 'lose': [440, 370, 294].forEach((f, i) => tone(t + i * 0.22, 0.5, 0.22, f, f * 0.98, 'triangle', D)); break;
+    case 'ui': tone(t, 0.05, 0.12, 900, 1200, 'triangle', D); break;
+  }
+}
+/** wind level 0..1 (loud while falling) and engine level 0..1 */
+export function air(wind, engine) { if (!hum) return; const t = ac.currentTime; hum.w.gain.setTargetAtTime(0.012 + wind * 0.3, t, 0.2); hum.f.frequency.setTargetAtTime(350 + wind * 900, t, 0.2); hum.e.gain.setTargetAtTime(engine * 0.12, t, 0.3); }
+function ambience() {
+  const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), e = ac.createGain(); s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 350; w.gain.value = 0.012; s.connect(f).connect(w).connect(out); s.start(); e.gain.value = 0; for (const q of [58, 61.5, 117]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(e); o.start(); } const lp = ac.createBiquadFilter(); lp.frequency.value = 260; e.connect(lp).connect(out); hum = { w, f, e };
+  const bird = () => { if (on && ac.state === 'running') { const n = 2 + Math.floor(Math.random() * 4), b = 2400 + Math.random() * 1800, t = ac.currentTime; for (let i = 0; i < n; i++) tone(t + i * 0.13, 0.09, 0.012, b * (1 + Math.random() * 0.15), b * 0.85, 'sine', out); } setTimeout(bird, 2500 + Math.random() * 6000); }; bird();
+}

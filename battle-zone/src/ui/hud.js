@@ -1,0 +1,46 @@
+import { WEAPONS, ITEMS, CHARS, MAX_HP, HEAL_TIME } from '../sim/config.js';
+import { HALF } from '../sim/world.js';
+import { lootNear, weaponOf } from '../sim/match.js';
+const $ = s => document.querySelector(s);
+const HOW = { ar: 'AR', sg: 'শটগান', sr: 'স্নাইপার', fist: 'ঘুষি', zone: 'জোন' };
+
+export function paintMap(world, mask, size = 960) {
+  const M = 512, c = document.createElement('canvas'); c.width = c.height = size; const s = document.createElement('canvas'); s.width = s.height = M; const g = s.getContext('2d'), im = g.createImageData(M, M), d = im.data, mix = (a, b, t) => a + (b - a) * t;
+  for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) { const k = (j * M + i) * 4, x = ((i + 0.5) / M) * 480 - HALF, z = ((j + 0.5) / M) * 480 - HALF, y = world.height(x, z); let col = [78, 98, 52]; if (y < 0) { const t = Math.min(1, -y / 4); col = [mix(74, 24, t), mix(132, 62, t), mix(134, 82, t)]; } else { const q = mask.data; col = col.map((v, n) => mix(v, [158, 128, 92][n], q[k] / 255)); col = col.map((v, n) => mix(v, [206, 186, 142][n], q[k + 1] / 255)); const sh = 1 + (world.height(x - 2, z - 2) - world.height(x + 2, z + 2)) * -0.13; col = col.map(v => v * sh); } d.set([...col, 255], k); }
+  g.putImageData(im, 0, 0); const o = c.getContext('2d'), S = size / 480; o.drawImage(s, 0, 0, size, size);
+  for (const t of world.obstacles) if (t.kind === 'tree' || t.kind === 'rock') { o.fillStyle = t.kind === 'tree' ? 'rgba(38,62,26,.85)' : '#8d8a80'; o.beginPath(); o.arc((t.x + HALF) * S, (t.z + HALF) * S, t.kind === 'tree' ? 2.4 * S : t.r * S, 0, 7); o.fill(); }
+  for (const h of world.houses) { o.save(); o.translate((h.x + HALF) * S, (h.z + HALF) * S); o.rotate(-h.rot); o.fillStyle = h.style === 'brick' ? '#d8d2c2' : '#b5654a'; o.strokeStyle = 'rgba(0,0,0,.5)'; o.fillRect(-h.hx * S, -h.hz * S, h.hx * 2 * S, h.hz * 2 * S); o.strokeRect(-h.hx * S, -h.hz * S, h.hx * 2 * S, h.hz * 2 * S); o.restore(); } return c;
+}
+
+export class Hud {
+  constructor() { this.el = $('#hud'); this.mini = $('#minimap').getContext('2d'); this.big = $('#map canvas'); this.timers = {}; this.last = {}; }
+  set(sel, v, prop = 'textContent') { const k = sel + prop; if (this.last[k] === v) return; this.last[k] = v; $(sel)[prop] = v; }
+  reset(m) { this.last = {}; $('#feed').textContent = ''; $('#nums').textContent = ''; $('#note').classList.remove('on'); this.el.style.setProperty('--c', '#' + CHARS[m.players[0].char].color.toString(16)); $('#stats').hidden = $('#zone').hidden = m.mode !== 'br'; this.miniT = 0; }
+  flash(sel, frames, ms) { const e = $(sel); this.timers[sel]?.cancel(); this.timers[sel] = e.animate(frames, { duration: ms }); }
+  note(t, ms = 2200) { const e = $('#note'); e.textContent = t; e.classList.add('on'); clearTimeout(this.noteT); this.noteT = setTimeout(() => e.classList.remove('on'), ms); }
+  shout(t) { $('#big').textContent = t; this.flash('#big', [{ opacity: 0, transform: 'translateX(-50%) scale(1.3)' }, { opacity: 1, transform: 'translateX(-50%) scale(1)', offset: 0.12 }, { opacity: 1, offset: 0.75 }, { opacity: 0 }], 1900); }
+  kill(m, e) { const p = document.createElement('p'), who = m.players[e.id].name, by = e.by == null ? null : m.players[e.by].name; p.textContent = by ? `${by}  [${HOW[e.w]}${e.head ? ', হেডশট' : ''}]  ${who}` : `${who} জোনে শেষ`; if (e.by === 0 || e.id === 0) p.className = 'mine'; const f = $('#feed'); f.append(p); while (f.children.length > 4) f.firstChild.remove(); setTimeout(() => p.remove(), 6000); }
+  hit(e, xy) { const h = $('#hitmark'); h.style.setProperty('--h', e.head ? '#ffb52e' : '#fff'); this.flash('#hitmark', [{ opacity: 1, transform: 'scale(1.25)' }, { opacity: 0, transform: 'scale(.9)' }], 220); if (!xy) return; const s = document.createElement('span'); s.textContent = Math.round(e.dmg); if (e.head) s.className = 'head'; s.style.left = xy.x + 'px'; s.style.top = xy.y + 'px'; $('#nums').append(s); s.animate([{ transform: 'translate(8px,-10px) scale(1.2)', opacity: 1 }, { transform: `translate(${14 + Math.random() * 26}px,-62px)`, opacity: 0 }], { duration: 800, easing: 'ease-out' }).onfinish = () => s.remove(); }
+  hurt(angle) { this.flash('#hurt', [{ opacity: 0.95, transform: `rotate(${angle}rad)` }, { opacity: 0, transform: `rotate(${angle}rad)` }], 900); }
+
+  update(m, me, dt, marker, hot, spread) {
+    const air = me.state !== 'ground'; this.el.classList.toggle('air', air); this.set('#alive', m.players.filter(p => p.alive).length); this.set('#kills', me.kills);
+    const hp = Math.ceil(me.hp); this.set('#hpnum', String(hp)); $('#hpbar').style.width = (hp / MAX_HP) * 100 + '%'; $('.hp').classList.toggle('low', hp < 60); $('#arbar').style.width = me.armor + '%';
+    $('#heal').style.display = me.healT || me.reloadT ? 'block' : 'none'; if (me.healT || me.reloadT) { const t = me.healT ? 1 - me.healT / HEAL_TIME : 1 - me.reloadT / weaponOf(me).reload; $('#heal span').style.width = t * 100 + '%'; this.set('#heal em', me.healT ? 'মেডকিট নিচ্ছ, গুলি করলে থেমে যাবে' : 'রিলোড হচ্ছে'); }
+    [0, 1].forEach(i => { const b = $('#guns').children[i], g = me.weapons[i], html = g ? `${WEAPONS[g.id].name}<br><b>${g.mag}</b> / ${m.free ? '∞' : g.reserve}` : 'খালি'; if (b.innerHTML !== html) b.innerHTML = html; b.classList.toggle('on', i === me.cur && !!g); b.classList.toggle('dry', !!g && g.mag === 0); });
+    this.set('#b-heal em', String(me.medkits)); this.set('#b-wall em', String(me.walls)); $('#b-heal').classList.toggle('off', !me.medkits); $('#b-wall').classList.toggle('off', !me.walls); const cd = Math.ceil(me.skillCd); this.set('#b-skill em', me.skillT > 0 ? 'চালু' : cd ? String(cd) : 'রেডি'); $('#b-skill').classList.toggle('off', cd > 0 && me.skillT <= 0); $('#b-skill').classList.toggle('on', me.skillT > 0); $('#b-crouch').classList.toggle('on', me.crouch); $('#b-ads').classList.toggle('on', me.ads);
+    $('#cross').style.setProperty('--s', 5 + spread * 260 + 'px'); $('#cross').classList.toggle('hot', hot);
+    const swap = !air && !me.weapons.includes(null) && lootNear(m, me).find(l => WEAPONS[l.item] && !me.weapons.some(g => g.id === l.item)); $('#prompt').style.display = swap ? 'block' : 'none'; if (swap) this.set('#prompt', `${ITEMS[swap.item]} নাও${document.body.classList.contains('touch') ? '' : ' (F)'}`);
+    if (m.zone) { const z = m.zone, out = me.inZone === false, s = Math.max(0, Math.ceil(z.wait > 0 ? z.wait : z.shrink)), t = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; this.set('#zone', out ? 'জোনের বাইরে!' : z.wait > 0 ? `জোন ছোট হবে ${t}` : z.shrink > 0 ? `জোন ছোট হচ্ছে ${t}` : 'শেষ জোন'); $('#zone').classList.toggle('warn', out || z.wait <= 0); }
+    if ((this.miniT -= dt) <= 0) { this.miniT = 0.06; this.drawMini(m, me, marker); if (!$('#map').hidden) this.drawBig(m, me, marker); }
+  }
+  dots(c, m, me, X, k) {
+    if (m.zone) { const z = m.zone; c.lineWidth = 2.2 * k; c.strokeStyle = '#46e06e'; c.beginPath(); c.arc(...X(z), z.r * X.s, 0, 7); c.stroke(); if (z.wait > 0 || z.shrink > 0) { c.strokeStyle = '#fff'; c.beginPath(); c.arc(...X({ x: z.nx, z: z.nz }), z.nr * X.s, 0, 7); c.stroke(); } }
+    if (m.plane && m.plane.s < 240) { const q = m.plane, a = X({ x: q.ox - q.dx * 235, z: q.oz - q.dz * 235 }), b = X({ x: q.ox + q.dx * 235, z: q.oz + q.dz * 235 }); c.strokeStyle = 'rgba(255,255,255,.6)'; c.setLineDash([7 * k, 6 * k]); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.setLineDash([]); }
+    for (const p of m.players) if (p !== me && p.alive && (p.revealed > 0 || (m.time - p.lastShot < 1.2 && Math.hypot(p.x - me.x, p.z - me.z) < 90))) { c.fillStyle = '#ff4d3d'; c.beginPath(); c.arc(...X(p), 4.5 * k, 0, 7); c.fill(); }
+  }
+  arrow(c, x, y, yaw, k) { c.save(); c.translate(x, y); c.rotate(-yaw); c.fillStyle = '#ffd23c'; c.strokeStyle = '#000'; c.lineWidth = 1.5 * k; c.beginPath(); c.moveTo(0, -9 * k); c.lineTo(6.5 * k, 7 * k); c.lineTo(0, 3.5 * k); c.lineTo(-6.5 * k, 7 * k); c.closePath(); c.fill(); c.stroke(); c.restore(); }
+  pin(c, x, y, k) { c.fillStyle = '#ffd23c'; c.strokeStyle = '#000'; c.lineWidth = k; c.beginPath(); c.arc(x, y - 9 * k, 5.5 * k, 2.6, 6.8); c.lineTo(x, y); c.closePath(); c.fill(); c.stroke(); }
+  drawMini(m, me, marker) { const c = this.mini, W = 280, view = me.state === 'ground' ? 95 : 210, s = W / view, ms = this.img.width / 480; c.fillStyle = '#183e52'; c.fillRect(0, 0, W, W); c.drawImage(this.img, (me.x + HALF - view / 2) * ms, (me.z + HALF - view / 2) * ms, view * ms, view * ms, 0, 0, W, W); const X = p => [(p.x - me.x) * s + W / 2, (p.z - me.z) * s + W / 2]; X.s = s; this.dots(c, m, me, X, 2); if (marker) { const [x, y] = X(marker), q = v => Math.max(14, Math.min(W - 10, v)); this.pin(c, q(x), q(y), 1.8); } this.arrow(c, W / 2, W / 2, me.yaw, 2); }
+  drawBig(m, me, marker) { const c = this.big.getContext('2d'), W = 960; c.drawImage(this.img, 0, 0, W, W); const X = p => [(p.x + HALF) * 2, (p.z + HALF) * 2]; X.s = 2; c.textAlign = 'center'; c.font = '800 25px "Anek Bangla"'; for (const p of m.world.places) { const [x, y] = X(p); c.lineWidth = 5; c.strokeStyle = 'rgba(0,0,0,.75)'; c.strokeText(p.name, x, y); c.fillStyle = '#fff'; c.fillText(p.name, x, y); } this.dots(c, m, me, X, 1.7); if (marker) this.pin(c, ...X(marker), 2); this.arrow(c, ...X(me), me.yaw, 1.8); }
+}

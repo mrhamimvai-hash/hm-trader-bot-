@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>DEAT-WISH: Battle Zone</title>
+<meta name="description" content="বাংলার গ্রামে ব্যাটল রয়্যাল। ফোন বা ল্যাপটপের ব্রাউজারেই খেলো।">
+<meta name="theme-color" content="#0a0d0b">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon.png">
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="vignette"></div>
+
+<div id="load"><div class="brand"><b>DEAT-WISH</b><i>BATTLE ZONE</i></div><div class="bar"><span id="loadbar"></span></div><p id="loadtext">গেম লোড হচ্ছে</p></div>
+
+<main id="lobby" hidden>
+  <header><div class="brand"><b>DEAT-WISH</b><i>BATTLE ZONE</i></div><div id="record"></div><button id="opensettings" class="ghost">সেটিংস</button></header>
+  <section id="chars" aria-label="ক্যারেক্টার বাছাই"></section>
+  <section id="about"><h2 id="cname"></h2><p id="crole"></p><h3 id="cskill"></h3><p id="cdesc"></p></section>
+  <footer><div id="modes"><button data-mode="br" class="on"><b>ব্যাটল রয়্যাল</b><i>একা, ১০ জনের লড়াই</i></button><button data-mode="training"><b>ট্রেনিং</b><i>নিশানা ঠিক করো</i></button></div><button id="start">খেলা শুরু</button></footer>
+</main>
+
+<div id="hud" hidden>
+  <div id="pad"></div><div id="base"><div id="knob"></div></div>
+  <div id="cross"><i></i><i></i><i></i><i></i><u></u></div><div id="hitmark"></div><div id="hurt"></div>
+  <div id="scope"></div><div id="nums"></div>
+  <div id="mini"><canvas id="minimap" width="280" height="280"></canvas></div><div id="zone"></div>
+  <div id="stats"><span><b id="alive">10</b> জীবিত</span><span><b id="kills">0</b> কিল</span></div><div id="feed" aria-live="polite"></div>
+  <div id="note"></div><div id="big"></div><button id="prompt" data-act="pickup"></button>
+  <div id="me"><div id="heal"><span></span><em></em></div><div class="hp"><span id="hpbar"></span><em id="hpnum"></em></div><div class="ar"><span id="arbar"></span></div></div>
+  <div id="guns"><button data-act="slot0"></button><button data-act="slot1"></button></div>
+  <button class="act" id="b-heal" data-act="heal"><svg viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><em></em></button>
+  <button class="act" id="b-wall" data-act="wall"><svg viewBox="0 0 24 24"><path d="M2 6h9v5H2zM13 6h9v5h-9zM2 13h5v5H2zM9 13h6v5H9zM17 13h5v5h-5z"/></svg><em></em></button>
+  <button class="act" id="b-skill" data-act="skill"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><em></em></button>
+  <div id="touch">
+    <button class="act fire" id="b-fire2" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
+    <button class="act fire" id="b-fire" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
+    <button class="act" id="b-ads" data-act="ads" aria-label="নিশানা"><svg viewBox="0 0 24 24"><path d="M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
+    <button class="act" id="b-jump" data-act="jump" aria-label="লাফ"><svg viewBox="0 0 24 24"><path d="m12 3 8 9h-5v8H9v-8H4z"/></svg></button>
+    <button class="act" id="b-crouch" data-act="crouch" aria-label="বসা"><svg viewBox="0 0 24 24"><path d="m12 21 8-9h-5V4H9v8H4z"/></svg></button>
+    <button class="act" id="b-reload" data-act="reload" aria-label="রিলোড"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v4l6-5.500L12 0z"/></svg></button>
+  </div>
+  <button id="leave" class="ghost">বের হও</button>
+</div>
+<div id="map" hidden><canvas width="960" height="960"></canvas><p>ম্যাপে চাপ দিয়ে জায়গা চিহ্নিত করো</p><button class="ghost" id="closemap">বন্ধ</button></div>
+
+<div id="result" hidden><div class="sheet"><p id="rsmall"></p><h1 id="rplace"></h1><div id="rstats"></div><div class="row"><button id="again">আবার খেলো</button><button id="tolobby" class="ghost">লবিতে যাও</button></div></div></div>
+<div id="settings" hidden><div class="sheet"><h2>সেটিংস</h2>
+  <label>গ্রাফিক্স<span id="qset"></span></label>
+  <label>ঘোরানোর গতি<input id="sens" type="range" min="0.4" max="2" step="0.05"></label>
+  <label>সাউন্ড<input id="sound" type="checkbox"></label>
+  <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · R রিলোড · F গান বদল · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
+  <button id="closesettings">ঠিক আছে</button></div></div>
+<div id="rotate"><svg viewBox="0 0 24 24"><path d="M7 2h7a2 2 0 0 1 2 2v3h-2V5H7v13h3v2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 7h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8z"/></svg><p>ফোনটা আড়াআড়ি ধরো</p></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
