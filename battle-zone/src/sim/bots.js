@@ -1,12 +1,13 @@
 import { WEAPONS } from './config.js';
 import { clamp } from './rng.js';
 import { carNear, carOf } from './cars.js';
+import { dropNear } from './drops.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const eye = p => p.y + (p.crouch ? 1.05 : 1.5);
 const usable = g => g && g.mag + g.reserve > 0;
-const BEST = { sg: 7, ar: 26, sr: 48 };
+const BEST = { smg: 12, sg: 7, ar: 26, dm: 42, sr: 48, lmg: 30 };
 
 export function canSee(m, a, b) {
   const dx = b.x - a.x, dy = b.y + 1.15 - eye(a), dz = b.z - a.z, d = Math.hypot(dx, dy, dz) || 1;
@@ -65,6 +66,8 @@ export function botInput(m, b, dt) {
     if (b.hp < 110 && b.medkits && m.time - b.lastHit > 2.5 && !b.healT && b.inZone !== false) out.heal = true;
     if (b.healT) { out.crouch = true; return out; }
     if (ai.goal?.help != null) { const q = m.players[ai.goal.help]; if (!q.alive || !q.down) ai.goal = null; else { ai.goal.x = q.x; ai.goal.z = q.z; if (dist(b, q) < 1.6) { out.pickup = true; return out; } } }
+    if (ai.goal?.drop) { if (dropNear(m, b)) { out.pickup = true; ai.goal = null; ai.take = m.time + 3; return out; } }
+    if (ai.take > m.time) { const l = m.loot.find(q => q.item === 'lmg' && dist(b, q) < 6); if (l && !b.weapons.some(g => g?.id === 'lmg')) { if (dist(b, l) < 1.3) out.pickup = true; else ai.goal = { x: l.x, z: l.z, until: m.time + 3 }; } }
     if (ai.goal?.ride && carNear(m, b, 1.2)) { out.pickup = true; ai.goal = null; return out; }
     if (gun && gun.mag < WEAPONS[gun.id].mag * 0.5) out.reload = true;
     if (ai.goal && dist(b, ai.goal) > 0.8) {
@@ -92,7 +95,7 @@ function fight(m, b, ai, foe, gun, out, dt) {
   walk(out, steer(m, b, ai, h, dt), k); out.crouch = ai.low && k < 1;
   if (ai.wait > 0) ai.wait -= dt;
   else if (ai.sees && Math.abs(dy) < 0.12 && d < (gun ? WEAPONS[gun.id].range * 1.8 : 1.7)) {
-    if (gun?.id === 'ar' && d > 20) { ai.burst = (ai.burst ?? 0.5) - dt; if (ai.burst < -0.4) ai.burst = 0.3 + r() * 0.4; out.fire = ai.burst > 0; } else out.fire = true;
+    if (gun && WEAPONS[gun.id].auto && d > (gun.id === 'smg' ? 14 : 20)) { ai.burst = (ai.burst ?? 0.5) - dt; if (ai.burst < -0.4) ai.burst = 0.3 + r() * 0.4; out.fire = ai.burst > 0; } else out.fire = true;
   }
   if (b.walls && ai.sees && d > 6 && b.hp < 120 && m.time - b.lastHit < 0.6 && m.time - (b.wallT ?? -99) > 7 && r() < 0.05) out.wall = true;
 }
@@ -114,6 +117,8 @@ function plan(m, b, ai, armed, lead) {
     return;
   }
   if (ai.goal?.zone) return;
+  const crate = armed && b.hp > 90 && m.drops.find(d => !d.opened && (d.id + b.id * 5) % 3 === 1 && dist(b, d) < 150 && Math.hypot(d.x - z.x, d.z - z.z) < z.r - 6);
+  if (crate) { if (ai.goal?.drop !== crate.id) ai.goal = { x: crate.x, z: crate.z, drop: crate.id, until: m.time + 60 }; return; } if (ai.goal?.drop) ai.goal = null;
   if (ai.goal?.loot && m.loot.some(l => l.id === ai.goal.loot) && m.time < ai.goal.until) return;
   if (ai.goal?.loot) { (ai.skip ||= new Set()).add(ai.goal.loot); ai.goal = null; }
   const wants = l => WEAPONS[l.item] ? b.weapons.includes(null) && !b.weapons.some(g => g?.id === l.item) : l.item === 'vest' ? b.armor < 50 : l.item === 'med' ? b.medkits < 3 : l.item === 'ammo' ? b.weapons.some(g => g && g.reserve < WEAPONS[g.id].mag) : b.walls < 3;

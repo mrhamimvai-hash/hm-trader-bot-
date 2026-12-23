@@ -90,7 +90,7 @@ function handle(events) {
   for (const e of events) {
     const p = e.id !== undefined ? match.players[e.id] : null, own = e.id === 0;
     switch (e.t) {
-      case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (a) { a.kick = 1; if (e.w === 'fist') { a.now?.stop(); a.now = null; a.play('Punch_Right', 0.05); a.swingT = 0.45; } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
+      case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (a) { a.kick = 1; if (e.w === 'fist') { a.punch(); } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
       case 'hit': if (e.by === 0 && !own) { hud.hit(e, project(e.at)); audio.play(e.head ? 'head' : 'hit'); } if (own) { const by = match.players[e.by]; audio.play('hurt'); shake = 0.6; hud.hurt(controls.yaw - Math.atan2(me.x - by.x, me.z - by.z)); } break;
       case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
       case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
@@ -106,6 +106,10 @@ function handle(events) {
       case 'heal': if (own) audio.play('heal'); break;
       case 'skill': audio.play('skill', own ? undefined : ear(p)); if (own) hud.note(t(CHARS[e.char].skill), 1500); fx.puff(p.x, p.y + 1, p.z, 18, [...new THREE.Color(CHARS[e.char].color).toArray(), 0.8], { up: 1.2, grav: -1, size: 0.2, life: 0.8 }); break;
       case 'wall': audio.play('wall', ear(p)); break;
+      case 'dropcall': if (match.mode !== 'training') { audio.play('drop'); hud.note(t('এয়ারড্রপ আসছে, ম্যাপে লাল বাক্স দেখো'), 4000); } break;
+      case 'droplet': audio.play('chute', ear(e)); break;
+      case 'dropland': audio.play('land', ear(e)); fx.puff(e.x, e.y + 0.2, e.z, 26, [0.5, 0.42, 0.3, 0.6], { spread: 3, up: 0.8, size: 0.7, life: 1.1, grav: 0.4 }); break;
+      case 'dropopen': audio.play('open', own ? undefined : ear(p)); hud.line(t('{0} এয়ারড্রপ খুলেছে', p.name), p.team === me.team); break;
       case 'zone': if (e.shrinking) { audio.play('zone'); hud.note(t('জোন ছোট হচ্ছে, সাদা বৃত্তে যাও')); } break;
     }
   }
@@ -126,7 +130,10 @@ function simulate(dt) {
     acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, brake } = inp; held = { mx, mz, fire, ads, crouch, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
     for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } for (const c of match.cars) Object.assign(c.was, { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); handle(step(match, STEP, inp));
   }
-  for (const p of match.players) { if (!p.alive || p.down || p.state !== 'ground' || !p.grounded) continue; const v = Math.hypot(p.vx, p.vz); if (v < 2.8) continue; stepT[p.id] = (stepT[p.id] || 0) + v * dt; if (stepT[p.id] > 2.1) { stepT[p.id] = 0; audio.play('step', p.id === 0 ? { d: 6, pan: 0 } : ear(p)); if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 }); } }
+  for (const p of match.players) { // a step is heard when a foot comes down; nobody hears people who are not drawn, except me in my own scope
+    if (!p.alive || p.down || p.state !== 'ground' || !p.grounded) continue; const v = Math.hypot(p.vx, p.vz), a = actors.list.get(p.id), n = a?.root.visible ? a.gait.steps : (stepT[p.id + 'd'] = (stepT[p.id + 'd'] || 0) + v * dt / 1.6) | 0; if (n === stepT[p.id]) continue; const quiet = stepT[p.id] === undefined || v < 1; stepT[p.id] = n; if (quiet) continue;
+    audio.play('step', p.id === 0 ? { d: v < 3 ? 14 : 6, pan: 0 } : ear(p)); if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 });
+  }
   if (state === 'play' && !endT && match.mode === 'br' && (match.phase === 'over' || !match.players.some(p => p.team === me.team && p.alive))) endT = me.alive ? 1.6 : 2.2;
   if (endT > 0 && (endT -= dt) <= 0) finish(match.winTeam === me.team);
 }
@@ -162,8 +169,8 @@ function loop(t) {
 function frame(dt) {
   if (match) {
     simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); camera.updateMatrixWorld(); cars.sync(match, carPose, dt, fx); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
-    actors.sync(match.players, { pos, car: rideOf, eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
-    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0.85 : 0, jeep ? 0.75 + Math.abs(jeep.v) * 0.075 : 1);
+    actors.sync(match.players, { pos, car: rideOf, ground: (x, z, y) => Math.max(-1.15, world.groundAt(x, z, y)), eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
+    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0.85 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), jeep ? 0.75 + Math.abs(jeep.v) * 0.075 : 1);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
     const sp = weaponOf(me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);

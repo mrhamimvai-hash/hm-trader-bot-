@@ -69,3 +69,5 @@ body.touch #keys { display: none; }
 #hud.out :is(.act, #cross, #guns, #prompt, #base), #hud.felled :is(.act, #cross, #guns) { display: none !important; } #hud.felled .hp span { background: var(--red); }
 body.editing :is(#b-exit, #b-brake) { display: grid; } body.editing #b-brake { right: auto; left: calc(186px + var(--sl)); bottom: 34px; } body.editing.touch #b-exit { right: auto; left: calc(201px + var(--sl)); bottom: 128px; } body.editing #team { pointer-events: auto; outline: 1.5px dashed rgba(236, 239, 228, .5); outline-offset: 2px; cursor: move; } body.editing :is(#tags, #spect, #drive) { display: none !important; }
 @media (max-height: 460px) { #team { left: calc(128px + var(--sl)); top: 44px; } #modes { gap: 3px; } #modes button { padding: 2px 11px; } #drive b { font-size: 22px; } }
+
+#arbar.plus { background: #ff7a5c; }

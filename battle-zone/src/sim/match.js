@@ -3,6 +3,7 @@ import { rng, clamp } from './rng.js';
 import { WEAPONS, CHARS, ZONES, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
 import { botInput } from './bots.js';
 import { placeCars, putCar, stepCars, carNear, carOf, enter, leave, hurtCar } from './cars.js';
+import { stepDrops, callDrop, dropNear, openDrop } from './drops.js';
 
 export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
 const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, PLANE_SPEED = 32, EDGE = 222;
@@ -30,7 +31,7 @@ export function aimPoint(m, a, b, part = 'chest') {
 }
 
 export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি', squad = 1 } = {}) {
-  const world = createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], squad, events: [], phase: 'live', winner: null, nextId: 1000 };
+  const world = createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], drops: [], dropN: 0, squad, events: [], phase: 'live', winner: null, nextId: 1000 };
   m.damage = (...a) => damage(m, ...a); m.hurtCar = (...a) => hurtCar(m, ...a);
   const ids = Object.keys(CHARS), names = [...BOT_NAMES].sort(() => rnd() - 0.5);
   if (mode === 'training') bots = 8;
@@ -52,13 +53,13 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   } else if (mode === 'training') {
     const f = world.field, me = m.players[0]; place(m, me, f.x, f.z + 16); me.medkits = 5; me.walls = 9;
     me.weapons = [{ id: 'ar', mag: 30, reserve: 999 }, { id: 'sr', mag: 5, reserve: 999 }]; m.free = true;
-    dropLoot(m, 'sg', f.x + 3, f.z + 14); dropLoot(m, 'vest', f.x - 3, f.z + 14); putCar(m, f.x + 9, f.z + 13, 0.5);
+    ['sg', 'smg', 'dm', 'lmg'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + i * 1.7, f.z + 14)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); putCar(m, f.x + 9, f.z + 13, 0.5);
     m.players.slice(1).forEach((b, i) => { b.idle = true; b.name = `টার্গেট ${i + 1}`; b.home = { x: f.x - 10.5 + i * 3, z: f.z + (i % 2 ? -14 : -2) }; b.sway = i % 3 === 2; place(m, b, b.home.x, b.home.z); b.yaw = Math.PI; });
   } else m.players.forEach((p, i) => place(m, p, i * 2, 0));
   return m;
 }
 const place = (m, p, x, z) => { p.x = x; p.z = z; p.y = m.world.groundAt(x, z, m.world.height(x, z)); p.vx = p.vy = p.vz = 0; };
-const rollItem = r => { const k = r(); return k < 0.2 ? 'ar' : k < 0.33 ? 'sg' : k < 0.42 ? 'sr' : k < 0.6 ? 'ammo' : k < 0.75 ? 'med' : k < 0.88 ? 'vest' : 'wall'; };
+const rollItem = r => { const k = r(); return k < 0.14 ? 'ar' : k < 0.26 ? 'smg' : k < 0.35 ? 'sg' : k < 0.42 ? 'dm' : k < 0.48 ? 'sr' : k < 0.62 ? 'ammo' : k < 0.75 ? 'med' : k < 0.88 ? 'vest' : 'wall'; };
 export function dropLoot(m, item, x, z, extra = {}) { const y = m.world.groundAt(x, z, m.world.height(x, z) + 0.3); m.loot.push({ id: m.nextId++, item, x, y, z, ...extra }); }
 
 function planZone(m) {
@@ -88,7 +89,7 @@ export function step(m, dt, input = NO_INPUT) {
     const inp = p.id === 0 ? input : p.idle ? swayInput(m, p) : botInput(m, p, dt);
     stepPlayer(m, p, inp, dt);
   }
-  stepCars(m, dt);
+  stepCars(m, dt); stepDrops(m, dt);
   if (m.phase === 'plane' && m.players.every(p => p.state !== 'plane')) m.phase = 'live';
   if (m.phase !== 'over') stepZone(m, dt);
   for (const w of [...m.walls]) if ((w.life -= dt) <= 0 || w.obs.hp <= 0) breakWall(m, w);
@@ -132,11 +133,11 @@ function stepPlayer(m, p, inp, dt) {
 
   if (car) return;
   // ---- moving
-  let speed = 5.6; if (mz > 0.8) speed = 6.6;
-  if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (inp.fire) speed = 4.6;
+  const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
+  if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
   if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
   if (m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
-  const k = Math.min(1, dt * (p.grounded ? 12 : 3)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
+  const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
   if (inp.jump && p.grounded) { p.vy = JUMP; p.grounded = false; m.events.push({ t: 'hop', id: p.id }); }
   p.x += p.vx * dt; p.z += p.vz * dt;
   const e = Math.hypot(p.x, p.z); if (e > EDGE) { p.x *= EDGE / e; p.z *= EDGE / e; }
@@ -243,6 +244,7 @@ export const mateDown = (m, p, r = 2.3) => m.players.find(q => q !== p && q.team
 /** the one button for everything nearby: get out, help a mate, get in */
 function use(m, p) {
   if (p.state === 'car') { leave(m, p); return true; } const q = mateDown(m, p); if (q) { if (p.helpId !== q.id) { p.helpId = q.id; p.helpT = HELP_TIME; p.healT = p.reloadT = 0; m.events.push({ t: 'help', id: p.id, who: q.id }); } return true; }
+  const d = dropNear(m, p); if (d) { openDrop(m, p, d, dropLoot); return true; }
   const c = carNear(m, p); return !!c && enter(m, p, c);
 }
 function help(m, p, inp, dt) { if (p.helpId === null) return; const q = m.players[p.helpId]; if (!q.alive || !q.down || inp.fire || inp.heal || p.state !== 'ground' || Math.hypot(q.x - p.x, q.z - p.z) > 2.8) { p.helpId = null; return; } if ((p.helpT -= dt) <= 0) { p.helpId = null; q.down = false; q.crouch = false; q.hp = 70; m.events.push({ t: 'up', id: q.id, by: p.id }); } }
@@ -261,7 +263,7 @@ function die(m, p, by, w, head = false) {
 
 export function lootNear(m, p, r = 1.7) { return m.loot.filter(l => Math.abs(l.y - p.y) < 1.5 && Math.hypot(l.x - p.x, l.z - p.z) < r); }
 function pickups(m, p, inp) {
-  for (const l of lootNear(m, p)) {
+  for (const l of lootNear(m, p).sort((a, b) => (b.item === 'lmg') - (a.item === 'lmg'))) {
     if (WEAPONS[l.item]) {
       const s = WEAPONS[l.item], own = p.weapons.find(g => g?.id === l.item), mag = l.mag ?? s.mag, res = l.reserve ?? s.mag * 2;
       if (own) { if (own.reserve >= s.mag * 5) continue; own.reserve = Math.min(s.mag * 6, own.reserve + mag + res); }

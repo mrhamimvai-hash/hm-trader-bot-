@@ -13,7 +13,8 @@
 
 ## Credits
 - People (bodies, skin, clothes, hair): MakeHuman community, CC0 1.0, from the npm package `ara3d-data`; vests, packs, helmets and pads were made for this game
-- Movement clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0
+- Walking, running and jumping: recordings of real people from the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, created with funding from NSF EIA-0196217), BVH conversion by Bruce Hahne; retargeted with `tools/moves.mjs`
+- Punch, hit and fall clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0
 - Normal maps (`public/tex/n_*`): @pmndrs/assets, CC0 1.0
 - Font: Anek Bangla, SIL Open Font License
 - Everything else (map, textures, guns, sounds, code) was made for this game.

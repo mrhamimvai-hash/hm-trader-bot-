@@ -9,6 +9,11 @@ export function play(name, pos = { d: 0, pan: 0 }) {
   if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
   switch (name) {
     case 'gun-ar': burst(t, 0.13, 0.75 * v, 3800, 0.6, 'lowpass', 500, D); burst(t, 0.35, 0.16 * v, 900, 0.5, 'lowpass', 180, D); tone(t, 0.09, 0.6 * v, 190, 55, 'triangle', D); break;
+    case 'gun-smg': burst(t, 0.08, 0.6 * v, 4600, 0.7, 'lowpass', 900, D); burst(t, 0.2, 0.1 * v, 1200, 0.5, 'lowpass', 260, D); tone(t, 0.06, 0.4 * v, 260, 90, 'triangle', D); break;
+    case 'gun-dm': burst(t, 0.17, 0.9 * v, 4400, 0.6, 'lowpass', 450, D); burst(t, 0.7, 0.22 * v, 1000, 0.4, 'lowpass', 110, D); tone(t, 0.13, 0.75 * v, 200, 45, 'triangle', D); break;
+    case 'gun-lmg': burst(t, 0.16, 0.9 * v, 3000, 0.6, 'lowpass', 340, D); burst(t, 0.42, 0.2 * v, 700, 0.5, 'lowpass', 120, D); tone(t, 0.12, 0.8 * v, 150, 42, 'triangle', D); break;
+    case 'drop': for (const o of [0, 0.28]) tone(t + o, 0.22, 0.2, 740, 740, 'square', D); tone(t + 0.56, 0.4, 0.22, 990, 980, 'square', D); break;
+    case 'open': burst(t, 0.09, 0.4 * v, 1400, 1.5, 'bandpass', 500, D); burst(t + 0.12, 0.3, 0.35 * v, 500, 0.8, 'bandpass', 200, D); tone(t + 0.12, 0.2, 0.3 * v, 120, 60, 'triangle', D); break;
     case 'gun-sg': burst(t, 0.28, 1 * v, 2600, 0.5, 'lowpass', 250, D); burst(t, 0.6, 0.25 * v, 600, 0.5, 'lowpass', 120, D); tone(t, 0.2, 0.9 * v, 130, 38, 'triangle', D); burst(t + 0.35, 0.05, 0.12 * v, 2500, 2, 'bandpass', 0, D); burst(t + 0.48, 0.05, 0.14 * v, 1900, 2, 'bandpass', 0, D); break;
     case 'gun-sr': burst(t, 0.2, 1 * v, 5200, 0.5, 'lowpass', 500, D); burst(t, 1.3, 0.3 * v, 1100, 0.4, 'lowpass', 90, D); tone(t, 0.18, 0.9 * v, 210, 40, 'triangle', D); break;
     case 'boom': burst(t, 0.5, 1.2 * v, 1800, 0.5, 'lowpass', 120, D); burst(t, 1.8, 0.6 * v, 420, 0.4, 'lowpass', 50, D); tone(t, 0.5, 1 * v, 95, 26, 'sine', D); break;

@@ -35,12 +35,12 @@ export function makeClips(human, rig) {
   const clips = rig.clips.map(c => {
     const t = Float32Array.from({ length: c.frames }, (_, f) => (f / (c.frames - 1)) * c.duration), tracks = []; const pos = new Float32Array(c.frames * 3); for (let f = 0; f < c.frames; f++) for (let i = 0; i < 3; i++) pos[f * 3 + i] = body[i] + (rig.data[c.at + f * w + i] / 8000) * k; tracks.push(new THREE.VectorKeyframeTrack('Body.position', t, pos));
     rig.names.forEach((n, i) => { const q = new Float32Array(c.frames * 4); for (let f = 0; f < c.frames; f++) for (let j = 0; j < 4; j++) q[f * 4 + j] = rig.data[c.at + f * w + 3 + i * 4 + j] / 32767; for (let f = 1; f < c.frames; f++) { let d = 0; for (let j = 0; j < 4; j++) d += q[f * 4 + j] * q[f * 4 - 4 + j]; if (d < 0) for (let j = 0; j < 4; j++) q[f * 4 + j] *= -1; } tracks.push(new THREE.QuaternionKeyframeTrack(n + '.quaternion', t, q)); });
-    return new THREE.AnimationClip(c.name, c.duration, tracks);
+    const clip = new THREE.AnimationClip(c.name, c.duration, tracks); clip.stride = (c.stride || 0) * k * rig.hip; return clip;
   });
   // the legs are not as long as in the model the clips were made for: put the lowest foot of each clip back on the ground
   const root = new THREE.Group(), bones = makeSkeleton(human, rig), foot = Math.min(...['L', 'R'].map(s => human.bones.find(b => b[0] === 'Foot' + s)[2][1])), p = new THREE.Vector3(); root.add(bones.Body);
   const shift = c => { let low = 9; const set = f => { for (const t of c.tracks) { const [n, q] = t.name.split('.'), s = t.getValueSize(); bones[n][q].fromArray(t.values, f * s); } root.updateMatrixWorld(true); }; for (let f = 0; f < c.tracks[0].times.length; f++) { set(f); for (const s of 'LR') low = Math.min(low, p.setFromMatrixPosition(bones['Foot' + s].matrixWorld).y); } return foot - low; };
-  const idle = shift(clips.find(c => c.name === 'Idle_Neutral')); for (const c of clips) { const d = c.name === 'Death' ? idle : shift(c), v = c.tracks[0].values; for (let i = 1; i < v.length; i += 3) v[i] += d; }
+  const idle = shift(clips.find(c => c.name === 'Idle_Neutral')); for (const c of clips) { const d = /Death|Leap|Jump/.test(c.name) ? idle : shift(c), v = c.tracks[0].values; for (let i = 1; i < v.length; i += 3) v[i] += d; }
   cache.set(key, clips); return clips;
 }
 

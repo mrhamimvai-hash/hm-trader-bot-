@@ -128,3 +128,7 @@ test('training targets come back after they are destroyed', () => {
   m.damage(b, 999, a, 'ar', false); assert.ok(!b.alive); run(m, 4); assert.ok(b.alive); assert.equal(m.phase, 'live');
 });
 
+test('running free is as fast to every side; shooting, stepping back is slower than stepping forward', () => {
+  const run = (mx, mz, fire) => { const m = createMatch({ mode: 'test', seed: 3 }), p = m.players[0]; Object.assign(p, { state: 'ground', x: 0, z: 0 }); p.y = m.world.height(0, 0); p.weapons[0] = { id: 'ar', mag: 30, reserve: 90 }; for (let i = 0; i < 40; i++) { step(m, 1 / 60, { mx, mz, yaw: 0, pitch: 1, fire }); p.x = p.z = 0; p.y = m.world.groundAt(0, 0, 200); } return Math.hypot(p.vx, p.vz); };
+  assert.ok(Math.abs(run(0, 1) - run(1, 0)) < 0.1 && Math.abs(run(0, 1) - run(0, -1)) < 0.1, `${run(0, 1)} ${run(1, 0)} ${run(0, -1)}`); assert.ok(run(0, 1) > 6.3); assert.ok(run(0, -1, true) < run(0, 1, true) * 0.9 && run(0, 1, true) < 5);
+});
