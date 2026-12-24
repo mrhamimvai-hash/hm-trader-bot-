@@ -28,6 +28,8 @@ export function space(w, { half: HALF, cell: CELL, H }) {
     const cut = l => { const i = l.indexOf(o); if (i >= 0) l.splice(i, 1); };
     cut(w.obstacles); for (const b of binsOf(o)) cut(bins.get(b));
   };
+  /** the map as it was built: takes away what a match has put on it */
+  let built = Infinity; w.seal = () => { built = w.obstacles.length; return w; }; w.clear = () => { for (const o of w.obstacles.slice(built)) w.remove(o); return w; };
   const NONE = [];
   const at = (x, z) => bins.get(clamp(Math.floor((z + HALF) / BIN), 0, BINS - 1) * BINS + clamp(Math.floor((x + HALF) / BIN), 0, BINS - 1)) || NONE;
   function near(x, z, r) {

@@ -42,6 +42,7 @@ export function passOf(p) { const level = Math.min(PASS.length, Math.floor(p.xp 
 export function takePass(p, i) { if (i < 1 || i > passOf(p).level || p.pass.includes(i)) return false; p.pass.push(i); give(p, PASS[i - 1]); return true; }
 
 export const MAIL = [
+  { id: 'v06', from: 'Final Rush দল', name: 'ময়মনসিংহ শহর খুলে গেছে', text: 'নতুন বড় ম্যাপ এসেছে: ব্রহ্মপুত্র নদ, দুটো সেতু, রেলস্টেশন, বাজার, জমিদারবাড়ি আর শালবন। গুলি করলে গাছের পাখিও উড়ে যায়।', coins: 300 },
   { id: 'welcome', from: 'Final Rush দল', name: 'স্বাগতম!', text: 'ফাইনাল রাশে এসেছ, খুব খুশি হলাম। শুরুর জন্য একটা উপহার নাও।', coins: 300, gems: 30 },
   { id: 'v05', from: 'Final Rush দল', name: 'নতুন আপডেট ০.৫', text: 'হাঁটা, দৌড়, বসা, শোয়া সব নতুন। পাঁচ রকম গাড়ি এসেছে: জিপ, পিকআপ, স্পোর্টস কার, বাইক আর উভচর গাড়ি। লবিও নতুন।', coins: 200 },
 ];

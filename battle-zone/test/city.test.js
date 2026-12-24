@@ -43,3 +43,8 @@ test('nobody leaves the map, and the whole map is open', () => { const p = { x: 
 test('all five vehicles stand in the city, plenty of them', () => { const m = createMatch({ mode: 'br', seed: 5, bots: 19, squad: 4, map: 'city' }); assert.ok(m.cars.length >= 12, `${m.cars.length}`); assert.equal(new Set(m.cars.map(c => c.kind)).size, 5); });
 test('the training field is open', () => { const f = w.field; for (let x = -18; x <= 24; x += 2) for (let z = -15; z <= 18; z += 2) assert.ok(free(f.x + x, f.z + z, 0.6), `${x},${z}`); });
 test('bots find the way out of a courtyard and around blocks', async () => { const { makeNav } = await import('../src/sim/nav.js'), nav = makeNav(w); for (const [a, b] of [[{ x: -300, z: 40 }, { x: -300, z: -30 }], [{ x: -128, z: 30 }, { x: -60, z: -45 }], [{ x: -140, z: -20 }, { x: 0, z: 40 }]]) { let p = a; for (let i = 0; i < 6 && Math.hypot(p.x - b.x, p.z - b.z) > 2; i++) { const way = nav.path(p, b); assert.ok(way.length); for (const q of way) { assert.ok(nav.open(p, q) || nav.shut[nav.cell(p.x, p.z)]); p = q; } } assert.ok(Math.hypot(p.x - b.x, p.z - b.z) < 2, `${p.x},${p.z}`); } });
+
+test('a map can be used again: what a match put on it is gone in the next one', () => {
+  const w = createWorld('city'), n = w.obstacles.length, a = createMatch({ world: w, seed: 3 }); assert.ok(a.world === w, 'the given map is used'); a.world.add({ type: 'box', x: 0, z: 0, hx: 1, hz: 1, y0: 0, y1: 90, rot: 0, kind: 'cover' }); assert.ok(w.obstacles.length > n);
+  const cars = a.cars.length, b = createMatch({ world: w, seed: 3 }); assert.equal(w.obstacles.length, n + b.cars.length); assert.equal(b.cars.length, cars); assert.ok(w.groundAt(0, 0, 95) < 80);
+});

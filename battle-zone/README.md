@@ -22,3 +22,4 @@
 - Engine sounds (`public/audio/engine_*.mp3`): real recordings from freesound.org, all CC0
 - Cover and lobby pictures (`public/ui/cover.webp`, `stage.webp`): rendered for this game from its own people and vehicles and the Mymensingh sample town, with CC0 surfaces and sky from Poly Haven
 - Everything else (map, textures, guns, other sounds, code) was made for this game.
+- Maps: Mymensingh City (`src/sim/city.js`, drawn by `src/view/cityview.js`) and the village (`src/sim/world.js`). Shop names are made up.

@@ -48,7 +48,7 @@ export function makeSun(scene, quality) {
   return sun;
 }
 
-export function makeWater(scene, depthTex, normals) {
+export function makeWater(scene, depthTex, normals, size = 480) {
   const n = normals.clone(); n.needsUpdate = true; n.repeat.set(1, 1);
   const mat = new THREE.MeshStandardMaterial({ color: 0x1d4a47, roughness: 0.09, metalness: 0.0, normalMap: n, normalScale: new THREE.Vector2(0.35, 0.35), transparent: true, envMapIntensity: 1.6 });
   const u = { time: { value: 0 }, depthMap: { value: depthTex } };
@@ -58,7 +58,7 @@ export function makeWater(scene, depthTex, normals) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vW; uniform float time; uniform sampler2D depthMap;')
       .replace('#include <normal_fragment_maps>', `vec3 w1 = texture2D(normalMap, vW.xz * .055 + time * vec2(.012, .009)).xyz * 2. - 1., w2 = texture2D(normalMap, vW.zx * .13 - time * vec2(.017, .011)).xyz * 2. - 1.;
         vec3 wn = normalize(vec3((w1.xy + w2.xy) * .16, 1.)); normal = normalize((viewMatrix * vec4(wn.x, wn.z, wn.y, 0.)).xyz);`)
-      .replace('#include <map_fragment>', `vec2 duv = vW.xz / 480. + .5; float g = (duv.x < 0. || duv.y < 0. || duv.x > 1. || duv.y > 1.) ? -5. : texture2D(depthMap, duv).r * 16. - 6.;
+      .replace('#include <map_fragment>', `vec2 duv = vW.xz / ${size.toFixed(1)} + .5; float g = (duv.x < 0. || duv.y < 0. || duv.x > 1. || duv.y > 1.) ? -5. : texture2D(depthMap, duv).r * 16. - 6.;
         float dep = clamp(-g, 0., 5.), foam = smoothstep(.42, .0, dep + sin(time * .8 + vW.x * .35 + vW.z * .28) * .13 + (texture2D(normalMap, vW.xz * .21 + time * .01).x - .5) * .55);
         diffuseColor.rgb = mix(vec3(.15, .27, .21), vec3(.025, .085, .10), smoothstep(0., 3.5, dep)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.85), foam * .75); diffuseColor.a = max(smoothstep(-.05, 1.9, dep) * .93, foam * .8);`);
   };

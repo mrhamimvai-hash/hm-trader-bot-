@@ -34,8 +34,8 @@ export function aimPoint(m, a, b, part = 'chest') {
   return { yaw, pitch };
 }
 
-export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি', squad = 1 } = {}) {
-  const world = createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], drops: [], dropN: 0, squad, events: [], phase: 'live', winner: null, nextId: 1000 };
+export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি', squad = 1, world: had } = {}) {
+  const world = had?.clear() || createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], drops: [], dropN: 0, squad, events: [], phase: 'live', winner: null, nextId: 1000 };
   m.damage = (...a) => damage(m, ...a); m.hurtCar = (...a) => hurtCar(m, ...a);
   const ids = Object.keys(CHARS), names = [...BOT_NAMES].sort(() => rnd() - 0.5);
   if (mode === 'training') bots = 8;
@@ -48,7 +48,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   if (mode === 'br') {
     m.phase = 'plane';
     const A = world.rules.air, a = rnd() * Math.PI * 2, off = rnd.range(-A.off, A.off), dx = Math.cos(a), dz = Math.sin(a);
-    m.plane = { dx, dz, ox: -dz * off, oz: dx * off, s: A.from, to: A.to, auto: A.auto, speed: A.speed, x: 0, y: PLANE_Y, z: 0, yaw: Math.atan2(-dx, -dz) };
+    m.plane = { dx, dz, ox: -dz * off, oz: dx * off, s: A.from, from: A.from, to: A.to, auto: A.auto, speed: A.speed, x: 0, y: PLANE_Y, z: 0, yaw: Math.atan2(-dx, -dz) };
     movePlane(m, 0);
     for (const p of m.players) { p.state = 'plane'; p.yaw = m.plane.yaw; p.pitch = -0.25; follow(m, p); }
     placeCars(m);

@@ -63,7 +63,7 @@ export function createWorld(seed, { empty = false } = {}) {
   }
   space(w, { half: HALF, cell: CELL, H });
   if (!empty) furnish(w, rnd, nz);
-  return w;
+  return w.seal();
 }
 
 const WALL_H = 2.8, T = 0.14;
