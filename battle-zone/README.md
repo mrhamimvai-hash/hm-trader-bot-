@@ -1,6 +1,6 @@
 # Final Rush
 
-3D ব্যাটল রয়্যাল, ব্রাউজার আর Android এ চলে (এখন: একা বনাম ৯ বট)।
+3D ব্যাটল রয়্যাল, ব্রাউজার আর Android এ চলে (এখন: একা বা বট স্কোয়াড নিয়ে)।
 
 - `npm install`, তারপর `npm run dev` : চালানো
 - `npm test` : খেলার নিয়ম, চরিত্র, ভাষা ও স্ক্রিন সাজানোর টেস্ট
@@ -18,4 +18,7 @@
 - Normal maps (`public/tex/n_*`): @pmndrs/assets, CC0 1.0
 - Font: Anek Bangla, SIL Open Font License
 - Bird song (`public/audio/birds.mp3`): real recordings from freesound.org, all CC0; the list is in `samples/birdsong/README.md`
+- Sports car: "Car Concept" by Eric Chadwick, CC BY 4.0, changed; the other four vehicles were made for this game, see `tools/cars/README.md`
+- Engine sounds (`public/audio/engine_*.mp3`): real recordings from freesound.org, all CC0
+- Cover and lobby pictures (`public/ui/cover.webp`, `stage.webp`): rendered for this game from its own people and vehicles and the Mymensingh sample town, with CC0 surfaces and sky from Poly Haven
 - Everything else (map, textures, guns, other sounds, code) was made for this game.

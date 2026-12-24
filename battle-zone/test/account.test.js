@@ -1,0 +1,17 @@
+import test from 'node:test'; import assert from 'node:assert/strict';
+import { fresh, guest, finishMatch, rankOf, RANKS, gift, takeGift, GIFTS, spin, PRIZES, passOf, takePass, PASS, SKINS, takeMail, MAIL } from '../src/ui/profile.js';
+const game = o => ({ win: false, kills: 0, dealt: 0, place: 5, time: 60, mode: 'br', ...o }), day = n => `2026-01-${String(n).padStart(2, '0')}`;
+test('a guest account gets a clean name and a ten-digit number', () => { const a = guest('  <b>হামিম খান ভাই</b> ', day(1), () => 0.5); assert.match(a.id, /^[1-9]\d{9}$/); assert.equal(a.kind, 'guest'); assert.equal(a.since, day(1)); assert.ok(a.name.length <= 14 && !/[<>]/.test(a.name)); assert.equal(guest('  ', day(1)), null); });
+test('ranks go up with wins and down with early deaths, never below zero', () => {
+  const p = fresh(day(1)); finishMatch(p, game({ place: 10 }), day(1)); assert.equal(p.rp, 0); finishMatch(p, game({ win: true, place: 1, kills: 6 }), day(1)); const top = p.rp; assert.ok(top > 50); finishMatch(p, game({ place: 9 }), day(1)); assert.ok(p.rp < top); assert.ok(p.best >= top);
+  finishMatch(p, game({ mode: 'training', kills: 50 }), day(1)); assert.ok(p.rp < top); assert.equal(rankOf(0).name, RANKS[0].name); let last = -1; for (let r = 0; r < 4000; r += 25) { const k = rankOf(r); assert.ok(k.i >= last && k.part >= 0 && k.part <= 1); last = k.i; } assert.equal(last, RANKS.length - 1);
+});
+test('the last twenty matches are remembered, and what each gun did', () => { const p = fresh(day(1)); for (let i = 0; i < 25; i++) finishMatch(p, game({ kills: i, shown: 2, squad: true, guns: { ar: 1, sr: i } }), day(1)); assert.equal(p.hist.length, 20); assert.equal(p.hist[0].kills, 24); assert.equal(p.hist[0].place, 2); assert.equal(p.guns.ar, 25); assert.equal(p.top, 24); });
+test('one gift a day; a missed day starts again', () => { const p = fresh(day(1)); assert.equal(gift(p, day(1)).n, 0); const c = p.coins; assert.ok(takeGift(p, day(1))); assert.ok(p.coins > c); assert.equal(takeGift(p, day(1)), null); assert.equal(gift(p, day(2)).n, 1); takeGift(p, day(2)); assert.equal(gift(p, day(4)).n, 0); for (let d = 4; d < 4 + GIFTS.length; d++) assert.ok(takeGift(p, day(d))); assert.equal(gift(p, day(4 + GIFTS.length)).n, 0); });
+test('a gift streak goes on over the end of a month', () => { const p = fresh('2026-01-31'); takeGift(p, '2026-01-31'); assert.equal(gift(p, '2026-02-01').n, 1); });
+test('the lucky wheel takes its price and a skin comes only once', () => {
+  const p = fresh(day(1)); assert.equal(spin(p, 0.5), null); p.gems = 1000; let skins = 0; for (let i = 0; i < 100; i++) { const w = spin(p, i / 100); assert.ok(PRIZES.includes(w)); if (w.skin) skins++; } assert.equal(p.gems >= 0, true); assert.ok(skins >= 1); assert.equal(new Set(p.owned).size, p.owned.length); assert.ok(p.owned.every(id => SKINS.some(s => s.id === id)));
+  assert.ok(Math.abs(PRIZES.reduce((s, q) => s + q.odds, 0) - 100) < 1e-9, 'the odds shown add up to 100');
+});
+test('the pass opens step by step and pays each step once', () => { const p = fresh(day(1)); assert.equal(passOf(p).level, 0); assert.ok(!takePass(p, 1)); p.xp = 1e6; assert.equal(passOf(p).level, PASS.length); for (let i = 1; i <= PASS.length; i++) { assert.ok(takePass(p, i)); assert.ok(!takePass(p, i)); } assert.ok(p.gems > 0); assert.equal(new Set(p.owned).size, p.owned.length); });
+test('a letter gives its present once', () => { const p = fresh(day(1)), m = MAIL.find(m => m.coins); assert.ok(takeMail(p, m.id)); assert.equal(p.coins, m.coins); assert.ok(!takeMail(p, m.id)); });

@@ -12,7 +12,7 @@ import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets, file } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
 import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars } from './view/cars.js'; import { QUALITY } from './view/quality.js';
 import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js'; import { Birdsong } from './ui/birds.js';
-import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { showProfile, openPanel, today, COIN } from './ui/lobby.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
+import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { buildLobby, openPage, today, COIN } from './ui/lobby.js'; import { curtain, enter, openGift } from './ui/entry.js'; import { Stage } from './view/stage.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
 const $ = s => document.querySelector(s), HZ = 60, STEP = 1 / HZ, KEY = 'dw_battle_zone_v1';
 const save = { char: 'rudra', sens: 1, sound: true, quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', matches: 0, wins: 0, kills: 0, lang: 'bn', hud: {}, p: fresh(today()) };
@@ -20,46 +20,41 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catc
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
-let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0, song;
+let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, deadCam = 0, song;
 
-const fail = msg => { $('#load').hidden = false; $('#load').style.opacity = 1; $('#loadtext').textContent = msg; };
+const fail = msg => { $('#load').hidden = false; $('#studio').classList.add('off'); $('#loadtext').textContent = msg; };
 async function boot() {
+  curtain(file('ui/cover.webp'), __VERSION__);
   const canvas = $('#view');
   try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }); } catch { return fail(t('এই ব্রাউজারে 3D চলছে না। Chrome আপডেট করে আবার চেষ্টা করো।')); }
   renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.12; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
   camera = new THREE.PerspectiveCamera(62, 1, 0.08, 1500); controls = new Controls(document, canvas); hud = new Hud(); audio.setSound(save.sound); controls.sens = save.sens; controls.onRest = () => applyLayout(save.hud); applyLayout(save.hud); document.body.classList.toggle('touch', controls.touch);
-  try { assets = await loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; }); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
+  try { [assets, still] = await Promise.all([loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; $('#loadtext').textContent = `${t('গেম লোড হচ্ছে')} ${Math.round(p * 90)}%`; }), new THREE.TextureLoader().loadAsync(file('ui/stage.webp'))]); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
   await Promise.all([document.fonts.load('800 40px "Anek Bangla"', 'গ্রাম'), document.fonts.load('500 20px "Anek Bangla"', 'গ্রাম')]).catch(() => {});
   $('#loadtext').textContent = t('গ্রাম সাজানো হচ্ছে'); await new Promise(r => setTimeout(r, 30));
-  world = createWorld(7); song = new Birdsong(world); audio.engineFiles(Object.fromEntries(['bike', 'sport', 'diesel'].map(k => [k, file(`audio/engine_${k}.mp3`)]))); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
-  setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
+  world = createWorld(7); song = new Birdsong(world); audio.engineFiles(Object.fromEntries(['bike', 'sport', 'diesel'].map(k => [k, file(`audio/engine_${k}.mp3`)]))); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%'; enter({ save, keep, play }).then(() => board.draw()); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
+  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
 }
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8;
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
   if (quality.bloom) { composer?.dispose(); const rt = new THREE.WebGLRenderTarget(w * ratio, h * ratio, { type: THREE.HalfFloatType, samples: 4 }); composer = new EffectComposer(renderer, rt); composer.setPixelRatio(ratio); composer.setSize(w, h); composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.16, 0.6, 1.1)); composer.addPass(new OutputPass()); } else composer = null;
 }
 
 // ---------------------------------------------------------------- lobby
-const spot = { x: -1, z: 21 };
-function lobby() { audio.engine(null); state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); cars.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
-const face = id => window.__FILES?.[`ui/${id}.webp`] || `${import.meta.env.BASE_URL}ui/${id}.webp`;
-function pick(id) {
-  save.char = id; keep(); const c = CHARS[id]; $('#lobby').style.setProperty('--c', '#' + c.color.toString(16)); $('#cname').textContent = t(c.name); $('#crole').textContent = t(c.role); $('#cskill').textContent = t(c.skill); $('#cdesc').textContent = t(c.desc); showProfile(save, face(id)); for (const b of $('#chars').children) { b.classList.toggle('on', b.dataset.id === id); b.querySelector('b').textContent = t(CHARS[b.dataset.id].name); }
-  if (!actors) return; hero?.dispose(); hero = actors.make(id); hero.skin = save.p.skin; hero.mode = 'show'; hero.p = { id: -1, char: id, x: spot.x, y: world.height(spot.x, spot.z), z: spot.z, vx: 0, vy: 0, vz: 0, yaw: 2.75, pitch: 0, alive: true, state: 'ground', weapons: [{ id: id === 'eagle' ? 'sr' : id === 'maya' ? 'sg' : 'ar' }, null], cur: 0, lastShot: -9, reloadT: 0, healT: 0 };
-}
+const spot = { x: -1, z: 21 }, play = n => { audio.unlock(); audio.play(n); }, face = id => file(`ui/${id}.webp`);
+const ctx = { save, keep, play, face, file, get mode() { return mode; }, set mode(m) { mode = m; }, pick: id => pick(id), gift: () => openGift(save, keep, play, () => board.draw()), profile: tab => { play('ui'); openPage(ctx, tab, k => board.openPanel(k)); } };
+function lobby() { audio.engine(null); state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); cars.clear(); $('#page').hidden = $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; camera.position.set(spot.x, world.height(spot.x, spot.z) + 1.3, spot.z); camera.rotation.set(0, 0, 0); pick(save.char); }
+function pick(id) { save.char = id; keep(); stage?.show(id, save.p.skin); board.draw(); }
 function bindUi() {
-  for (const [id, c] of Object.entries(CHARS)) { const b = document.createElement('button'); b.dataset.id = id; b.style.setProperty('--c', '#' + c.color.toString(16)); b.innerHTML = `<img src="${face(id)}" alt=""><b></b>`; b.onclick = () => { audio.unlock(); audio.play('ui'); pick(id); }; $('#chars').append(b); }
-  for (const b of $('#modes').children) b.onclick = () => { audio.unlock(); audio.play('ui'); mode = b.dataset.mode; for (const o of $('#modes').children) o.classList.toggle('on', o === b); };
+  board = buildLobby(ctx); addEventListener('purse', board.draw); { let x = null; const v = $('#view'); v.addEventListener('pointerdown', e => { x = state === 'lobby' ? e.clientX : null; }); addEventListener('pointermove', e => { if (x === null) return; stage.drag(e.clientX - x); x = e.clientX; }); for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { x = null; }); }
   $('#start').onclick = () => start(); $('#again').onclick = () => start(); $('#tolobby').onclick = lobby; $('#leave').onclick = e => { const b = e.target; if (b.dataset.sure) { clearTimeout(+b.dataset.sure); calm(b); lobby(); } else { b.textContent = t('সত্যিই বের হবে?'); b.dataset.sure = setTimeout(calm, 2500, b); } };
-  for (const k of ['store', 'missions', 'record']) $('#m-' + k).onclick = () => { audio.unlock(); audio.play('ui'); openPanel(k, save, ok => { keep(); if (ok) audio.play('pickup'); if (state === 'lobby') pick(save.char); }); };
-  $('#profile').onclick = () => { $('#settings').hidden = false; $('#nick').focus(); }; $('#nick').value = save.p.name; $('#nick').oninput = e => { save.p.name = e.target.value.trim(); keep(); showProfile(save, face(save.char)); };
+  $('#nick').oninput = e => { save.p.name = e.target.value.trim(); if (save.acc && save.p.name) save.acc.name = save.p.name; keep(); board.draw(); };
   const edit = () => { $('#settings').hidden = true; if (match) return; openEditor(save.hud, l => { save.hud = clean(l); keep(); }); hud.demo(); }; $('#m-hud').onclick = $('#edithud').onclick = edit;
-  const speak = l => { save.lang = l; setLang(l); keep(); translatePage(); hud.last = {}; for (const b of $('#lset').children) b.classList.toggle('on', b.dataset.l === getLang()); for (const b of $('#qset').children) b.textContent = t(QUALITY[b.dataset.id].name); if (state === 'lobby') pick(save.char); };
+  const speak = l => { save.lang = l; setLang(l); keep(); translatePage(); hud.last = {}; for (const b of $('#lset').children) b.classList.toggle('on', b.dataset.l === getLang()); for (const b of $('#qset').children) b.textContent = t(QUALITY[b.dataset.id].name); if (state === 'lobby') board.draw(); };
   for (const b of $('#lset').children) b.onclick = () => speak(b.dataset.l); $('#langs').onclick = () => speak(getLang() === 'bn' ? 'en' : 'bn');
-  $('#opensettings').onclick = () => { $('#settings').hidden = false; }; $('#closesettings').onclick = () => { $('#settings').hidden = true; };
+  $('#opensettings').onclick = () => { play('ui'); $('#nick').value = save.p.name; $('#settings').hidden = false; }; $('#closesettings').onclick = () => { $('#settings').hidden = true; };
   for (const [id, q] of Object.entries(QUALITY)) { const b = document.createElement('button'); b.dataset.id = id; b.textContent = t(q.name); b.classList.toggle('on', id === save.quality); b.onclick = () => { save.quality = id; keep(); for (const o of $('#qset').children) o.classList.toggle('on', o === b); buildScene(); resize(); pick(save.char); }; $('#qset').append(b); }
   speak(save.lang); $('#sens').value = save.sens; $('#sens').oninput = e => { controls.sens = save.sens = +e.target.value; keep(); }; $('#sound').checked = save.sound; $('#sound').onchange = e => { save.sound = e.target.checked; audio.unlock(); audio.setSound(save.sound); keep(); };
   $('#mini').onclick = toggleMap; $('#closemap').onclick = toggleMap; $('#map canvas').onpointerdown = e => { const r = e.target.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * 480 - 240, z = ((e.clientY - r.top) / r.height) * 480 - 240; marker = marker && Math.hypot(marker.x - x, marker.z - z) < 9 ? null : { x, z, y: Math.max(0, world.height(x, z)) }; fx.mark(marker); audio.play('ui'); };
@@ -69,7 +64,7 @@ function toggleMap() { const m = $('#map'); m.hidden = !m.hidden; if (!m.hidden)
 
 // ---------------------------------------------------------------- match
 function start() {
-  audio.unlock(); hero?.dispose(); hero = null; actors.clear(); cars.clear(); fx.reset(); marker = null; watchYaw = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
+  audio.unlock(); stage.dispose(); gunKills = {}; actors.clear(); cars.clear(); fx.reset(); marker = null; watchYaw = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
   match = createMatch({ mode: mode === 'training' ? mode : 'br', squad: mode === 'squad' ? 4 : 1, bots: mode === 'squad' ? 19 : 9, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়') }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z }; for (const c of match.cars) c.was = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
   const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
@@ -77,7 +72,7 @@ function start() {
   hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
 }
 function finish(win) {
-  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place * (match.squad > 1 ? 2 : 1), time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
+  if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place * (match.squad > 1 ? 2 : 1), shown: win ? 1 : me.place, squad: match.squad > 1, guns: Object.fromEntries(Object.entries(gunKills).filter(([k]) => WEAPONS[k])), time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>${gain.rp ? ` <span>${t('র‍্যাঙ্ক')} ${gain.rp > 0 ? '+' : ''}${gain.rp}</span>` : ''}`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;
   const s = Math.round(match.time), r = $('#result'); r.hidden = false; r.classList.toggle('win', win); $('#rsmall').textContent = win ? t(match.squad > 1 ? 'তোমার দল শেষ পর্যন্ত টিকে গেছে' : 'শেষ পর্যন্ত টিকে গেছ') : match.squad > 1 ? t('তোমার দলের সবাই শেষ') : me.hitBy != null && match.time - me.lastHit < 6 ? t('{0} তোমাকে হারিয়েছে', match.players[me.hitBy].name) : t('জোন তোমাকে হারিয়েছে'); $('#rplace').textContent = win ? t('ফাইনাল জয়!') : t('{0} নম্বর', me.place); $('#rstats').innerHTML = [[me.kills, 'কিল'], [Math.round(me.dealt), 'ড্যামেজ'], [`${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`, 'টিকে ছিলে']].map(([a, b]) => `<div><b>${a}</b><span>${t(b)}</span></div>`).join('');
 }
 
@@ -85,6 +80,7 @@ const lerp = (a, b, t) => a + (b - a) * t;
 const pos = p => { const k = acc / STEP, w = p.was || p; return { x: lerp(w.x, p.x, k), y: lerp(w.y, p.y, k), z: lerp(w.z, p.z, k) }; };
 const ear = p => { const dx = p.x - camera.position.x, dz = p.z - camera.position.z, d = Math.hypot(dx, dz), y = camera.rotation.y; return { d, pan: d < 0.5 ? 0 : (dx * Math.cos(y) - dz * Math.sin(y)) / d }; };
 
+let gunKills = {};
 function handle(events) {
   const me = match.players[0];
   for (const e of events) {
@@ -92,7 +88,7 @@ function handle(events) {
     switch (e.t) {
       case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (e.w !== 'fist') song.scare(own ? 0 : ear(p).d); if (a) { a.kick = 1; if (e.w === 'fist') { a.punch(); } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
       case 'hit': if (e.by === 0 && !own) { hud.hit(e, project(e.at)); audio.play(e.head ? 'head' : 'hit'); } if (own) { const by = match.players[e.by]; audio.play('hurt'); shake = 0.6; hud.hurt(controls.yaw - Math.atan2(me.x - by.x, me.z - by.z)); } break;
-      case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
+      case 'kill': hud.kill(match, e); if (e.by === 0) { if (e.w && e.id !== 0) gunKills[e.w] = (gunKills[e.w] || 0) + 1; audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
       case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
       case 'up': if (p.team === me.team) { audio.play('up'); hud.note(own ? t('{0} তোমাকে তুলেছে', match.players[e.by].name) : t('{0} উঠে দাঁড়িয়েছে', p.name)); } break;
       case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = controls.prone = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
@@ -177,12 +173,9 @@ function frame(dt) {
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
     const sp = weaponOf(me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
-  } else if (hero) {
-    scene.fog.density = 0.0042;
-    const y = hero.p.y, a = Math.sin(time * 0.25) * 0.1; hero.update(hero.p, hero.p, dt, time); camera.fov = 34; camera.position.set(spot.x + Math.sin(a + 0.12) * 4.5, y + 1.3, spot.z + Math.cos(a + 0.12) * 4.5); camera.lookAt(spot.x, y + 0.9, spot.z); camera.updateProjectionMatrix(); sun.userData.follow(hero.p, { x: 0, z: -0.3 }); view.update(time, hero.p); fx.update(null, dt, time, camera);
-  }
+  } else stage.frame(dt, time);
   const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));
-  if (quiet) return; composer ? composer.render() : renderer.render(scene, camera);
+  if (quiet) return; if (!match) return renderer.render(stage.scene, stage.camera); composer ? composer.render() : renderer.render(scene, camera);
 }
 const headOf = p => { const q = pos(p); return project({ x: q.x, y: q.y + (p.down ? 0.8 : p.state === 'car' ? 1.5 : 2.05), z: q.z }); };
 /** Eagle's skill: a red marker over enemies, visible through walls */
@@ -192,8 +185,8 @@ function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = fals
 function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
-window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get song() { return song; }, birds: audio.birdState, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
+window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get stage() { return stage; }, get song() { return song; }, birds: audio.birdState, get motor() { return audio.engineState(); }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
 let quiet = false;
 /** the back button of a phone; true when it closed or asked something here */
-window.__back = () => { for (const [box, button] of [['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };
+window.__back = () => { for (const [box, button] of [['#gift', '#gclose'], ['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#page', '#pagex'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };
 boot();
