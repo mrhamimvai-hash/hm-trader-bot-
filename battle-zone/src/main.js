@@ -17,10 +17,10 @@ import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui
 import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { buildLobby, openPage, today, COIN } from './ui/lobby.js'; import { curtain, enter, openGift } from './ui/entry.js'; import { Stage } from './view/stage.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
 const $ = s => document.querySelector(s), HZ = 60, STEP = 1 / HZ, KEY = 'dw_battle_zone_v1';
-const save = { char: 'rudra', sens: 1, sound: true, quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', matches: 0, wins: 0, kills: 0, lang: 'bn', map: 'city', hud: {}, p: fresh(today()) };
+const save = { char: 'neel', sens: 1, sound: true, quality: matchMedia('(pointer: coarse)').matches ? 'mid' : 'high', matches: 0, wins: 0, kills: 0, lang: 'bn', map: 'city', hud: {}, p: fresh(today()) };
 try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catch { /* storage is blocked: play without saving */ }
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
-if (!['city', 'village'].includes(save.map)) save.map = 'city'; if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
+if (!['city', 'village'].includes(save.map)) save.map = 'city'; if (!CHARS[save.char]) save.char = 'neel'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
 let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, fine = 3, slow = 0, deadCam = 0, song;
 
@@ -38,7 +38,7 @@ async function boot() {
 }
 function newWorld() { built = save.map; world = createWorld(built === 'city' ? 'city' : 7); song = new Birdsong(world); if (world.parking) world.nav = makeNav(world); }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); tags.clear(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
+  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
@@ -180,15 +180,12 @@ function frame(dt) {
     const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position, camera.position); scene.fog.density = lerp(world.kind === 'city' ? 0.0034 : 0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
     const sp = weaponOf(me); hud.running = controls.run; hud.climb = me.state === 'ground' && me.grounded && !!windowNear(match, me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
-    for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else stage.frame(dt, time);
   const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));
   if (quiet) return; if (renderer.getPixelRatio() !== sharp()) resize(); if (!match) return renderer.render(stage.scene, stage.camera); composer ? composer.render() : renderer.render(scene, camera);
 }
 const headOf = p => { const q = pos(p); return project({ x: q.x, y: q.y + (p.down ? 0.8 : p.state === 'car' ? 1.5 : 2.05), z: q.z }); };
 /** Eagle's skill: a red marker over enemies, visible through walls */
-const tags = new Map();
-function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = false; return; } if (!s) { s = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xff4d3d, depthTest: false, transparent: true, fog: false })); s.renderOrder = 9; tags.set(p.id, s); } if (s.parent !== scene) scene.add(s); s.visible = true; const q = pos(p); s.position.set(q.x, q.y + 2.25, q.z); const k = Math.max(1, camera.position.distanceTo(s.position) / 14); s.scale.set(k, k * 1.4, k); }
 /** the lobby is one person before a picture: every point of the screen is used there */
 const sharp = () => (match ? ratio : Math.min(devicePixelRatio || 1, fine));
 /** lower the resolution when a phone cannot keep up */

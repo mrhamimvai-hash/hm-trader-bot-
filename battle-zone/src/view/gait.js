@@ -134,11 +134,11 @@ export class Gait {
     if (this.crouch > 0.01) spin(b.Abdomen, Q1.setFromAxisAngle(T1.set(Math.cos(this.hip), 0, -Math.sin(this.hip)), -(0.22 + 0.2 * kneel) * this.crouch * land), 6);
     for (const l of feet) { l.pole.lerp(f, (0.35 + 0.4 * this.crouch) * (1 - kneel)).normalize(); reach(b['UpperLeg' + l.s], b['LowerLeg' + l.s], l.foot, l.at, l.pole); l.foot.quaternion.copy(b['LowerLeg' + l.s].getWorldQuaternion(Q2).invert().multiply(l.turn)); refresh(l.foot, 1); }
   }
-  /** where a runner's foot is in this moment of the cycle. The ball of a foot on the ground stays where it is, he runs over it */
+  /** where a runner's foot is in this moment of the cycle; high boots come down from a little higher, or they would brush the ground. The ball of a foot on the ground stays where it is, he runs over it */
   stride(s, pos, at, turn, pole, k) {
     const a = this.hip + this.warp, F = T2.set(-Math.sin(a), 0, -Math.cos(a)), R = D.set(-F.z, 0, F.x), n = this.flat[s], q = s === 'L' ? -1 : 1, p = (this.beatAt() + (s === 'L' ? 0.5 : 0)) % 1, long = this.long, reach = Math.hypot(n.toe.x, n.toe.z), front = -0.13 + long * OFF / 2;
     const stand = (t, deg) => { const c = Math.cos(deg * DEG), i = Math.sin(deg * DEG); return [front - long * t - reach * c - n.toe.y * i, this.ball[s] + reach * i - n.toe.y * c]; };
-    let x, y, deg; if (p < OFF) { deg = through(ROLL, p, 1, 0); [x, y] = stand(p, deg); } else { const K = [[OFF, ...stand(OFF, ROLL[3][1]), ROLL[3][1]], ...SWING, [1, ...stand(0, 0), 0]]; x = through(K, p, 1, -long * 0.8, -long * 0.6); y = through(K, p, 2, undefined, -0.5); deg = through(K, p, 3, undefined, -40); }
+    let x, y, deg; if (p < OFF) { deg = through(ROLL, p, 1, 0); [x, y] = stand(p, deg); } else { const K = [[OFF, ...stand(OFF, ROLL[3][1]), ROLL[3][1]], ...SWING.map(([t, u, h, d]) => [t, u, h + Math.max(0, this.sole[s] - 0.087) * clamp((t - 0.77) / 0.16, 0, 1), d]), [1, ...stand(0, 0), 0]]; x = through(K, p, 1, -long * 0.8, -long * 0.6); y = through(K, p, 2, undefined, -0.5); deg = through(K, p, 3, undefined, -40); }
     C.copy(pos).addScaledVector(F, x).addScaledVector(R, q * (0.045 - (s === 'L' ? 0.03 : 0.055) * Math.max(0, wave(p, 0.58)))); C.y += y; at.lerp(C, k); // behind him the foot comes in to the middle
     Q1.setFromAxisAngle(R, -deg * DEG).multiply(Q3.setFromAxisAngle(UP, Math.atan2(F.x, F.z) - n.yaw + q * (clamp(deg / 90, 0, 1) * 0.28 - 0.04))).multiply(n.q); turn.slerp(Q1, k); pole.lerp(C.copy(F).addScaledVector(R, q * 0.2).addScaledVector(UP, 0.15), k);
   }

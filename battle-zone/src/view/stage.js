@@ -16,7 +16,7 @@ export class Stage {
   }
   /** cut the still to the screen the way the camera sees it, so the ground stays under the feet */
   resize(w, h) { const a = w / h, x = Math.min(1, a / WIDE), y = Math.min(1, WIDE / a); this.pic.repeat.set(x, y); this.pic.offset.set((1 - x) / 2, (1 - y) / 2); this.camera.aspect = a; this.camera.fov = (Math.atan(Math.tan((FOV / 2) * RAD) * y) * 2) / RAD; this.camera.updateProjectionMatrix(); }
-  show(char, skin) { this.hero?.dispose(); const h = (this.hero = this.cast.make(char)); h.skin = skin; h.mode = 'show'; h.detail(0); h.mesh.castShadow = true; this.front?.removeFromParent(); this.front = null; if (FRONT[char]) this.photo(char, h); h.p = { id: -1, char, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, alive: true, grounded: true, state: 'ground', weapons: [{ id: char === 'eagle' ? 'sr' : char === 'maya' ? 'sg' : 'ar' }, null], cur: 0, lastShot: -9, reloadT: 0, healT: 0 }; }
+  show(char, skin) { this.hero?.dispose(); const h = (this.hero = this.cast.make(char)); h.skin = skin; h.mode = 'show'; h.detail(0); h.mesh.castShadow = true; this.front?.removeFromParent(); this.front = null; if (FRONT[char]) this.photo(char, h); h.p = { id: -1, char, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, alive: true, grounded: true, state: 'ground', weapons: [{ id: 'ar' }, null], cur: 0, lastShot: -9, reloadT: 0, healT: 0 }; }
   /** lit as in the photograph; the photograph itself stands in the body and shows while the person faces us */
   photo(char, h) {
     const f = FRONT[char], k = f.tall / (f.feet - f.top), kit = h.mesh.material; h.mesh.material = (this.lit ||= {})[char] ||= Object.assign(humanMaterial(kit.map, kit.normalMap, true, { base: 1, sun: 0 }), { toneMapped: false });

@@ -37,7 +37,7 @@ export function aimPoint(m, a, b, part = 'chest') {
   return { yaw, pitch };
 }
 
-export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'rudra', name = 'তুমি', squad = 1, world: had } = {}) {
+export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'neel', name = 'তুমি', squad = 1, world: had } = {}) {
   const world = had?.clear() || createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], drops: [], dropN: 0, squad, events: [], phase: 'live', winner: null, nextId: 1000 };
   m.damage = (...a) => damage(m, ...a); m.hurtCar = (...a) => hurtCar(m, ...a);
   const ids = Object.keys(CHARS), names = [...BOT_NAMES].sort(() => rnd() - 0.5);
@@ -46,7 +46,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
     id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, vault: null, ads: false, grounded: true,
     weapons: [null, null], cur: 0, medkits: 1, walls: 2, kills: 0, dealt: 0, place: 0,
-    skillT: 0, skillCd: 0, shield: 0, revealed: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
+    skillT: 0, skillCd: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
   });
   if (mode === 'br') {
     m.phase = 'plane';
@@ -124,7 +124,7 @@ function climb(m, p, dt) {
 function stepPlayer(m, p, inp, dt) {
   if (inp.yaw !== undefined) p.yaw = inp.yaw;
   if (inp.pitch !== undefined) p.pitch = clamp(inp.pitch, -1.35, 1.35);
-  for (const k of ['skillCd', 'fireCd', 'revealed']) p[k] = Math.max(0, p[k] - dt);
+  for (const k of ['skillCd', 'fireCd']) p[k] = Math.max(0, p[k] - dt);
   p.heat = Math.max(0, p.heat - dt * 2.2);
   if (p.state === 'plane') { follow(m, p); if (inp.jump || m.plane.s > m.plane.auto) { p.state = 'fall'; p.vy = -8; m.events.push({ t: 'jump', id: p.id }); } return; }
 
@@ -160,7 +160,7 @@ function stepPlayer(m, p, inp, dt) {
   // ---- moving
   const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
   if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay); if (L > 0.1 || hot || Math.abs(d) > 1.5) p.lay = wrap(p.lay + clamp(d, -3.5 * dt, 3.5 * dt)); } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
-  if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
+  if (p.healT) speed *= 0.45;
   if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
   if (inp.jump && !inp.hop && p.grounded) { const q = windowNear(m, p, ...(L > 0.3 ? [wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz)] : [])) || (L > 0.3 && windowNear(m, p)), to = q && landing(m, p, q); if (to) { p.vault = { t: 0, from: { x: p.x, y: p.y, z: p.z }, sill: to.sill, to, y: q.y + 0.04, dir: to.dir }; p.grounded = false; p.reloadT = p.healT = 0; m.events.push({ t: 'hop', id: p.id }); return climb(m, p, dt); } }
@@ -193,10 +193,8 @@ function skill(m, p, inp, dt) {
   const c = CHARS[p.char];
   if (inp.skill && p.skillCd <= 0) {
     p.skillCd = c.cd; p.skillT = c.time; m.events.push({ t: 'skill', id: p.id, char: p.char });
-    if (p.char === 'bagha') p.shield = 80;
-    if (p.char === 'eagle') for (const e of m.players) if (e.team !== p.team && e.alive && Math.hypot(e.x - p.x, e.z - p.z) < 60) e.revealed = c.time;
   }
-  if (p.skillT > 0) { p.skillT = Math.max(0, p.skillT - dt); if (p.char === 'maya') p.hp = Math.min(MAX_HP, p.hp + dt * 10); if (p.skillT === 0) p.shield = 0; }
+  p.skillT = Math.max(0, p.skillT - dt);
 }
 function putWall(m, p) {
   const x = p.x - Math.sin(p.yaw) * 1.7, z = p.z - Math.cos(p.yaw) * 1.7, y = m.world.height(x, z);
@@ -254,7 +252,6 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
   if (!p.alive || m.phase === 'over' || (by && by !== p && by.team === p.team)) return;
   if (by && by !== p && by.isBot) dmg *= 0.55; // bots hit softer, so fights last and beginners can react
   if (by) {
-    if (p.shield > 0) { const a = Math.min(p.shield, dmg); p.shield -= a; dmg -= a; }
     if (p.armor > 0) { const a = Math.min(p.armor, dmg * 0.4); p.armor -= a; dmg -= a; }
     p.lastHit = m.time; p.hitBy = by.id; by.dealt += Math.min(dmg, p.hp);
     m.events.push({ t: 'hit', by: by.id, id: p.id, dmg, head, at });
@@ -265,7 +262,7 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
 }
 const DOWN_HP = 100, BLEED = 2.6;
 function knock(m, p, by, w, head) {
-  leave(m, p); Object.assign(p, { down: true, vault: null, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
+  leave(m, p); Object.assign(p, { down: true, vault: null, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
 }
 function crawl(m, p, wx, wz, dt) {
   const k = Math.min(1, dt * 8), held = m.players.some(q => q.helpId === p.id); p.crouch = true; p.vx += (wx * (held ? 0 : 1.2) - p.vx) * k; p.vz += (wz * (held ? 0 : 1.2) - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; m.world.collide(p, RADIUS, 1); p.y = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));

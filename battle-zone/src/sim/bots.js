@@ -76,7 +76,7 @@ export function botInput(m, b, dt) {
       if (ai.dodge > 0.6 && b.grounded) out.jump = out.hop = true; // a plain jump: through the windows only people go, or everybody meets too soon
     } else ai.goal = null;
   }
-  if (b.skillCd <= 0 && ((b.char === 'maya' && b.hp < 120) || (foe && ai.sees && b.char !== 'maya' && r() < 0.02))) out.skill = true;
+  if (b.skillCd <= 0 && foe && ai.sees && r() < 0.02) out.skill = true;
   return out;
 }
 

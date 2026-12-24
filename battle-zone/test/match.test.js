@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createMatch, step, aimPoint, NO_INPUT } from '../src/sim/match.js';
-import { WEAPONS } from '../src/sim/config.js';
+import { WEAPONS, CHARS } from '../src/sim/config.js';
 
 const DT = 1 / 30;
 const run = (m, sec, inp = {}) => { const ev = []; for (let t = 0; t < sec; t += DT) ev.push(...step(m, DT, { ...NO_INPUT, ...inp })); return ev; };
@@ -104,16 +104,10 @@ test('outside the zone hurts, inside does not', () => {
 test('the next safe circle always lies inside the current one', () => {
   for (let s = 0; s < 20; s++) { const z = createMatch({ mode: 'br', seed: s, bots: 1 }).zone; assert.ok(Math.hypot(z.nx - z.x, z.nz - z.z) + z.nr <= z.r + 1e-6); }
 });
-test('Rudra runs faster while the skill is on, and it has a cooldown', () => {
-  const base = duel(100), s = duel(100, { char: 'rudra' }); run(base.m, 1, { mz: 1 }); step(s.m, DT, { ...NO_INPUT, skill: true }); run(s.m, 1, { mz: 1 });
-  assert.ok(s.a.z < base.a.z * 1.2); assert.ok(s.a.skillCd > 20);
+test('only Shuvro and Neel play, bots too', () => {
+  assert.deepEqual(Object.keys(CHARS).sort(), ['neel', 'shuvro']); const seen = new Set(); for (let seed = 1; seed < 6; seed++) for (const p of createMatch({ mode: 'br', seed }).players) seen.add(p.char); assert.deepEqual([...seen].sort(), ['neel', 'shuvro']);
 });
-test('Maya heals herself', () => { const { m, a } = duel(100, { char: 'maya' }); a.hp = 60; step(m, DT, { ...NO_INPUT, skill: true }); run(m, 7); assert.ok(a.hp >= 115); });
-test('Bagha blocks damage with the shield', () => {
-  const { m, a, b } = duel(6, { char: 'bagha' }); step(m, DT, { ...NO_INPUT, skill: true }); assert.ok(a.shield > 0);
-  give(b, 'ar'); m.damage(a, 30, b, 'ar', false); assert.equal(a.hp, 200);
-});
-test('Eagle marks enemies close by', () => { const { m, a, b } = duel(30, { char: 'eagle' }); step(m, DT, { ...NO_INPUT, skill: true }); assert.ok(b.revealed > 0); });
+test('a skill has a cooldown', () => { const { m, a } = duel(100, { char: 'neel' }); step(m, DT, { ...NO_INPUT, skill: true }); assert.ok(a.skillT > 5); assert.ok(a.skillCd > 20); });
 test('Shuvro shoots much straighter while the skill is on', () => {
   const wide = on => { const { m, a } = duel(100, { char: 'shuvro' }); give(a, 'ar'); if (on) step(m, DT, { ...NO_INPUT, skill: true }); const n = []; for (let i = 0; i < 150; i++) { step(m, DT, { ...NO_INPUT, fire: true }); for (const e of m.events) if (e.t === 'shot' && e.id === 0) n.push(Math.atan2(e.ends[0].x - a.x, a.z - e.ends[0].z)); m.events.length = 0; } assert.ok(n.length > 15); const c = n.reduce((x, y) => x + y) / n.length; return Math.sqrt(n.reduce((x, y) => x + (y - c) ** 2, 0) / n.length); };
   assert.ok(wide(true) < wide(false) * 0.7, `${wide(true)} ${wide(false)}`);

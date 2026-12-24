@@ -1,7 +1,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as THREE from 'three';
 import { readHuman, readRig, makeHuman, makeClips } from '../src/view/humans.js'; import { Gait } from '../src/view/gait.js';
 const bin = n => { const b = fs.readFileSync(new URL(`../public/humans/${n}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const rig = readRig(bin('rig')), human = readHuman(bin('rudra')), DT = 1 / 60, at = (o, n) => new THREE.Vector3().setFromMatrixPosition(o.bones[n].matrixWorld);
+const rig = readRig(bin('rig')), human = readHuman(bin('neel')), DT = 1 / 60, at = (o, n) => new THREE.Vector3().setFromMatrixPosition(o.bones[n].matrixWorld);
 /** `run` seconds of running, then standing; tells about every frame of standing */
 function stand(run, time, each) {
   const o = makeHuman(human, rig, new THREE.MeshBasicMaterial()), g = new Gait(o.root, o.bones, makeClips(human, rig)), p = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, grounded: true };
