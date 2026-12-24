@@ -136,7 +136,7 @@ const C=(a,b,fov=50)=>{cam.fov=fov;cam.updateProjectionMatrix();cam.position.cop
 const lane=(k,z0,v,t,off=0)=>{const z=z0-v*t,x=PX(z)+off;place(k,x,z,Math.atan2(-(-slope(z)),1)*-1*-1,v*t,Math.sin(z*.07)*-.03,t,v);return V(x,cars[k].position.y,z)};
 Object.assign(FL,{
 bike:t=>{const p=lane('bike',22,5.5,t);C(V(p.x+2.6-.2*t,p.y+1.0+.05*t,p.z-3.5+.35*t),p.clone().add(V(0,.88,0)),42)},
-super:t=>{const p=lane('super',14,7,t);C(V(p.x+3.3-.5*t,p.y+.95,p.z-5.2+1.9*t),p.clone().add(V(0,.55,0)),44)},
+super:t=>{const p=lane('super',3,7,t);C(V(p.x+2.9-.1*t,p.y+.9+.08*t,p.z-5.4+.55*t),p.clone().add(V(0,.55,0)),44)},
 jeep:t=>{const p=lane('jeep',30,6.5,t);C(V(p.x+3.7,p.y+1.35,p.z-4.6+1.5*t),p.clone().add(V(0,1.05,0)),46)},
 pickup:t=>{const p=lane('pickup',8,6.5,t);C(V(p.x+4.2-.2*t,p.y+2.1,p.z+4.8-1.6*t),p.clone().add(V(0,.9,0)),48)},
 amphi:t=>{const x=5.5+3.3*t-(t>2.6?(t-2.6)*.6:0),z=-12;place('amphi',x,z,-PI/2,3.3*t,0,t,3);const sw=cars.amphi.position.y;wakeU.a.value=ss(12.5,16.5,x);wakeU.t.value=t;wake.visible=x>12;wake.position.set(x-7.9,.05,z);wake.rotation.y=-PI/2;C(V(16.2+1.35*t,1.55+.1*t,-6.2+.42*t),V(x+.9,.75,z),48)},
