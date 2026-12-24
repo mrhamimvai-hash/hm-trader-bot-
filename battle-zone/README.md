@@ -12,6 +12,7 @@
 নতুন লেখা যোগ করলে কোডে বাংলায় লেখো, ইংরেজিটা `src/ui/lang.js` এ দাও (টেস্ট বাদ পড়া লেখা ধরে)।
 
 ## Credits
+- Shuvro and Neel: made for this game from generated pictures, shaped with TripoSG (MIT), see `tools/people/README.md`
 - People (bodies, skin, clothes, hair): MakeHuman community, CC0 1.0, from the npm package `ara3d-data`; vests, packs, helmets and pads were made for this game
 - Walking, running and jumping: recordings of real people from the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, created with funding from NSF EIA-0196217), BVH conversion by Bruce Hahne; retargeted with `tools/moves.mjs`
 - Punch, hit and fall clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0

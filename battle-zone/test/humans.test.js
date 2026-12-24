@@ -3,6 +3,7 @@ import { readHuman, readRig, makeHuman, makeClips } from '../src/view/humans.js'
 const bin = n => { const b = fs.readFileSync(new URL(`../public/humans/${n}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
 const rig = readRig(bin('rig')), P = (b, n) => new THREE.Vector3().setFromMatrixPosition(b[n].matrixWorld);
 for (const id of Object.keys(CHARS)) {
+  test(`${id}: has a portrait for the menus`, () => assert.ok(fs.statSync(new URL(`../public/ui/${id}.webp`, import.meta.url)).size > 2000));
   const h = readHuman(bin(id));
   test(`${id}: a person of real size with lighter versions for far away`, () => {
     const g = h.lods[0]; g.computeBoundingBox(); const b = g.boundingBox; assert.ok(b.max.y > 1.68 && b.max.y < 2.02, `height ${b.max.y}`); assert.ok(Math.abs(b.min.y) < 0.01);

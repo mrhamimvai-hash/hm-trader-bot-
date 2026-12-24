@@ -114,6 +114,14 @@ test('Bagha blocks damage with the shield', () => {
   give(b, 'ar'); m.damage(a, 30, b, 'ar', false); assert.equal(a.hp, 200);
 });
 test('Eagle marks enemies close by', () => { const { m, a, b } = duel(30, { char: 'eagle' }); step(m, DT, { ...NO_INPUT, skill: true }); assert.ok(b.revealed > 0); });
+test('Shuvro shoots much straighter while the skill is on', () => {
+  const wide = on => { const { m, a } = duel(100, { char: 'shuvro' }); give(a, 'ar'); if (on) step(m, DT, { ...NO_INPUT, skill: true }); const n = []; for (let i = 0; i < 150; i++) { step(m, DT, { ...NO_INPUT, fire: true }); for (const e of m.events) if (e.t === 'shot' && e.id === 0) n.push(Math.atan2(e.ends[0].x - a.x, a.z - e.ends[0].z)); m.events.length = 0; } assert.ok(n.length > 15); const c = n.reduce((x, y) => x + y) / n.length; return Math.sqrt(n.reduce((x, y) => x + (y - c) ** 2, 0) / n.length); };
+  assert.ok(wide(true) < wide(false) * 0.7, `${wide(true)} ${wide(false)}`);
+});
+test('Neel reloads three times as fast while the skill is on', () => {
+  const time = on => { const { m, a } = duel(100, { char: 'neel' }); give(a, 'ar'); a.weapons[a.cur].mag = 3; if (on) step(m, DT, { ...NO_INPUT, skill: true }); step(m, DT, { ...NO_INPUT, reload: true }); let t = 0; while (a.reloadT > 0 && t < 9) { step(m, DT, NO_INPUT); t += DT; } return t; };
+  assert.ok(Math.abs(time(false) / time(true) - 3) < 0.15);
+});
 
 test('in battle royale everyone rides the plane, jumps, and lands on foot', () => {
   const m = createMatch({ mode: 'br', seed: 5, bots: 9 }); assert.equal(m.players.length, 10); assert.equal(m.players[0].state, 'plane');

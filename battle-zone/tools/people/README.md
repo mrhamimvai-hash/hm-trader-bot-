@@ -1,0 +1,9 @@
+# How Shuvro and Neel were made
+
+Real-looking people from pictures, all on a normal computer without a graphics card.
+
+1. `pictures/`: front, back and side of each man, cut out. They were generated for this game (vidIQ image tool); neither is a real person.
+2. `run.py` + `field.py`: the shape from the front picture with TripoSG (code and weights MIT). `tidy.py` (Neel's fringe) and `leg.py` (Shuvro's right leg) repair it.
+3. `photoman.py <name>`: size, bones from `rudra.bin`, skin weights, three levels of detail, colours from the three pictures, normal map. `coat0.py` and `coat.py` make the long coat move, `fix_<name>.py` clean the colours. Result: `public/humans/<name>.bin/.webp/_n.webp`.
+
+The scripts look for `concept/<name>-<view>-cut.png` (the pictures as PNG) and `tsg/<name>.ply` beside them.

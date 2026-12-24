@@ -2,7 +2,7 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as THREE from 'three';
 import { readHuman, readRig } from '../src/view/humans.js'; import { Actors } from '../src/view/actors.js';
 const bin = n => { const b = fs.readFileSync(new URL(`../public/humans/${n}.bin`, import.meta.url)); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); };
-const rig = readRig(bin('rig')), DT = 1 / 60, V = () => new THREE.Vector3(), IDS = ['rudra', 'maya', 'eagle', 'bagha'], people = Object.fromEntries(IDS.map(id => [id, { mesh: readHuman(bin(id)), rig, material: new THREE.MeshBasicMaterial() }]));
+const rig = readRig(bin('rig')), DT = 1 / 60, V = () => new THREE.Vector3(), IDS = ['rudra', 'maya', 'eagle', 'bagha', 'shuvro', 'neel'], people = Object.fromEntries(IDS.map(id => [id, { mesh: readHuman(bin(id)), rig, material: new THREE.MeshBasicMaterial() }]));
 const sort = Object.fromEntries(IDS.map(id => { // the points of the trunk, and those of the forearms and hands
   const h = people[id].mesh, g = h.lods[0], n = h.bones.map(b => b[0]), si = g.attributes.skinIndex, sw = g.attributes.skinWeight, trunk = [], arm = []; for (let i = 0; i < si.count; i++) { let b = 0; for (let j = 1; j < 4; j++) if (sw.array[i * 4 + j] > sw.array[i * 4 + b]) b = j; const name = n[si.array[i * 4 + b]]; if (/^(Body|Hips|Abdomen|Torso|Chest)$/.test(name)) trunk.push(i); else if (/^(LowerArm|Wrist|Index|Middle|Ring|Pinky|Thumb)/.test(name) && i % 5 === 0) arm.push(i); } return [id, { trunk, arm }]; }));
 /** how deep, in metres, a point sits inside the trunk as it is drawn */
@@ -25,4 +25,10 @@ test('empty hands swing: a little at a walk, from the hip to the chest at a run,
 test('hands never jump: starting, stopping, turning, aiming, shooting', () => {
   for (const gun of [null, 'ar']) { const a = new Actors(new THREE.Scene(), people, 99).make('rudra'), p = { id: 0, alive: true, state: 'ground', weapons: [gun && { id: gun }], cur: 0, lastShot: -9, reloadT: 0, healT: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, grounded: true }; let was, worst = 0, yaw = 0;
     for (let t = 0; t < 9; t += DT) { const v = [0, 6.6, 0, 1.5, 6.6, 3.4, 6.6, 0, 0][Math.floor(t)], to = t > 6 ? 2 : 0; p.ads = !!gun && t > 5 && t < 6; if (gun && t > 7.5 && p.lastShot < 0) p.lastShot = t; p.vx += (-Math.sin(to) * v - p.vx) * DT * 11; p.vz += (-Math.cos(to) * v - p.vz) * DT * 11; p.yaw += (to - p.yaw) * 0.1; p.x += p.vx * DT; p.z += p.vz * DT; a.update(p, p, DT, t, { ground: () => 0 }); a.root.updateMatrixWorld(true); const q = ['WristL', 'WristR', 'LowerArmL', 'LowerArmR'].map(n => V().setFromMatrixPosition(a.bones[n].matrixWorld).sub(p)); if (was && t > 0.2) q.forEach((x, i) => { worst = Math.max(worst, x.distanceTo(was[i]) - Math.abs(p.yaw - yaw) * 0.6); }); /* a turn of the whole body carries the hands along */ was = q; yaw = p.yaw; } assert.ok(worst < 0.17, `${gun}: ${worst.toFixed(2)} m in one frame`); }
+});
+test('a runner keeps the body straight: arms and legs work, the back does not twist, roll or nod', () => {
+  for (const id of ['rudra', 'shuvro', 'neel']) for (const gun of [null, 'ar']) {
+    const roll = [], twist = [], nod = [], at = (a, n) => V().setFromMatrixPosition(a.bones[n].matrixWorld); go({ id, gun, speed: 6.6, every: 1, time: 3, each(a, p) { const up = at(a, 'Neck').sub(at(a, 'Body')), sh = at(a, 'UpperArmR').sub(at(a, 'UpperArmL')); roll.push(Math.atan2(up.x, up.y) * 57.3); twist.push(Math.atan2(sh.z, sh.x) * 57.3); nod.push(Math.atan2(-up.z, up.y) * 57.3); } });
+    const wide = l => Math.max(...l) - Math.min(...l), got = `${id} ${gun}: roll ${wide(roll).toFixed(1)}, twist ${wide(twist).toFixed(1)}, nod ${wide(nod).toFixed(1)} degrees`; assert.ok(wide(roll) < 3 && wide(twist) < 12 && wide(nod) < 4, got);
+  }
 });

@@ -15,6 +15,8 @@ export const CHARS = {
   maya: { name: 'মায়া', role: 'সাপোর্ট', skill: 'প্রাণশক্তি', desc: '৬ সেকেন্ডে ৬০ HP ফেরত', time: 6, cd: 50, color: 0xff5f9e },
   eagle: { name: 'ঈগল', role: 'স্নাইপার', skill: 'শিকারির চোখ', desc: '৬০ মিটারের শত্রু ৬ সেকেন্ড দেখা যায়', time: 6, cd: 45, color: 0xffb52e },
   bagha: { name: 'বাঘা', role: 'IGL', skill: 'বাঘের ঢাল', desc: '৬ সেকেন্ডের ঢাল ৮০ ড্যামেজ আটকায়', time: 6, cd: 45, color: 0x4aa8ff },
+  shuvro: { name: 'শুভ্র', role: 'শুটার', skill: 'স্থির হাত', desc: '৬ সেকেন্ড গুলি প্রায় সোজা যায়', time: 6, cd: 45, color: 0xf2f4f7 },
+  neel: { name: 'নীল', role: 'ফ্ল্যাঙ্কার', skill: 'বিদ্যুৎ রিলোড', desc: '৮ সেকেন্ড তিন গুণ দ্রুত রিলোড', time: 8, cd: 45, color: 0x2f6bff },
 };
 export const ITEMS = {
   ar: 'শার্দূল AR', smg: 'চিতা SMG', sg: 'বজ্র শটগান', dm: 'বাজপাখি DMR', sr: 'ধনু স্নাইপার', lmg: 'মহিষ LMG', ammo: 'গুলি', med: 'মেডকিট', vest: 'ভেস্ট', wall: 'কভার দেয়াল',

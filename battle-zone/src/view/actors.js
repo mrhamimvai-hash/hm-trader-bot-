@@ -19,7 +19,7 @@ export class Actors {
 }
 
 /** points along a gun that must stay outside the body: height, length, room around it */
-const CLEAR = [[0.02, 0.33, 0.06], [0.03, 0.2, 0.05], [0, 0.02, 0.07], [-0.13, -0.18, 0.05], [0, -0.3, 0.075]];
+const CLEAR = [[0.02, 0.33, 0.06], [0.03, 0.2, 0.05], [0, 0.02, 0.07], [-0.13, -0.18, 0.05], [0, -0.3, 0.075]], FINGERS = [[-0.057, 0.01, -0.04, 0.032], [-0.076, -0.018, -0.035, 0.032], [-0.066, -0.022, -0.03, 0.032], [-0.05, -0.07, 0.05, 0.03]]; // the closed hand reaches around the grip, towards the body
 const CANOPY = new THREE.SphereGeometry(2.3, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1.25, 0.8, 0.8);
 { const p = CANOPY.attributes.position, c = new Float32Array(p.count * 3), u = CANOPY.attributes.uv; for (let i = 0; i < p.count; i++) { const g = Math.floor(u.getX(i) * 10 + 0.01) % 2; c.set(g ? [0.02, 0.03, 0.02] : [0.05, 0.42, 0.1], i * 3); } CANOPY.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
 
@@ -92,7 +92,7 @@ class Actor {
     const x = V().crossVectors(look, T2.set(0, 1, 0)).normalize(), y = V().crossVectors(x, look), z = look.clone().negate(); M1.makeBasis(x, y, z); gun.quaternion.setFromRotationMatrix(M1);
     gun.position.copy(chest).addScaledVector(right, 0.13 + (1 - a) * (0.03 + beat * 0.035 * run)).addScaledVector(look, 0.17 * a + 0.13 * a - this.kick * 0.06).addScaledVector(f, 0.2 * (1 - a)).add(T2.set(0, 0.19 * a - (1 - a) * (0.14 - Math.abs(beat) * 0.025 * run), 0));
     // nothing of the gun goes through the jacket: it is moved forward until it is free
-    this.shape.pose(); if (!seated) for (let i = 0; i < 3; i++) { gun.updateMatrixWorld(true); let most = 0; for (const [gy, gz, gr] of a > 0.5 ? CLEAR.slice(2) : CLEAR) { const d = this.shape.push(T1.set(0, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (most < 0.003) break; gun.position.addScaledVector(f, most); } gun.updateMatrixWorld(true);
+    this.shape.pose(); if (!seated) for (let i = 0; i < 3; i++) { gun.updateMatrixWorld(true); let most = 0; for (const [gy, gz, gr] of a > 0.5 ? CLEAR.slice(2) : CLEAR) { const d = this.shape.push(T1.set(0, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (a < 0.5) for (const [gx, gy, gz, gr] of FINGERS) { const d = this.shape.push(T1.set(gx, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (most < 0.003) break; gun.position.addScaledVector(f, most); } gun.updateMatrixWorld(true);
     const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)), under = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.06).addScaledVector(y, -0.045).addScaledVector(right, -0.03);
     const fore = under(p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone());
     if (p.reloadT <= 0 && !seated) for (let i = 0; i < 3; i++) { const lack = sh.distanceTo(fore) - arm * 0.93; if (lack <= 0 || a > 0.98) break; const to = V().subVectors(sh, fore); to.addScaledVector(f, -to.dot(f)).normalize().multiplyScalar(Math.min(0.12, lack * 1.4) * (1 - a)); gun.position.add(to); fore.add(to); } gun.updateMatrixWorld(true); // a thick vest pushes the gun away: bring it up to the left hand

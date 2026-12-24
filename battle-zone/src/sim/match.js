@@ -149,7 +149,7 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.wall && p.walls > 0) putWall(m, p);
   if (w) {
     if (p.reloadT > 0) { if ((p.reloadT -= dt) <= 0) { p.reloadT = 0; const n = Math.min(spec.mag - w.mag, w.reserve); w.mag += n; if (!(m.free && p.id === 0)) w.reserve -= n; } }
-    else if (!p.healT && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = spec.reload; m.events.push({ t: 'reload', id: p.id }); }
+    else if (!p.healT && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = spec.reload / (p.skillT > 0 && p.char === 'neel' ? 3 : 1); m.events.push({ t: 'reload', id: p.id }); }
   }
   if (inp.fire && p.fireCd <= 0 && p.reloadT <= 0 && !p.healT) {
     if (w && w.mag <= 0) { if (!p.trigger) m.events.push({ t: 'empty', id: p.id }); } else fire(m, p, w, spec, inp.direct);
@@ -233,7 +233,8 @@ function fire(m, p, w, s, direct) {
     const c = cameraOf(m, p), h = trace(m, p, c.x, c.y, c.z, c.f, 320, c.d);
     const tx = c.x + c.f.x * h.t - ex, ty = c.y + c.f.y * h.t - ey, tz = c.z + c.f.z * h.t - ez, L = Math.hypot(tx, ty, tz) || 1; d = { x: tx / L, y: ty / L, z: tz / L };
   }
-  const moving = Math.hypot(p.vx, p.vz) > 2, cone = direct ? 0.004 + s.spread * (s.pellets > 1 ? 1 : 0.2) : s.spread * (s.pellets > 1 ? (p.ads ? 0.75 : 1) : p.ads ? 0.1 : 1) * (moving ? 1.35 : 1) * (p.prone ? 0.5 : p.crouch ? 0.75 : 1) + (s.pellets > 1 ? 0 : p.heat * 0.012);
+  const moving = Math.hypot(p.vx, p.vz) > 2; let cone = direct ? 0.004 + s.spread * (s.pellets > 1 ? 1 : 0.2) : s.spread * (s.pellets > 1 ? (p.ads ? 0.75 : 1) : p.ads ? 0.1 : 1) * (moving ? 1.35 : 1) * (p.prone ? 0.5 : p.crouch ? 0.75 : 1) + (s.pellets > 1 ? 0 : p.heat * 0.012);
+  if (p.skillT > 0 && p.char === 'shuvro') cone *= 0.35;
   p.heat = Math.min(1, p.heat + (s.auto ? 0.16 : 0.5));
   const ends = [], sum = new Map(), max = s.melee ? s.range : 300;
   for (let i = 0; i < s.pellets; i++) {
