@@ -5,6 +5,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { drawIcons } from './ui/icons.js';
 import { Recoil } from './ui/recoil.js';
 import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson, eyeH } from './sim/match.js';
 import { canSee } from './sim/bots.js'; import { carOf, specOf } from './sim/cars.js';
@@ -58,6 +59,7 @@ function bindUi() {
   for (const b of $('#lset').children) b.onclick = () => speak(b.dataset.l); $('#langs').onclick = () => speak(getLang() === 'bn' ? 'en' : 'bn');
   $('#opensettings').onclick = () => { play('ui'); $('#nick').value = save.p.name; $('#settings').hidden = false; }; $('#closesettings').onclick = () => { $('#settings').hidden = true; };
   for (const [id, q] of Object.entries(QUALITY)) { const b = document.createElement('button'); b.dataset.id = id; b.textContent = t(q.name); b.classList.toggle('on', id === save.quality); b.onclick = () => { save.quality = id; keep(); for (const o of $('#qset').children) o.classList.toggle('on', o === b); buildScene(); resize(); pick(save.char); }; $('#qset').append(b); }
+  drawIcons();
   speak(save.lang); $('#sens').value = save.sens; $('#sens').oninput = e => { controls.sens = save.sens = +e.target.value; keep(); }; $('#sound').checked = save.sound; $('#sound').onchange = e => { save.sound = e.target.checked; audio.unlock(); audio.setSound(save.sound); keep(); };
   $('#mini').onclick = toggleMap; $('#closemap').onclick = toggleMap; $('#map canvas').onpointerdown = e => { const r = e.target.getBoundingClientRect(), x = ((e.clientX - r.left) / r.width) * world.half * 2 - world.half, z = ((e.clientY - r.top) / r.height) * world.half * 2 - world.half; marker = marker && Math.hypot(marker.x - x, marker.z - z) < 9 ? null : { x, z, y: Math.max(0, world.height(x, z)) }; fx.mark(marker); audio.play('ui'); };
 }
@@ -72,7 +74,7 @@ function start() {
 function begin() {
   stage.dispose(); gunKills = {}; actors.clear(); cars.clear(); fx.reset(); marker = null; watchYaw = null; eyeY = null; stepT = {}; acc = 0; shake = 0; recoil.clear(); endT = 0; deadCam = 0;
   match = createMatch({ mode: mode === 'training' ? mode : 'br', squad: mode === 'squad' ? 4 : 1, bots: mode === 'squad' ? 19 : 9, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়'), world }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z }; for (const c of match.cars) c.was = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
-  const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
+  const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = controls.run = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
   hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
@@ -97,7 +99,7 @@ function handle(events) {
       case 'kill': hud.kill(match, e); if (e.by === 0) { if (e.w && e.id !== 0) gunKills[e.w] = (gunKills[e.w] || 0) + 1; audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
       case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
       case 'up': if (p.team === me.team) { audio.play('up'); hud.note(own ? t('{0} তোমাকে তুলেছে', match.players[e.by].name) : t('{0} উঠে দাঁড়িয়েছে', p.name)); } break;
-      case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = controls.prone = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
+      case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = controls.prone = controls.run = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
       case 'crash': audio.play('crash', ear(e)); fx.puff(e.x, e.y, e.z, 10, [1, 0.75, 0.3, 1], { spread: 3, size: 0.06, life: 0.4, grav: 9 }); if (me.state === 'car' && carOf(match, me)?.hurt) shake = 1; break;
       case 'boom': audio.play('boom', ear(e)); song.scare(ear(e).d); view.scare?.(e.x, e.z); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
       case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
@@ -177,7 +179,7 @@ function frame(dt) {
     actors.sync(match.players, { pos, car: rideOf, ground: (x, z, y) => Math.max(-1.15, world.groundAt(x, z, y)), eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.eye = camera.position; fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
     const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position, camera.position); scene.fog.density = lerp(world.kind === 'city' ? 0.0034 : 0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
-    const sp = weaponOf(me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
+    const sp = weaponOf(me); hud.running = controls.run; hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else stage.frame(dt, time);
   const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));

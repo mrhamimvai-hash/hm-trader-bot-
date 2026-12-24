@@ -90,7 +90,7 @@ class Actor {
     this.muzzle.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
   }
   /** the gun goes up to the shoulder and down again with a soft start and a soft end */
-  raise(on, dt) { const k = (this.aimT = Math.max(0, Math.min(1, (this.aimT || 0) + (on ? dt / 0.2 : -dt / 0.3)))); this.aim = k * k * (3 - 2 * k); }
+  raise(on, dt) { const k = (this.aimT = Math.max(0, Math.min(1, (this.aimT || 0) + (on ? dt / 0.26 : -dt / 0.36)))); this.aim = k * k * (3 - 2 * k); }
   /** close the hands: 0 flat, 1 a fist */
   curl(x) { const D = (this.digits ||= Object.entries(this.bones).filter(([n]) => /^(Index|Middle|Ring|Pinky)[123][LR]$/.test(n)).map(([n, o]) => [o, +n.at(-2), o.quaternion.clone()])); for (const [o, i, q] of D) if (i === 1) o.quaternion.copy(q).multiply(FQ.setFromAxisAngle(XA, x * 0.75)); else o.rotation.set(x, 0, 0); }
   sky(p, pos, f) {

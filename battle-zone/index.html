@@ -58,21 +58,22 @@
   <div id="stats"><span><b id="alive">10</b><i>জীবিত</i></span><span><b id="kills">0</b><i>কিল</i></span></div><div id="feed" aria-live="polite"></div>
   <div id="team"></div><div id="tags"></div><div id="spect"></div>
   <div id="note"></div><div id="big"></div><button id="prompt" data-act="pickup"></button>
-  <div id="me"><div id="heal"><span></span><em></em></div><div id="drive"><b></b><i>km/h</i><u><s></s></u></div><div class="hp"><span id="hpbar"></span><em id="hpnum"></em></div><div class="ar"><span id="arbar"></span></div></div>
+  <div id="me"><div id="heal"><span></span><em></em></div><div id="drive"><b></b><i>km/h</i><u><s></s></u></div><div id="life"><i>HP</i><em id="hpnum"></em><div><div class="ar"><span id="arbar"></span></div><div class="hp"><span id="hpbar"></span></div></div></div></div>
   <div id="guns"><button data-act="slot0"></button><button data-act="slot1"></button></div>
-  <button class="act" id="b-heal" data-act="heal"><svg viewBox="0 0 24 24"><path d="M9 3h6v6h6v6h-6v6H9v-6H3V9h6z"/></svg><em></em></button>
-  <button class="act" id="b-wall" data-act="wall"><svg viewBox="0 0 24 24"><path d="M2 6h9v5H2zM13 6h9v5h-9zM2 13h5v5H2zM9 13h6v5H9zM17 13h5v5h-5z"/></svg><em></em></button>
-  <button class="act" id="b-skill" data-act="skill"><svg viewBox="0 0 24 24"><path d="M13 2 4 14h6l-1 8 9-12h-6z"/></svg><em></em></button>
-  <button class="act" id="b-exit" data-act="pickup" aria-label="নামো"><svg viewBox="0 0 24 24"><path d="M3 3h11v5h-3V6H6v12h5v-2h3v5H3zM15 7l6 5-6 5v-3.500H9v-3h6z"/></svg></button>
+  <button class="act" id="b-heal" data-act="heal"><em></em></button>
+  <button class="act" id="b-wall" data-act="wall"><em></em></button>
+  <button class="act" id="b-skill" data-act="skill"><em></em></button>
+  <button class="act" id="b-exit" data-act="pickup" aria-label="নামো"></button>
   <div id="touch">
-    <button class="act" id="b-brake" data-act="brake" aria-label="ব্রেক"><svg viewBox="0 0 24 24"><path d="M7 2h10l5 5v10l-5 5H7l-5-5V7zm1.200 3L5 8.200v7.600L8.200 19h7.600l3.200-3.200V8.200L15.800 5zM8 10.500h8v3H8z"/></svg></button>
-    <button class="act fire" id="b-fire2" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
-    <button class="act fire" id="b-fire" data-act="fire" aria-label="গুলি"><svg viewBox="0 0 24 24"><path d="M12 2c3 3 4 6 4 9v7H8v-7c0-3 1-6 4-9zM8 20h8v2H8z"/></svg></button>
-    <button class="act" id="b-ads" data-act="ads" aria-label="নিশানা"><svg viewBox="0 0 24 24"><path d="M11 1h2v5h-2zM11 18h2v5h-2zM1 11h5v2H1zM18 11h5v2h-5zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg></button>
-    <button class="act" id="b-jump" data-act="jump" aria-label="লাফ"><svg viewBox="0 0 24 24" class="fig"><circle cx="14.500" cy="4" r="2.300"/><path d="M13 8.500 10.500 14l4.500 1.500-1 5.500M10.500 14 6 16.500 4 21M13 8.500l4.500 2.500 3.500-2M12.500 9 8 9.500 5.500 7"/></svg></button>
-    <button class="act" id="b-crouch" data-act="crouch" aria-label="বসা"><svg viewBox="0 0 24 24" class="fig"><circle cx="11.500" cy="5" r="2.300"/><path d="M10 9.500 8 15.500l6-.5.500 6M8 15.500 5 21H2.500M10 10l5 2.500 6-1M14.500 11.500l1 3"/></svg></button>
-    <button class="act" id="b-prone" data-act="prone" aria-label="শোয়া"><svg viewBox="0 0 24 24" class="fig"><circle cx="17.500" cy="9.500" r="2.300"/><path d="M15 13 9 15.500 2 17M15 13l2 4h5M9 15.500 3 13.500"/></svg></button>
-    <button class="act" id="b-reload" data-act="reload" aria-label="রিলোড"><svg viewBox="0 0 24 24"><path d="M12 4a8 8 0 1 0 8 8h-3a5 5 0 1 1-5-5v4l6-5.500L12 0z"/></svg></button>
+    <button class="act" id="b-brake" data-act="brake" aria-label="ব্রেক"></button>
+    <button class="act fire" id="b-fire2" data-act="fire" aria-label="গুলি"></button>
+    <button class="act fire" id="b-fire" data-act="fire" aria-label="গুলি"></button>
+    <button class="act" id="b-run" data-act="run" aria-label="একটানা দৌড়"></button>
+    <button class="act" id="b-ads" data-act="ads" aria-label="নিশানা"></button>
+    <button class="act" id="b-jump" data-act="jump" aria-label="লাফ"></button>
+    <button class="act" id="b-crouch" data-act="crouch" aria-label="বসা"></button>
+    <button class="act" id="b-prone" data-act="prone" aria-label="শোয়া"></button>
+    <button class="act" id="b-reload" data-act="reload" aria-label="রিলোড"></button>
   </div>
   <button id="leave" class="ghost">বের হও</button>
 </div>
@@ -86,10 +87,10 @@
   <label>বাটনের জায়গা ও মাপ<button id="edithud" class="ghost">বাটন সাজাও</button></label>
   <label>ঘোরানোর গতি<input id="sens" type="range" min="0.4" max="2" step="0.05"></label>
   <label>সাউন্ড<input id="sound" type="checkbox"></label>
-  <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · Z শোয়া · R রিলোড · F গান বদল, দলের কাউকে তোলা, জিপে ওঠা-নামা · জিপে WASD চালানো, Space ব্রেক · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
+  <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · Z শোয়া · Shift একটানা দৌড় · R রিলোড · F গান বদল, দলের কাউকে তোলা, জিপে ওঠা-নামা · জিপে WASD চালানো, Space ব্রেক · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
   <p id="credits">3D: "Car Concept" by Eric Chadwick (CC BY 4.0, changed) · Audio: freesound.org, xeno-canto (CC0)</p>
   <button id="closesettings">ঠিক আছে</button></div></div>
-<div id="editbar" hidden><p id="ehelp"></p><label>মাপ<input id="esize" type="range" min="0.5" max="2" step="0.05"></label><label>স্পষ্টতা<input id="efade" type="range" min="0.15" max="1" step="0.05"></label><div><button id="eexit" class="ghost">বন্ধ</button><button id="ereset" class="ghost">আগের মতো</button><button id="esave">সেভ করো</button></div></div>
+<div id="editbar" hidden><div><button id="eexit" aria-label="বন্ধ"></button><button id="ereset" aria-label="আগের মতো"></button><button id="esave" aria-label="সেভ করো"></button></div><section id="etune"><p id="ehelp"></p><label>মাপ<input id="esize" type="range" min="0.5" max="2" step="0.05"></label><label>স্পষ্টতা<input id="efade" type="range" min="0.15" max="1" step="0.05"></label></section><button id="emore" aria-label="খোলা বা বন্ধ"></button></div>
 <div id="rotate"><svg viewBox="0 0 24 24"><path d="M7 2h7a2 2 0 0 1 2 2v3h-2V5H7v13h3v2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 7h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8z"/></svg><p>ফোনটা আড়াআড়ি ধরো</p></div>
 <script>/* say what went wrong instead of loading for ever */ for (const k of ['error', 'unhandledrejection']) addEventListener(k, function (e) { var l = document.getElementById('load'); if (!l.hidden && !l.classList.contains('ready')) document.getElementById('loadtext').textContent = 'Error: ' + ((e.reason && e.reason.message) || e.message || 'update Chrome / Android System WebView'); });</script>
 <script type="module" src="/src/main.js"></script>

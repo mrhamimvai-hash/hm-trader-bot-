@@ -33,7 +33,7 @@ export class Gait {
     this.saved = Object.values(bones).map(o => [o, o.quaternion.clone(), o.position.clone()]); this.first = true; this.steps = 0; this.reset();
   }
   reset() {
-    this.mixer.stopAllAction(); this.now = null; this.phase = 0; this.w = {}; this.move = 0; this.air = 0; this.fly = 0; this.airT = 0; this.crouch = 0; this.quick = 0; this.free = 0; this.prone = 0; this.dip = 0; this.dipT = 9; this.warp = 0; this.back = false; this.fight = 0; this.turning = false; this.turnT = 0; this.hip = null; this.vel = { x: 0, z: 0 }; this.acc = { x: 0, z: 0 }; this.feet = { L: { off: V(), lock: null, was: null }, R: { off: V(), lock: null, was: null } }; this.lift = { L: 0, R: 0 }; this.low = 0; this.dive = 0; this.chestGoal = 0; this.look = 0; this.bent = null; this.upright = 0;
+    this.mixer.stopAllAction(); this.now = null; this.phase = 0; this.w = {}; this.move = 0; this.air = 0; this.fly = 0; this.airT = 0; this.crouch = 0; this.quick = 0; this.free = 0; this.prone = 0; this.dip = 0; this.dipT = 9; this.warp = 0; this.back = false; this.fight = 0; this.turning = false; this.turnT = 0; this.hip = null; this.vel = { x: 0, z: 0 }; this.acc = { x: 0, z: 0 }; this.feet = { L: { off: V(), lock: null, was: null }, R: { off: V(), lock: null, was: null } }; this.lift = { L: 0, R: 0 }; this.low = 0; this.dive = 0; this.sway = 0; this.chestGoal = 0; this.look = 0; this.bent = null; this.upright = 0;
     for (const n of [...FWD, ...BACK, ...AIR]) { const a = this.act[n]; a.reset(); a.timeScale = 0; a.weight = 0; a.play(); }
   }
   /** no walking for now: only the clip under all others */
@@ -55,8 +55,8 @@ export class Gait {
     else { const d = wrap(p.yaw - this.hip); if (Math.abs(d) > (fight ? 0.75 : 0.4)) this.turning = true; if (this.turning && Math.abs(d) < 0.04) this.turning = false; if (this.turning) { goal = p.yaw; rate = 7; } }
     if (moving) this.turning = false; const d = wrap(goal - this.hip); this.hip = wrap(this.hip + clamp(d * ease(rate, dt), -13 * dt, 13 * dt)); this.warp += (warp - this.warp) * ease(12, dt); this.fight += ((fight ? 1 : 0) - this.fight) * ease(14, dt);
     // ---- leaning into a start, a stop and a bend
-    const k = ease(10, dt), ax = (p.vx - this.vel.x) / dt, az = (p.vz - this.vel.z) / dt; this.vel.x = p.vx; this.vel.z = p.vz; this.acc.x += (clamp(ax, -30, 30) - this.acc.x) * k; this.acc.z += (clamp(az, -30, 30) - this.acc.z) * k;
-    const s = Math.sin(this.hip), c = Math.cos(this.hip), fwd = -s * this.acc.x - c * this.acc.z, right = c * this.acc.x - s * this.acc.z, on = p.grounded ? 1 : 0, dive = p.vault ? Math.sin(Math.PI * Math.min(1, p.vault.t * 1.05)) : 0; this.dive = (this.dive || 0) + (dive - (this.dive || 0)) * ease(24, dt); r.position.set(pos.x, pos.y - this.dive * 0.2, pos.z); r.rotation.set(clamp(fwd * 0.014, -0.16, 0.16) * on + this.dive * 0.62, this.hip + Math.PI, clamp(right * 0.014, -0.16, 0.16) * on);
+    const k = ease(10, dt), ax = (p.vx - this.vel.x) / dt, az = (p.vz - this.vel.z) / dt; this.vel.x = p.vx; this.vel.z = p.vz; this.acc.x += (clamp(ax, -30, 30) - this.acc.x) * k; this.acc.z += (clamp(az, -30, 30) - this.acc.z) * k; const soft = (this.tilt ||= { x: 0, z: 0 }), k2 = ease(16, dt); soft.x += (this.acc.x - soft.x) * k2; soft.z += (this.acc.z - soft.z) * k2;
+    const s = Math.sin(this.hip), c = Math.cos(this.hip), fwd = -s * soft.x - c * soft.z, right = c * soft.x - s * soft.z, on = p.grounded ? 1 : 0, dive = p.vault ? Math.sin(Math.PI * Math.min(1, p.vault.t * 1.05)) : 0; this.dive = (this.dive || 0) + (dive - (this.dive || 0)) * ease(24, dt); r.position.set(pos.x, pos.y - this.dive * 0.2, pos.z); r.rotation.set(clamp(fwd * 0.014, -0.16, 0.16) * on + this.dive * 0.62, this.hip + Math.PI, clamp(right * 0.014, -0.16, 0.16) * on);
     // ---- in the air
     this.airT = p.grounded ? 0 : this.airT + dt; if (!p.grounded) this.fall = p.vy; else if (this.wasAir && this.fall < -3) { this.dip = clamp(-this.fall * 0.028, 0.08, 0.3); this.dipT = 0; } this.wasAir = this.airT > 0.05; this.air += ((this.wasAir ? 1 : 0) - this.air) * ease(this.wasAir ? 20 : 13, dt); if (this.wasAir) this.fly += (clamp((TAKEOFF - p.vy) / (2 * TAKEOFF), 0, 1) - this.fly) * ease(30, dt); else if (this.air < 0.05) this.fly = 0;
     // ---- which clips, how much of each, and how fast
@@ -69,7 +69,7 @@ export class Gait {
     // ---- chest and head
     this.chestGoal = wrap(p.yaw - (still === 'Idle_Neutral' ? 0 : 0.3)); if (this.fight > 0.01) { const t = wrap(this.chestGoal - this.chestYaw()) * this.fight; for (const [n, q] of [['Abdomen', 0.3], ['Torso', 0.35], ['Chest', 0.35]]) spin(b[n], Q1.setFromAxisAngle(UP, t * q), n === 'Chest' ? 4 : 1); const tip = (p.pitch || 0) * 0.45 * this.fight; if (Math.abs(tip) > 0.01) spin(b.Chest, Q1.setFromAxisAngle(T1.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), tip), 3); }
     const chest = this.chestYaw(), see = clamp(wrap(p.yaw - chest), -1.1, 1.1), nod = wrap(chest + see * (fight ? 1 : 0.6) - this.yawOf('Head')) * 0.8; this.look += (nod - this.look) * ease(12, dt); spin(b.Neck, Q1.setFromAxisAngle(UP, this.look * 0.4), 1); spin(b.Head, Q1.setFromAxisAngle(UP, this.look * 0.6));
-    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos);
+    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos, dt);
   }
 
   legs(p, pos, near, ground, moving, dt) {
@@ -113,8 +113,8 @@ export class Gait {
     }
   }
   /** empty hands: at a walk the arms hang and swing, at a run the elbows are bent and the fists go from the hip to the chest, each against the leg of its side; out for balance in a jump, beside the knees when kneeling */
-  arms(pos) {
-    const b = this.b, yaw = this.chestYaw(), F = V().set(-Math.sin(yaw), 0, -Math.cos(yaw)), R = V().set(-F.z, 0, F.x), land = 1 - this.air, run = this.quick * land * this.move, walk = Math.max(0, this.move - this.quick) * land * (1 - this.crouch), creep = this.crouch * this.move * land, kneel = this.crouch * (1 - this.move) * land, still = (1 - this.move) * land * (1 - this.crouch), hf = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), step = V().setFromMatrixPosition(b.FootL.matrixWorld).sub(T1.setFromMatrixPosition(b.FootR.matrixWorld)).dot(hf); this.sway = clamp(step / (0.55 + 0.35 * this.quick), -1, 1);
+  arms(pos, dt = 1) {
+    const b = this.b, yaw = this.chestYaw(), F = V().set(-Math.sin(yaw), 0, -Math.cos(yaw)), R = V().set(-F.z, 0, F.x), land = 1 - this.air, run = this.quick * land * this.move, walk = Math.max(0, this.move - this.quick) * land * (1 - this.crouch), creep = this.crouch * this.move * land, kneel = this.crouch * (1 - this.move) * land, still = (1 - this.move) * land * (1 - this.crouch), hf = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), step = V().setFromMatrixPosition(b.FootL.matrixWorld).sub(T1.setFromMatrixPosition(b.FootR.matrixWorld)).dot(hf); this.sway += (clamp(step / (0.55 + 0.35 * this.quick), -1, 1) - this.sway) * ease(26, dt);
     const w = this.free; if (w < 0.02) return; this.shape?.pose(); const sum = run + walk + creep + kneel + still + this.air || 1;
     for (const [s, q] of [['L', -1], ['R', 1]]) {
       const U = b['UpperArm' + s], L = b['LowerArm' + s], W = b['Wrist' + s], sh = V().setFromMatrixPosition(U.matrixWorld), el = V().setFromMatrixPosition(L.matrixWorld), l1 = sh.distanceTo(el), l2 = el.distanceTo(V().setFromMatrixPosition(W.matrixWorld)), k = this.sway * q, fore = Math.max(0, k);
