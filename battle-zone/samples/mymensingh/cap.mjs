@@ -1,0 +1,4 @@
+import {createRequire} from 'module';import fs from 'fs';const {chromium}=createRequire('/opt/node22/lib/node_modules/')('playwright');
+const [,,out,W,H,...what]=process.argv;const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader']});const p=await b.newPage({viewport:{width:+W,height:+H}});p.on('pageerror',e=>console.log('ERR',e.stack.slice(0,500)));p.on('console',m=>['error','warning'].includes(m.type())&&console.log(m.text().slice(0,900)));
+await p.goto('http://localhost:5310/');await p.waitForFunction(()=>window.ready,null,{timeout:100000});fs.mkdirSync(out,{recursive:true});
+for(const w of what){const [v,t,n]=w.split(':');const t0=Date.now();const r=await p.evaluate(([t,v])=>({...shot(+t,v),d:document.querySelector('canvas').toDataURL('image/jpeg',.94)}),[t,v]);fs.writeFileSync(`${out}/${n||v}.jpg`,Buffer.from(r.d.split(',')[1],'base64'));if(!n)console.log(v,r.tri,r.calls,Date.now()-t0+'ms')}await b.close();
