@@ -57,7 +57,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   } else if (mode === 'training') {
     const f = world.field, me = m.players[0]; place(m, me, f.x, f.z + 16); me.medkits = 5; me.walls = 9;
     me.weapons = [{ id: 'ar', mag: 30, reserve: 999 }, { id: 'sr', mag: 5, reserve: 999 }]; m.free = true;
-    ['sg', 'smg', 'dm', 'lmg'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + i * 1.7, f.z + 14)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); putCar(m, f.x + 9, f.z + 13, 0.5);
+    ['sg', 'smg', 'dm', 'lmg'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + i * 1.7, f.z + 14)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); ['jeep', 'bike', 'super', 'pickup', 'amphi'].forEach((k, i) => putCar(m, f.x + 8 + i * 3.6, f.z + 15 + (i % 2) * 2, 0.35, k));
     m.players.slice(1).forEach((b, i) => { b.idle = true; b.name = `টার্গেট ${i + 1}`; b.home = { x: f.x - 10.5 + i * 3, z: f.z + (i % 2 ? -14 : -2) }; b.sway = i % 3 === 2; place(m, b, b.home.x, b.home.z); b.yaw = Math.PI; });
   } else m.players.forEach((p, i) => place(m, p, i * 2, 0));
   return m;

@@ -88,7 +88,7 @@ function fight(m, b, ai, foe, gun, out, dt) {
   if (!(ai.errT > m.time)) { ai.errT = m.time + 0.18; const a = r() * 6.28, q = ai.spread * ai.nerve * (0.4 + r()); ai.err = { x: Math.cos(a) * q, y: Math.sin(a) * q * 0.6 }; }
   const ty = (ai.sees ? foe.y : b.y) + (foe.prone ? 0.25 : foe.crouch ? 0.7 : 1.15), pitch = Math.atan2(ty - eye(b), d);
   const dy = wrap(want + ai.err.x - b.yaw); out.yaw = b.yaw + clamp(dy, -6 * dt, 6 * dt); out.pitch = b.pitch + clamp(pitch + ai.err.y - b.pitch, -5 * dt, 5 * dt);
-  if ((ai.strafeT -= dt) <= 0) { ai.strafeT = 0.6 + r() * 1.1; ai.strafe = r() < 0.2 ? 0 : r() < 0.5 ? -1 : 1; ai.low = d > 18 && r() < 0.3; ai.flat = d > 45 && gun && r() < 0.35; if (ai.flat) { ai.strafe = 0; ai.strafeT = 3 + r() * 3; } }
+  if ((ai.strafeT -= dt) <= 0) { ai.strafeT = 0.6 + r() * 1.1; ai.strafe = r() < 0.2 ? 0 : r() < 0.5 ? -1 : 1; ai.low = d > 18 && r() < 0.3; ai.flat = d > 45 && gun && r() < 0.3; if (ai.flat) { ai.strafe = 0; ai.strafeT = 3 + r() * 3; } }
   const best = gun ? BEST[gun.id] : 0.9; let h = want, k = 1;
   if (!ai.sees || d > best * 1.35 || !gun) h = want; else if (d < best * 0.45) h = want + Math.PI + ai.strafe * 0.8; else { h = want + (Math.PI / 2) * (ai.strafe || 1); k = ai.strafe ? 0.85 : 0; }
   const z = m.zone; if (z && Math.hypot(b.x - z.x, b.z - z.z) > z.r - 3) { h = Math.atan2(b.x - z.nx, b.z - z.nz); k = 1; }
@@ -117,7 +117,7 @@ function plan(m, b, ai, armed, lead) {
     return;
   }
   if (ai.goal?.zone) return;
-  const crate = armed && b.hp > 90 && m.drops.find(d => !d.opened && (d.id + b.id * 5) % 3 === 1 && dist(b, d) < 150 && Math.hypot(d.x - z.x, d.z - z.z) < z.r - 6);
+  const crate = armed && b.hp > 90 && m.drops.find(d => !d.opened && (d.id + b.id * 5) % 3 !== 0 && dist(b, d) < 170 && Math.hypot(d.x - z.x, d.z - z.z) < z.r - 6);
   if (crate) { if (ai.goal?.drop !== crate.id) ai.goal = { x: crate.x, z: crate.z, drop: crate.id, until: m.time + 60 }; return; } if (ai.goal?.drop) ai.goal = null;
   if (ai.goal?.loot && m.loot.some(l => l.id === ai.goal.loot) && m.time < ai.goal.until) return;
   if (ai.goal?.loot) { (ai.skip ||= new Set()).add(ai.goal.loot); ai.goal = null; }

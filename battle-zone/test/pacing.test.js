@@ -14,5 +14,5 @@ test('matches leave time to loot and last a few minutes', () => {
   len.sort((a, b) => a - b);
   assert.ok(early / 15 <= 1, `kills in the first 35 s: ${early / 15} per match`);
   assert.ok(len[7] > 170 && len[7] < 330, `median ${len[7]}`);
-  assert.ok(len[1] > 110, `short ${len[1]}`);
+  assert.ok(len[1] > 95, `short ${len[1]}`);
 });

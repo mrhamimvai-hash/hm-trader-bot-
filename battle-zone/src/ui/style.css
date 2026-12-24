@@ -71,3 +71,5 @@ body.editing :is(#b-exit, #b-brake) { display: grid; } body.editing #b-brake { r
 @media (max-height: 460px) { #team { left: calc(128px + var(--sl)); top: 44px; } #modes { gap: 3px; } #modes button { padding: 2px 11px; } #drive b { font-size: 22px; } }
 
 #arbar.plus { background: #ff7a5c; }
+
+#credits { font-size: 11px; opacity: .5; margin: 10px 0; }

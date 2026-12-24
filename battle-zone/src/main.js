@@ -6,7 +6,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson } from './sim/match.js';
-import { canSee } from './sim/bots.js'; import { carOf } from './sim/cars.js';
+import { canSee } from './sim/bots.js'; import { carOf, specOf } from './sim/cars.js';
 import { createWorld } from './sim/world.js';
 import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets, file } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
@@ -31,11 +31,11 @@ async function boot() {
   try { assets = await loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; }); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
   await Promise.all([document.fonts.load('800 40px "Anek Bangla"', 'গ্রাম'), document.fonts.load('500 20px "Anek Bangla"', 'গ্রাম')]).catch(() => {});
   $('#loadtext').textContent = t('গ্রাম সাজানো হচ্ছে'); await new Promise(r => setTimeout(r, 30));
-  world = createWorld(7); song = new Birdsong(world); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
+  world = createWorld(7); song = new Birdsong(world); audio.engineFiles(Object.fromEntries(['bike', 'sport', 'diesel'].map(k => [k, file(`audio/engine_${k}.mp3`)]))); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
   setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
+  scene?.traverse(o => { o.geometry?.dispose(); }); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; ratio = Math.min(devicePixelRatio || 1, quality.ratio); hero = null;
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8;
@@ -44,7 +44,7 @@ function resize() {
 
 // ---------------------------------------------------------------- lobby
 const spot = { x: -1, z: 21 };
-function lobby() { state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); cars.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
+function lobby() { audio.engine(null); state = 'lobby'; match = null; marker = null; controls.enabled = false; controls.release(); document.exitPointerLock?.(); actors.clear(); cars.clear(); $('#panel').hidden = $('#editbar').hidden = true; fx.reset(); audio.air(0, 0); $('#hud').hidden = $('#result').hidden = $('#map').hidden = true; $('#lobby').hidden = false; pick(save.char); }
 const face = id => window.__FILES?.[`ui/${id}.webp`] || `${import.meta.env.BASE_URL}ui/${id}.webp`;
 function pick(id) {
   save.char = id; keep(); const c = CHARS[id]; $('#lobby').style.setProperty('--c', '#' + c.color.toString(16)); $('#cname').textContent = t(c.name); $('#crole').textContent = t(c.role); $('#cskill').textContent = t(c.skill); $('#cdesc').textContent = t(c.desc); showProfile(save, face(id)); for (const b of $('#chars').children) { b.classList.toggle('on', b.dataset.id === id); b.querySelector('b').textContent = t(CHARS[b.dataset.id].name); }
@@ -114,6 +114,9 @@ function handle(events) {
     }
   }
 }
+const MOTOR = { bike: ['bike', 0.7, 0.05], super: ['sport', 0.6, 0.042], jeep: ['diesel', 0.75, 0.05], pickup: ['diesel', 0.68, 0.045], amphi: ['diesel', 0.6, 0.055] };
+/** the engine I sit on, or else the loudest one near me */
+function motorSound(mine) { let best = mine, d = 0; if (!mine) { d = 70; for (const c of match.cars) if (!c.dead && c.seats[0] !== null) { const q = Math.hypot(c.x - camera.position.x, c.z - camera.position.z); if (q < d) { d = q; best = c; } } } if (!best || best.dead) return audio.engine(null); const [name, idle, k] = MOTOR[best.kind], v = Math.abs(best.v), gas = best.inp?.mz ? 0.12 : 0; audio.engine(name, (mine ? 0.3 + Math.min(0.25, v * 0.015) + gas : 0.45) * (1 - d / 70) ** 2, idle + v * k + gas); }
 const pv = new THREE.Vector3();
 function project(p) { if (!p) return null; pv.set(p.x, p.y, p.z).project(camera); return pv.z > 1 ? null : { x: (pv.x * 0.5 + 0.5) * innerWidth, y: (-pv.y * 0.5 + 0.5) * innerHeight }; }
 
@@ -140,7 +143,7 @@ function simulate(dt) {
 /** whom the camera follows: me, or after I am out, a mate who is still playing */
 const star = () => { const me = match.players[0]; return me.alive || deadCam < 2 ? me : match.players.find(p => p.team === me.team && p.alive) || me; };
 const carPose = c => { const k = acc / STEP, w = c.was || c; return { x: lerp(w.x, c.x, k), y: lerp(w.y, c.y, k), z: lerp(w.z, c.z, k), yaw: lerp(w.yaw, c.yaw, k) }; };
-const rideOf = p => { const c = carOf(match, p), g = cars.get(c.id); return { yaw: carPose(c).yaw, pitch: c.pitch, roll: c.roll, seat: c.seats.indexOf(p.id), wheel: g.userData.ring }; };
+const rideOf = p => { const c = carOf(match, p), g = cars.get(c.id); return { kind: c.kind, yaw: carPose(c).yaw, pitch: g.rotation.x, roll: g.rotation.z, seat: c.seats.indexOf(p.id), wheel: g.userData.ring, car: g, at: specOf(c).seats[c.seats.indexOf(p.id)] }; };
 let held = {};
 
 function placeCamera(dt) {
@@ -168,9 +171,9 @@ function loop(t) {
 }
 function frame(dt) {
   if (match) {
-    simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); camera.updateMatrixWorld(); cars.sync(match, carPose, dt, fx); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
+    simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); camera.updateMatrixWorld(); cars.sync(match, carPose, dt, fx, camera.position); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
     actors.sync(match.players, { pos, car: rideOf, ground: (x, z, y) => Math.max(-1.15, world.groundAt(x, z, y)), eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
-    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0.85 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), jeep ? 0.75 + Math.abs(jeep.v) * 0.075 : 1);
+    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position); scene.fog.density = lerp(0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
     const sp = weaponOf(me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);

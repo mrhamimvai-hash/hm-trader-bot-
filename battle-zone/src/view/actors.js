@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { forward } from '../sim/match.js';
+import { KINDS } from '../sim/cars.js';
 import { makeGun } from './guns.js';
-import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, wrap } from './gait.js';
+import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js';
 
 const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26;
 
@@ -50,14 +51,21 @@ class Actor {
     const b = this.bones, right = V().set(-f.z, 0, f.x);
     for (const [s, q] of [['R', 1], ['L', -1]]) { const w = Math.sin(time * 4 + (q > 0 ? 0 : Math.PI)) * Math.min(1, speed) * 0.17, sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), at = sh.clone().addScaledVector(f, 0.34 + w).addScaledVector(right, q * 0.1); at.y = pos.y + 0.07; reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], at, V().set(right.x * q, 0.25, right.z * q)); }
   }
-  /** in a jeep: hips on the seat, feet on the floor, and the driver's hands on the wheel */
-  sit(p, pos, gun, dt, time, { yaw, pitch, roll, seat, wheel }) {
-    const r = this.root, b = this.bones, off = seat ? Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(p.yaw - yaw), Math.cos(p.yaw - yaw)))) : 0, body = yaw + (gun ? off : 0), f = forward(yaw, 0), right = V().set(-f.z, 0, f.x), ahead = forward(body, 0); this.yaw = body + Math.PI; this.lean = 0; if (this.chute) this.chute.visible = false;
-    r.position.set(pos.x, pos.y, pos.z); r.rotation.set(-pitch, this.yaw, -roll); const g = this.gait; g.hip = body; g.quiet(); g.play('Idle_Neutral'); g.mix(dt); r.updateMatrixWorld(true);
-    const hip = V().setFromMatrixPosition(b.Body.matrixWorld); b.Body.position.copy(b.Body.parent.worldToLocal(hip.add(T1.set(0, pos.y + 0.34 - hip.y, 0)))); b.Body.updateMatrixWorld(true);
-    for (const [s, q] of [['R', 1], ['L', -1]]) { const foot = b['Foot' + s], turn = foot.getWorldQuaternion(new THREE.Quaternion()), at = V().set(pos.x, pos.y + 0.1, pos.z).addScaledVector(f, seat > 1 ? 0.42 : 0.5).addScaledVector(right, q * 0.13); reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, V().set(f.x + right.x * q * 0.15, 1, f.z + right.z * q * 0.15)); foot.quaternion.copy(b['LowerLeg' + s].getWorldQuaternion(Q2).invert().multiply(turn)); foot.updateMatrixWorld(true); }
+  /** in a vehicle: hips on the seat, feet on the floor or the pegs, and the driver's hands on the wheel or the bars */
+  sit(p, pos, gun, dt, time, { kind = 'jeep', yaw, pitch, roll, seat, wheel, car, at: [, , zs] = [0, 0, 0] }) {
+    const r = this.root, b = this.bones, bike = kind === 'bike', low = kind === 'super', off = seat ? Math.max(-1.3, Math.min(1.3, Math.atan2(Math.sin(p.yaw - yaw), Math.cos(p.yaw - yaw)))) : 0, body = yaw + (gun ? off : 0), f = forward(yaw, 0), right = V().set(-f.z, 0, f.x), ahead = forward(body, 0), back = (bike ? (seat ? -0.12 : -0.42) : low ? 0.62 : 0.05) * (gun ? 0.3 : 1); this.yaw = body + Math.PI; this.lean = 0; if (this.chute) this.chute.visible = false;
+    const here = car ? car.localToWorld(T2.set(KINDS[kind].seats[seat][0], KINDS[kind].seats[seat][1], zs)) : pos; r.position.set(here.x, here.y, here.z); r.rotation.set(-pitch - back, this.yaw, -roll); const g = this.gait, o = V().copy(r.position); g.hip = body; g.quiet(); g.play('Idle_Neutral'); g.mix(dt); r.updateMatrixWorld(true);
+    const hip = V().setFromMatrixPosition(b.Body.matrixWorld); b.Body.position.copy(b.Body.parent.worldToLocal(hip.copy(o).add(T1.set(0, 0.34, 0)))); b.Body.updateMatrixWorld(true); const L = (x, y, z, w = V()) => (car ? car.localToWorld(w.set(x, y, z)) : w.set(0, 0, 0)), sx = car ? KINDS[kind].seats[seat][0] : 0;
+    if (bike || low) { const nod = (bike ? (seat ? -0.1 : -0.36) : 0.6) * (gun ? 0.3 : 1); spin(b.Neck, new THREE.Quaternion().setFromAxisAngle(right, nod * -0.5), 2); spin(b.Head, new THREE.Quaternion().setFromAxisAngle(right, nod * -0.5), 1); }
+    for (const [s, q] of [['R', 1], ['L', -1]]) {
+      const foot = b['Foot' + s], turn = foot.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(right, back)), at = bike ? L(q * 0.2, seat ? 0.5 : 0.41, seat ? 0.62 : 0.24) : low ? L(sx + q * 0.11, 0.24, zs - 0.8) : V().copy(o).addScaledVector(f, seat > 1 ? 0.42 : 0.5).addScaledVector(right, q * 0.13).add(T1.set(0, 0.1, 0)), out = bike ? 0.35 : 0.15;
+      reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, V().set(f.x + right.x * q * out, bike ? 0.6 : 1, f.z + right.z * q * out).normalize()); foot.quaternion.copy(b['LowerLeg' + s].getWorldQuaternion(Q2).invert().multiply(turn)); foot.updateMatrixWorld(true);
+    }
     if (gun) { const busy = p.reloadT > 0 || p.healT > 0, ready = (p.ads || time - p.lastShot < 1.6) && !busy; this.aim += ((ready ? 1 : 0) - this.aim) * Math.min(1, dt * 12); return this.holdGun(p, gun, dt, time, ahead, busy); }
-    for (const [s, q] of [['R', 1], ['L', -1]]) { const at = seat ? V().set(pos.x, pos.y + 0.5, pos.z).addScaledVector(f, 0.3).addScaledVector(right, q * 0.14) : wheel.localToWorld(V().set(q * 0.17, 0.05, 0.05)); reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], at.addScaledVector(f, -0.05), V().set(right.x * q * 0.6, -1, right.z * q * 0.6).normalize()); for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 2; i < 4; i++) { const o = b[`${n}${i}${s}`]; if (o) o.rotation.x = seat ? 0.4 : 1.1; } }
+    for (const [s, q] of [['R', 1], ['L', -1]]) {
+      const at = bike ? (seat ? L(q * 0.17, 0.98, 0.36) : L(q * 0.315, 1.115, -0.165)) : seat ? V().copy(o).add(T1.set(0, 0.5, 0)).addScaledVector(f, 0.3).addScaledVector(right, q * 0.14) : low ? L(sx + q * 0.16, 0.76, zs - 0.4) : wheel.localToWorld(V().set(q * 0.17, 0.05, 0.05));
+      reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], bike ? at : at.addScaledVector(f, -0.05), V().set(right.x * q * 0.6, -1, right.z * q * 0.6).normalize()); for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 2; i < 4; i++) { const w = b[`${n}${i}${s}`]; if (w) w.rotation.x = seat ? 0.4 : 1.1; }
+    }
   }
 
   holdGun(p, gun, dt, time, f, busy) {

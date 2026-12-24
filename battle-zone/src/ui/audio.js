@@ -1,6 +1,6 @@
-/** every sound is synthesised here, except the birds: those are real recordings from Bengal (public/audio/birds.mp3) */
+/** every sound is synthesised here, except the birds and the engines: those are real recordings (public/audio) */
 let ac, out, noise, on = true, hum, song, songUrl;
-export function unlock() { if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(comp).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience(); sing(); }
+export function unlock() { if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(comp).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience(); sing(); motors(); }
 export function setSound(v) { on = v; if (out) out.gain.value = v ? 0.8 : 0; }
 function burst(t, dur, vol, freq, q, type, to, dest) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.02); }
 function tone(t, dur, vol, a, b, type, dest) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02); }
@@ -45,6 +45,15 @@ export function play(name, pos = { d: 0, pan: 0 }) {
 export function air(wind, engine, rev = 1) { if (!hum) return; const t = ac.currentTime; hum.w.gain.setTargetAtTime(0.012 + wind * 0.3, t, 0.2); hum.f.frequency.setTargetAtTime(350 + wind * 900, t, 0.2); hum.e.gain.setTargetAtTime(engine * 0.12, t, 0.15); for (const [o, q] of hum.o) o.frequency.setTargetAtTime(q * rev, t, 0.12); hum.lp.frequency.setTargetAtTime(260 * Math.sqrt(rev), t, 0.12); }
 function ambience() {
   const s = ac.createBufferSource(), f = ac.createBiquadFilter(), w = ac.createGain(), e = ac.createGain(); s.buffer = noise; s.loop = true; f.type = 'lowpass'; f.frequency.value = 350; w.gain.value = 0.012; s.connect(f).connect(w).connect(out); s.start(); e.gain.value = 0; const os = []; for (const q of [58, 61.5, 117]) { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.value = q; o.connect(e); o.start(); os.push([o, q]); } const lp = ac.createBiquadFilter(); lp.frequency.value = 260; e.connect(lp).connect(out); hum = { w, f, e, lp, o: os };
+}
+
+/** real engines: engineFiles({ name: address }) once, then engine(name, 0..1, speed of the engine) as often as you like; no name: silence */
+let motorUrls = {}; const motor = {}; let running = null;
+export function engineFiles(o) { motorUrls = o; }
+export const engineState = () => ({ ...running, ready: Object.keys(motor) });
+export function engine(name, level = 0, rev = 1) { running = { name, level, rev }; if (!ac) return; const t = ac.currentTime; for (const k in motor) { const m = motor[k], on = k === name; m.g.gain.setTargetAtTime(on ? level : 0, t, 0.09); if (on) { m.s.playbackRate.setTargetAtTime(rev, t, 0.12); m.lp.frequency.setTargetAtTime(700 + level * 9000, t, 0.15); } } }
+async function motors() {
+  for (const [k, url] of Object.entries(motorUrls)) try { const b = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer()), s = ac.createBufferSource(), g = ac.createGain(), lp = ac.createBiquadFilter(); s.buffer = b; s.loop = true; s.loopStart = 0.2; s.loopEnd = 0.2 + (k === 'sport' ? 2.2 : 3.2); g.gain.value = 0; lp.type = 'lowpass'; s.connect(lp).connect(g).connect(out); s.start(0, 0.3); motor[k] = { s, g, lp }; } catch (e) { console.warn('no engine', k, e); }
 }
 
 /** the birds: call birdFile once with the address, then birds(0..1) as often as you like */
