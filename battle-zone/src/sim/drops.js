@@ -5,7 +5,7 @@ const LOOT = [['lmg', {}], ['vest', { left: 150 }], ['med', {}], ['med', {}], ['
 
 function spot(m, r) { // open, dry and fairly flat ground inside the next circle
   const w = m.world, z = m.zone; for (let i = 0; i < 60; i++) {
-    const a = r() * 6.283, d = Math.sqrt(r()) * Math.min(z.nr * 0.75, 100), x = z.nx + Math.cos(a) * d, y = w.height(x, z.nz + Math.sin(a) * d), q = { x, y, z: z.nz + Math.sin(a) * d }; if (y < 1 || Math.hypot(x, q.z) > 190) continue; const pz = q.z; w.collide(q, 2.4, 2); if (q.x !== x || q.z !== pz) continue;
+    const a = r() * 6.283, d = Math.sqrt(r()) * Math.min(z.nr * 0.75, 100), x = z.nx + Math.cos(a) * d, y = w.height(x, z.nz + Math.sin(a) * d), q = { x, y, z: z.nz + Math.sin(a) * d }; if (y < 1 || (w.riverDist?.(x, q.z) ?? 99) < 4 || !w.inside(x, q.z, w.rules.open)) continue; const pz = q.z; w.collide(q, 2.4, 2); if (q.x !== x || q.z !== pz) continue;
     if ([[1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].every(([h, v]) => Math.abs(w.height(x + h, pz + v) - y) < 0.5) && w.ceilingAt(x, pz, y + 0.5) > y + 40) return { x, z: pz };
   } return null;
 }

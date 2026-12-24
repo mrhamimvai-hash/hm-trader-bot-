@@ -1,12 +1,12 @@
 import { createWorld } from './world.js';
 import { rng, clamp } from './rng.js';
-import { WEAPONS, CHARS, ZONES, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
+import { WEAPONS, CHARS, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
 import { botInput } from './bots.js';
 import { placeCars, putCar, stepCars, carNear, carOf, enter, leave, hurtCar } from './cars.js';
 import { stepDrops, callDrop, dropNear, openDrop } from './drops.js';
 
 export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
-const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, PLANE_SPEED = 32, EDGE = 222;
+const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175;
 export const HELP_TIME = 4;
 
 export const eyeH = p => (p.down ? 0.6 : p.prone ? 0.42 : p.crouch ? 1.05 : 1.5);
@@ -47,12 +47,12 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   });
   if (mode === 'br') {
     m.phase = 'plane';
-    const a = rnd() * Math.PI * 2, off = rnd.range(-40, 40), dx = Math.cos(a), dz = Math.sin(a);
-    m.plane = { dx, dz, ox: -dz * off, oz: dx * off, s: -235, x: 0, y: PLANE_Y, z: 0, yaw: Math.atan2(-dx, -dz) };
+    const A = world.rules.air, a = rnd() * Math.PI * 2, off = rnd.range(-A.off, A.off), dx = Math.cos(a), dz = Math.sin(a);
+    m.plane = { dx, dz, ox: -dz * off, oz: dx * off, s: A.from, to: A.to, auto: A.auto, speed: A.speed, x: 0, y: PLANE_Y, z: 0, yaw: Math.atan2(-dx, -dz) };
     movePlane(m, 0);
     for (const p of m.players) { p.state = 'plane'; p.yaw = m.plane.yaw; p.pitch = -0.25; follow(m, p); }
     placeCars(m);
-    m.zone = { x: 0, z: 0, r: 245, idx: 0, dps: 1, wait: ZONES[0].wait, shrink: 0 }; planZone(m);
+    m.zone = { x: 0, z: 0, r: world.rules.r0, idx: 0, dps: 1, wait: world.rules.zones[0].wait, shrink: 0 }; planZone(m);
     for (const s of world.lootSpots) { const n = s.inside && rnd() < 0.4 ? 2 : 1; for (let i = 0; i < n; i++) dropLoot(m, rollItem(rnd), s.x + i * 0.7, s.z, { inside: s.inside }); }
   } else if (mode === 'training') {
     const f = world.field, me = m.players[0]; place(m, me, f.x, f.z + 16); me.medkits = 5; me.walls = 9;
@@ -67,11 +67,11 @@ const rollItem = r => { const k = r(); return k < 0.14 ? 'ar' : k < 0.26 ? 'smg'
 export function dropLoot(m, item, x, z, extra = {}) { const y = m.world.groundAt(x, z, m.world.height(x, z) + 0.3); m.loot.push({ id: m.nextId++, item, x, y, z, ...extra }); }
 
 function planZone(m) {
-  const z = m.zone, n = ZONES[z.idx], a = m.rnd() * 6.283, d = Math.sqrt(m.rnd()) * Math.max(0, Math.min(z.r - n.r, 105));
+  const ZONES = m.world.rules.zones, z = m.zone, n = ZONES[z.idx], a = m.rnd() * 6.283, d = Math.sqrt(m.rnd()) * Math.max(0, Math.min(z.r - n.r, m.world.rules.shift));
   z.nr = n.r; z.nx = z.x + Math.cos(a) * d; z.nz = z.z + Math.sin(a) * d;
 }
 function stepZone(m, dt) {
-  const z = m.zone; if (!z) return;
+  const z = m.zone, ZONES = m.world.rules.zones; if (!z) return;
   if (z.wait > 0) { z.wait -= dt; if (z.wait <= 0) { z.shrink = ZONES[z.idx].shrink; z.sx = z.x; z.sz = z.z; z.sr = z.r; z.len = z.shrink; m.events.push({ t: 'zone', shrinking: true }); } }
   else if (z.shrink > 0) {
     z.shrink = Math.max(0, z.shrink - dt); const k = 1 - z.shrink / z.len;
@@ -81,13 +81,13 @@ function stepZone(m, dt) {
   for (const p of m.players) if (p.alive && (p.state === 'ground' || p.state === 'car') && Math.hypot(p.x - z.x, p.z - z.z) > z.r) { p.inZone = false; damage(m, p, z.dps * dt, null, 'zone'); } else p.inZone = true;
 }
 
-function movePlane(m, dt) { const q = m.plane; q.s += PLANE_SPEED * dt; q.x = q.ox + q.dx * q.s; q.z = q.oz + q.dz * q.s; }
+function movePlane(m, dt) { const q = m.plane; q.s += q.speed * dt; q.x = q.ox + q.dx * q.s; q.z = q.oz + q.dz * q.s; }
 function follow(m, p) { p.x = m.plane.x; p.y = m.plane.y; p.z = m.plane.z; p.vx = p.vz = 0; }
 
 /** advance the game by dt seconds; returns what happened (for sound, effects and the HUD) */
 export function step(m, dt, input = NO_INPUT) {
   m.events = []; m.time += dt;
-  if (m.plane && m.plane.s < 260) movePlane(m, dt);
+  if (m.plane && m.plane.s < m.plane.to) movePlane(m, dt);
   for (const p of m.players) {
     if (!p.alive) { if (m.mode === 'training' && (p.deadT -= dt) <= 0) revive(m, p); continue; }
     const inp = p.id === 0 ? input : p.idle ? swayInput(m, p) : botInput(m, p, dt);
@@ -108,7 +108,7 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.pitch !== undefined) p.pitch = clamp(inp.pitch, -1.35, 1.35);
   for (const k of ['skillCd', 'fireCd', 'revealed']) p[k] = Math.max(0, p[k] - dt);
   p.heat = Math.max(0, p.heat - dt * 2.2);
-  if (p.state === 'plane') { follow(m, p); if (inp.jump || m.plane.s > 185) { p.state = 'fall'; p.vy = -8; m.events.push({ t: 'jump', id: p.id }); } return; }
+  if (p.state === 'plane') { follow(m, p); if (inp.jump || m.plane.s > m.plane.auto) { p.state = 'fall'; p.vy = -8; m.events.push({ t: 'jump', id: p.id }); } return; }
 
   let mx = inp.mx || 0, mz = inp.mz || 0; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), wx = c * mx - s * mz, wz = -s * mx - c * mz;
@@ -119,7 +119,7 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.pickup && use(m, p)) inp = { ...inp, pickup: false };
   help(m, p, inp, dt); const car = carOf(m, p), driving = car?.seats[0] === p.id; if (car) inp = { ...inp, wall: false, crouch: true, ...(driving && { fire: false, ads: false }) }; if (driving) car.inp = { mx, mz, brake: !!(inp.brake || inp.jump) };
   const w = p.weapons[p.cur], spec = weaponOf(p);
-  const up = p.prone; p.prone = !!inp.prone && !inp.jump && !car && p.helpId === null && (p.prone || p.grounded) && m.world.height(p.x, p.z) > -0.4; if (up || p.prone || p.lie > 0.3) inp = { ...inp, jump: false };
+  const up = p.prone; p.prone = !!inp.prone && !inp.jump && !car && p.helpId === null && (p.prone || p.grounded) && m.world.floor(p.x, p.z, p.y) > -0.4; if (up || p.prone || p.lie > 0.3) inp = { ...inp, jump: false };
   if (p.prone && !up) { p.lay = p.yaw; m.events.push({ t: 'lie', id: p.id }); } p.lie = clamp(p.lie + (p.prone ? dt : -dt * 1.25) / LIE, 0, 1); if (p.lie > 0 && p.lie < 1) inp = { ...inp, fire: false, ads: false };
   p.crouch = !!inp.crouch || p.prone || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
   if (inp.slot !== undefined && inp.slot !== p.cur && p.weapons[inp.slot]) { p.cur = inp.slot; p.reloadT = 0; p.fireCd = Math.max(p.fireCd, 0.35); m.events.push({ t: 'switch', id: p.id }); return; }
@@ -142,11 +142,11 @@ function stepPlayer(m, p, inp, dt) {
   const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
   if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay); if (L > 0.1 || hot || Math.abs(d) > 1.5) p.lay = wrap(p.lay + clamp(d, -3.5 * dt, 3.5 * dt)); } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
   if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
-  if (m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
+  if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
   if (inp.jump && p.grounded) { p.vy = JUMP; p.grounded = false; m.events.push({ t: 'hop', id: p.id }); }
   p.x += p.vx * dt; p.z += p.vz * dt;
-  const e = Math.hypot(p.x, p.z); if (e > EDGE) { p.x *= EDGE / e; p.z *= EDGE / e; }
+  m.world.keep(p);
   m.world.collide(p, RADIUS, BODY);
   const g = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));
   if (p.grounded && p.y - g < 0.5) p.y = g;
@@ -164,7 +164,7 @@ function fall(m, p, wx, wz, dt) {
   const chute = p.state === 'chute', sp = chute ? 13 : 19, k = Math.min(1, dt * 2.5);
   p.vx += (wx * sp - p.vx) * k; p.vz += (wz * sp - p.vz) * k; p.vy += ((chute ? -9 : -42) - p.vy) * Math.min(1, dt * (chute ? 3 : 1.5));
   p.x += p.vx * dt; p.z += p.vz * dt; p.y += p.vy * dt;
-  const e = Math.hypot(p.x, p.z); if (e > EDGE) { p.x *= EDGE / e; p.z *= EDGE / e; }
+  m.world.keep(p);
   if (high < 4) m.world.collide(p, RADIUS, BODY);
   if (p.y <= g + 0.05) { p.y = g; p.vy = 0; p.vx = p.vz = 0; p.grounded = true; p.state = 'ground'; p.landT = m.time; m.events.push({ t: 'land', id: p.id, first: true }); }
 }

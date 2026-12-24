@@ -1,7 +1,7 @@
 import { WEAPONS } from './config.js';
 import { clamp } from './rng.js';
 import { carNear, carOf } from './cars.js';
-import { dropNear } from './drops.js';
+import { dropNear } from './drops.js'; import { makeNav } from './nav.js';
 
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -27,8 +27,8 @@ export function botInput(m, b, dt) {
   if (b.state === 'plane') {
     if (human) { ai.drop = null; ai.hop = lead.state === 'plane' ? 0 : (ai.hop || 0) + dt; out.jump = ai.hop > 0.25 * b.id; return out; } // jump together with the player
     if (!ai.drop) { // choose a village, and jump when the plane is closest to it
-      const q = m.plane, along = p => clamp((p.x - q.ox) * q.dx + (p.z - q.oz) * q.dz, -165, 165);
-      const P = m.world.places, p = P[((m.squad > 1 ? b.team : b.id) + m.seed) % P.length], a = r() * 6.28; ai.drop = { x: p.x + Math.cos(a) * 16, z: p.z + Math.sin(a) * 16 }; ai.jumpAt = along(ai.drop) - 12 + r.range(-10, 10);
+      const q = m.plane, along = p => clamp((p.x - q.ox) * q.dx + (p.z - q.oz) * q.dz, -m.world.rules.air.reach, m.world.rules.air.reach);
+      const P = m.world.places, p = P[((m.squad > 1 ? b.team : b.id) + m.seed) % P.length], a = r() * 6.28; ai.drop = p.spots ? { ...r.pick(p.spots) } : { x: p.x + Math.cos(a) * 16, z: p.z + Math.sin(a) * 16 }; ai.jumpAt = along(ai.drop) - 12 + r.range(-10, 10);
     }
     out.jump = m.plane.s >= ai.jumpAt; return out;
   }
@@ -71,7 +71,7 @@ export function botInput(m, b, dt) {
     if (ai.goal?.ride && carNear(m, b, 1.2)) { out.pickup = true; ai.goal = null; return out; }
     if (gun && gun.mag < WEAPONS[gun.id].mag * 0.5) out.reload = true;
     if (ai.goal && dist(b, ai.goal) > 0.8) {
-      const h = steer(m, b, ai, Math.atan2(b.x - ai.goal.x, b.z - ai.goal.z), dt);
+      const h = steer(m, b, ai, toward(m, b, ai), dt);
       out.yaw = b.yaw + clamp(wrap(h - b.yaw), -5 * dt, 5 * dt); out.pitch = b.pitch * 0.9; walk(out, h, 1);
       if (ai.dodge > 0.6 && b.grounded) out.jump = true;
     } else ai.goal = null;
@@ -129,6 +129,12 @@ function plan(m, b, ai, armed, lead) {
   if (!ai.goal || m.time > ai.goal.until) { const a = r() * 6.28, q = Math.sqrt(r()) * z.nr * 0.85; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, until: m.time + 30 }; }
 }
 
+/** heading to the goal; in a town along the streets instead of against the walls */
+function toward(m, b, ai) {
+  const g = ai.goal, straight = Math.atan2(b.x - g.x, b.z - g.z); if (!m.world.parking) return straight; const nav = (m.world.nav ||= makeNav(m.world));
+  if (!ai.way || ai.wayT < m.time || Math.hypot(ai.wayTo.x - g.x, ai.wayTo.z - g.z) > 4) { ai.wayT = m.time + 2.5 + m.rnd(); ai.wayTo = { x: g.x, z: g.z }; ai.way = dist(b, g) < 60 && nav.open(b, g) ? [] : nav.path(b, g); }
+  while (ai.way.length && (dist(b, ai.way[0]) < 1 || (ai.way.length > 1 && dist(b, ai.way[0]) < 4 && nav.open(b, ai.way[1])))) ai.way.shift(); const p = ai.way[0]; return p ? Math.atan2(b.x - p.x, b.z - p.z) : straight;
+}
 /** heading that avoids what is straight ahead */
 function steer(m, b, ai, want, dt) {
   if ((ai.stuckT += dt) > 0.8) { const moved = Math.hypot(b.x - ai.px, b.z - ai.pz); if (moved < 0.7 && ai.goal) { ai.dodge = 1; ai.side = m.rnd() < 0.5 ? -1 : 1; } ai.px = b.x; ai.pz = b.z; ai.stuckT = 0; }
