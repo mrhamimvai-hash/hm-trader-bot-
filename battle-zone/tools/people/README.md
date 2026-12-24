@@ -8,3 +8,4 @@ Real-looking people from pictures, all on a normal computer without a graphics c
 
 The scripts look for `concept/<name>-<view>-cut.png` (the pictures as PNG) and `tsg/<name>.ply` beside them.
 4. `card.py <name> <dir> public/humans/<name>_front.webp`: the front photograph cut out with soft hair, for the lobby (`src/view/stage.js`, sizes in `FRONT`).
+5. `legs.py <name> <in.bin> <out.bin> [<in_front.webp> <out_front.webp>]`: fills the legs so that they fit the body; the lobby photograph gets the same width. Run it once on the result of step 3 (for Neel after `waist.py`), not twice.

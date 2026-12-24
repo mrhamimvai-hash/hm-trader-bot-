@@ -129,9 +129,15 @@ function plan(m, b, ai, armed, lead) {
   if (!ai.goal || m.time > ai.goal.until) { const a = r() * 6.28, q = Math.sqrt(r()) * z.nr * 0.85; ai.goal = { x: z.nx + Math.cos(a) * q, z: z.nz + Math.sin(a) * q, until: m.time + 30 }; }
 }
 
+/** from inside a house to something outside of it: first before the door, then through it */
+function outside(m, b, ai, g) {
+  const at = (h, q) => { const s = Math.sin(h.rot), c = Math.cos(h.rot), x = q.x - h.x, z = q.z - h.z; return [x * c - z * s, x * s + z * c]; }, within = (h, q, e) => { const [x, z] = at(h, q); return Math.abs(x) < h.hx + e && Math.abs(z) < h.hz + e; };
+  const h = (ai.room && within(ai.room, b, 0.7) ? ai.room : null) || m.world.houses.find(h => within(h, b, 0)); ai.room = h; if (!h || !h.door || within(h, g, 0)) { ai.room = null; return null; }
+  const [x, z] = at(h, b), p = Math.abs(x) > 0.35 && z < h.hz - 0.3 ? h.at(0, h.hz - 1) : h.door; return Math.atan2(b.x - p.x, b.z - p.z);
+}
 /** heading to the goal; in a town along the streets instead of against the walls */
 function toward(m, b, ai) {
-  const g = ai.goal, straight = Math.atan2(b.x - g.x, b.z - g.z); if (!m.world.parking) return straight; const nav = (m.world.nav ||= makeNav(m.world));
+  const g = ai.goal, straight = Math.atan2(b.x - g.x, b.z - g.z); if (!m.world.parking) return (g.ride || g.follow || g.help != null ? outside(m, b, ai, g) : null) ?? straight; const nav = (m.world.nav ||= makeNav(m.world));
   if (!ai.way || ai.wayT < m.time || Math.hypot(ai.wayTo.x - g.x, ai.wayTo.z - g.z) > 4) { ai.wayT = m.time + 2.5 + m.rnd(); ai.wayTo = { x: g.x, z: g.z }; ai.way = dist(b, g) < 60 && nav.open(b, g) ? [] : nav.path(b, g); }
   while (ai.way.length && (dist(b, ai.way[0]) < 1 || (ai.way.length > 1 && dist(b, ai.way[0]) < 4 && nav.open(b, ai.way[1])))) ai.way.shift(); const p = ai.way[0]; return p ? Math.atan2(b.x - p.x, b.z - p.z) : straight;
 }
