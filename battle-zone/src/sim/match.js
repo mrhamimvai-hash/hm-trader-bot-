@@ -9,15 +9,19 @@ export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
 const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, PLANE_SPEED = 32, EDGE = 222;
 export const HELP_TIME = 4;
 
-export const eyeH = p => (p.down ? 0.6 : p.crouch ? 1.05 : 1.5);
-export const headH = p => (p.down ? 0.6 : p.crouch ? 1.15 : 1.62);
+export const eyeH = p => (p.down ? 0.6 : p.prone ? 0.42 : p.crouch ? 1.05 : 1.5);
+export const headH = p => (p.down ? 0.6 : p.prone ? 0.36 : p.crouch ? 1.15 : 1.62);
+const LIE = 0.42, LYING = [[0.12, 0.24], [-0.18, 0.22], [-0.48, 0.19], [-0.78, 0.16], [-1.06, 0.15]]; // seconds to lie down; how far along the body, how thick
+/** where the head of a person is: in front of the feet of somebody who lies down */
+const headAt = p => { const l = p.prone ? 0.46 : 0; return { x: p.x - Math.sin(p.lay) * l, z: p.z - Math.cos(p.lay) * l }; };
+const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch) => { const c = Math.cos(pitch); return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }; };
 export const weaponOf = p => WEAPONS[p.weapons[p.cur]?.id || 'fist'];
 
 /** third-person camera behind the right shoulder; shared by the shooting rules and the renderer */
 export function cameraOf(m, p, yaw = p.yaw, pitch = p.pitch, ads = p.ads) {
   const f = forward(yaw, pitch), rx = Math.cos(yaw), rz = -Math.sin(yaw);
-  const px = p.x, py = p.y + eyeH(p) + 0.15, pz = p.z, side = ads ? 0.48 : 0.62, back = ads ? 1.7 : 3.3;
+  const px = p.x, py = p.y + (p.prone ? 0.78 : eyeH(p) + 0.15), pz = p.z, side = ads ? 0.48 : 0.56, back = ads ? 1.7 : 3.15;
   let vx = rx * side - f.x * back, vy = -f.y * back + 0.12, vz = rz * side - f.z * back;
   const L = Math.hypot(vx, vy, vz); vx /= L; vy /= L; vz /= L;
   const h = m.world.raycast(px, py, pz, vx, vy, vz, L + 0.25), d = Math.max(0.25, Math.min(L, h.t - 0.25));
@@ -25,8 +29,8 @@ export function cameraOf(m, p, yaw = p.yaw, pitch = p.pitch, ads = p.ads) {
 }
 /** the yaw and pitch that put the crosshair on somebody */
 export function aimPoint(m, a, b, part = 'chest') {
-  let yaw = Math.atan2(a.x - b.x, a.z - b.z), pitch = 0; const ty = b.y + (part === 'head' ? headH(b) : eyeH(b) - 0.4);
-  for (let i = 0; i < 6; i++) { const c = cameraOf(m, a, yaw, pitch, true), dx = b.x - c.x, dy = ty - c.y, dz = b.z - c.z; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); }
+  const q = part === 'head' ? headAt(b) : b; let yaw = Math.atan2(a.x - q.x, a.z - q.z), pitch = 0; const ty = b.y + (part === 'head' ? headH(b) : b.prone ? 0.2 : eyeH(b) - 0.4);
+  for (let i = 0; i < 6; i++) { const c = cameraOf(m, a, yaw, pitch, true), dx = q.x - c.x, dy = ty - c.y, dz = q.z - c.z; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); }
   return { yaw, pitch };
 }
 
@@ -37,7 +41,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   if (mode === 'training') bots = 8;
   for (let i = 0; i <= bots; i++) m.players.push({
     id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
-    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, ads: false, grounded: true,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, ads: false, grounded: true,
     weapons: [null, null], cur: 0, medkits: 1, walls: 2, kills: 0, dealt: 0, place: 0,
     skillT: 0, skillCd: 0, shield: 0, revealed: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
   });
@@ -115,7 +119,9 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.pickup && use(m, p)) inp = { ...inp, pickup: false };
   help(m, p, inp, dt); const car = carOf(m, p), driving = car?.seats[0] === p.id; if (car) inp = { ...inp, wall: false, crouch: true, ...(driving && { fire: false, ads: false }) }; if (driving) car.inp = { mx, mz, brake: !!(inp.brake || inp.jump) };
   const w = p.weapons[p.cur], spec = weaponOf(p);
-  p.crouch = !!inp.crouch || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
+  const up = p.prone; p.prone = !!inp.prone && !inp.jump && !car && p.helpId === null && (p.prone || p.grounded) && m.world.height(p.x, p.z) > -0.4; if (up || p.prone || p.lie > 0.3) inp = { ...inp, jump: false };
+  if (p.prone && !up) { p.lay = p.yaw; m.events.push({ t: 'lie', id: p.id }); } p.lie = clamp(p.lie + (p.prone ? dt : -dt * 1.25) / LIE, 0, 1); if (p.lie > 0 && p.lie < 1) inp = { ...inp, fire: false, ads: false };
+  p.crouch = !!inp.crouch || p.prone || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
   if (inp.slot !== undefined && inp.slot !== p.cur && p.weapons[inp.slot]) { p.cur = inp.slot; p.reloadT = 0; p.fireCd = Math.max(p.fireCd, 0.35); m.events.push({ t: 'switch', id: p.id }); return; }
   skill(m, p, inp, dt);
   if (inp.heal && !p.healT && p.medkits > 0 && p.hp < MAX_HP) { p.healT = HEAL_TIME; p.reloadT = 0; m.events.push({ t: 'healstart', id: p.id }); }
@@ -134,7 +140,7 @@ function stepPlayer(m, p, inp, dt) {
   if (car) return;
   // ---- moving
   const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
-  if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
+  if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay); if (L > 0.1 || hot || Math.abs(d) > 1.5) p.lay = wrap(p.lay + clamp(d, -3.5 * dt, 3.5 * dt)); } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
   if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
   if (m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
@@ -181,6 +187,10 @@ function putWall(m, p) {
 
 /** distance along a ray to a person, and whether it is the head */
 export function rayPerson(p, ox, oy, oz, d, max) {
+  if (p.prone) {
+    const f = { x: -Math.sin(p.lay), z: -Math.cos(p.lay) }; let t = max, head = false; const ball = (l, h, r) => { const x = ox - p.x - f.x * l, y = oy - p.y - h, z = oz - p.z - f.z * l, b = x * d.x + y * d.y + z * d.z, q = b * b - (x * x + y * y + z * z - r * r), k = -b - Math.sqrt(Math.max(0, q)); return q >= 0 && k > 0 && k < t ? ((t = k), true) : false; };
+    for (const [l, r] of LYING) ball(l, r * 0.9, r); if (ball(0.46, headH(p), 0.19)) head = true; return t < max ? { t, head } : null;
+  }
   const hy = p.y + headH(p), rx = ox - p.x, rz = oz - p.z, ry = oy - hy;
   const b = rx * d.x + ry * d.y + rz * d.z, c = rx * rx + ry * ry + rz * rz - 0.19 * 0.19, q = b * b - c;
   const th = q >= 0 && -b - Math.sqrt(q) > 0 ? -b - Math.sqrt(q) : Infinity;
@@ -203,7 +213,7 @@ function fire(m, p, w, s, direct) {
     const c = cameraOf(m, p), h = trace(m, p, c.x, c.y, c.z, c.f, 320, c.d);
     const tx = c.x + c.f.x * h.t - ex, ty = c.y + c.f.y * h.t - ey, tz = c.z + c.f.z * h.t - ez, L = Math.hypot(tx, ty, tz) || 1; d = { x: tx / L, y: ty / L, z: tz / L };
   }
-  const moving = Math.hypot(p.vx, p.vz) > 2, cone = direct ? 0.004 + s.spread * (s.pellets > 1 ? 1 : 0.2) : s.spread * (s.pellets > 1 ? (p.ads ? 0.75 : 1) : p.ads ? 0.1 : 1) * (moving ? 1.35 : 1) * (p.crouch ? 0.75 : 1) + (s.pellets > 1 ? 0 : p.heat * 0.012);
+  const moving = Math.hypot(p.vx, p.vz) > 2, cone = direct ? 0.004 + s.spread * (s.pellets > 1 ? 1 : 0.2) : s.spread * (s.pellets > 1 ? (p.ads ? 0.75 : 1) : p.ads ? 0.1 : 1) * (moving ? 1.35 : 1) * (p.prone ? 0.5 : p.crouch ? 0.75 : 1) + (s.pellets > 1 ? 0 : p.heat * 0.012);
   p.heat = Math.min(1, p.heat + (s.auto ? 0.16 : 0.5));
   const ends = [], sum = new Map(), max = s.melee ? s.range : 300;
   for (let i = 0; i < s.pellets; i++) {
@@ -234,7 +244,7 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
 }
 const DOWN_HP = 100, BLEED = 2.6;
 function knock(m, p, by, w, head) {
-  leave(m, p); Object.assign(p, { down: true, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
+  leave(m, p); Object.assign(p, { down: true, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
 }
 function crawl(m, p, wx, wz, dt) {
   const k = Math.min(1, dt * 8), held = m.players.some(q => q.helpId === p.id); p.crouch = true; p.vx += (wx * (held ? 0 : 1.2) - p.vx) * k; p.vz += (wz * (held ? 0 : 1.2) - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; m.world.collide(p, RADIUS, 1); p.y = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));

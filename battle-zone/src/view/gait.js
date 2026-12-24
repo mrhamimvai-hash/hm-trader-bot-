@@ -21,18 +21,19 @@ export function reach(upper, lower, end, target, pole) {
   const e0 = B.clone().sub(A).normalize(), e1 = knee.clone().sub(A).normalize(), c0 = C.clone().sub(B).normalize().applyQuaternion(new THREE.Quaternion().setFromUnitVectors(e0, e1)), g = goal.clone().sub(knee).normalize();
   swing(upper, e0, e1, 2); swing(lower, c0, g, 1);
 }
-const FWD = ['Walk', 'Jog', 'Run', 'Sprint'], BACK = ['WalkBack', 'JogBack'], AIR = ['Jump', 'Leap'], HIP = 0.95, TAKEOFF = 7;
+const FWD = ['Walk', 'Jog', 'Run', 'Sprint'], BACK = ['WalkBack', 'JogBack'], AIR = ['Jump', 'Leap'], HIP = 0.95, TAKEOFF = 7, CYCLES = 1.92, DEG = Math.PI / 180; // CYCLES: double steps a second at full speed, quick and light
+const smooth = x => x * x * (3 - 2 * x);
 
 export class Gait {
   constructor(root, bones, clips) {
-    this.root = root; this.b = bones; this.mixer = new THREE.AnimationMixer(root); this.act = {}; this.info = {};
+    this.root = root; root.rotation.order = 'YXZ'; this.b = bones; this.mixer = new THREE.AnimationMixer(root); this.act = {}; this.info = {};
     for (const c of clips) { const a = (this.act[c.name] = this.mixer.clipAction(c)); this.info[c.name] = { stride: Math.abs(c.stride || 0), dur: c.duration, speed: Math.abs(c.stride || 0) / c.duration }; if (/Death|Punch|Hit/.test(c.name)) { a.setLoop(THREE.LoopOnce); a.clampWhenFinished = true; } }
     root.updateMatrixWorld(true); this.face = {}; for (const n of ['Chest', 'Head']) this.face[n] = new THREE.Vector3(0, 0, 1).applyQuaternion(bones[n].getWorldQuaternion(new THREE.Quaternion()).invert());
     this.knee = {}; this.sole = {}; this.ball = {}; for (const s of 'LR') { this.ball[s] = V().setFromMatrixPosition(bones['PT' + s].matrixWorld).y; this.sole[s] = V().setFromMatrixPosition(bones['Foot' + s].matrixWorld).y; this.knee[s] = new THREE.Vector3(0, 0, 1).applyQuaternion(bones['UpperLeg' + s].getWorldQuaternion(new THREE.Quaternion()).invert()); }
     this.saved = Object.values(bones).map(o => [o, o.quaternion.clone(), o.position.clone()]); this.first = true; this.steps = 0; this.reset();
   }
   reset() {
-    this.mixer.stopAllAction(); this.now = null; this.phase = 0; this.w = {}; this.move = 0; this.air = 0; this.fly = 0; this.airT = 0; this.crouch = 0; this.dip = 0; this.dipT = 9; this.warp = 0; this.back = false; this.fight = 0; this.turning = false; this.turnT = 0; this.hip = null; this.vel = { x: 0, z: 0 }; this.acc = { x: 0, z: 0 }; this.feet = { L: { off: V(), lock: null, was: null }, R: { off: V(), lock: null, was: null } }; this.lift = { L: 0, R: 0 }; this.low = 0; this.chestGoal = 0; this.look = 0;
+    this.mixer.stopAllAction(); this.now = null; this.phase = 0; this.w = {}; this.move = 0; this.air = 0; this.fly = 0; this.airT = 0; this.crouch = 0; this.quick = 0; this.free = 0; this.prone = 0; this.dip = 0; this.dipT = 9; this.warp = 0; this.back = false; this.fight = 0; this.turning = false; this.turnT = 0; this.hip = null; this.vel = { x: 0, z: 0 }; this.acc = { x: 0, z: 0 }; this.feet = { L: { off: V(), lock: null, was: null }, R: { off: V(), lock: null, was: null } }; this.lift = { L: 0, R: 0 }; this.low = 0; this.chestGoal = 0; this.look = 0;
     for (const n of [...FWD, ...BACK, ...AIR]) { const a = this.act[n]; a.reset(); a.timeScale = 0; a.weight = 0; a.play(); }
   }
   /** no walking for now: only the clip under all others */
@@ -45,7 +46,7 @@ export class Gait {
   chestYaw() { return this.yawOf('Chest'); }
 
   /** `p` tells how the person moves, `pos` where to draw it. fight: the chest follows p.yaw; near: worth the finer work; ground(x, z, y): height below a foot */
-  update(p, pos, { fight = false, still = 'Idle_Neutral', near = false, ground = null, hold = false }, dt) {
+  update(p, pos, { fight = false, still = 'Idle_Neutral', near = false, ground = null, hold = false, arms = false }, dt) {
     const b = this.b, r = this.root, speed = Math.hypot(p.vx, p.vz), moving = speed > 0.35; if (dt <= 0) dt = 1e-4;
     // ---- which way do the hips go
     if (this.hip === null) this.hip = p.yaw; const way = moving ? Math.atan2(-p.vx, -p.vz) : p.yaw, turn = wrap(way - p.yaw); let goal = this.hip, warp = 0, rate = 11;
@@ -58,20 +59,20 @@ export class Gait {
     // ---- in the air
     this.airT = p.grounded ? 0 : this.airT + dt; if (!p.grounded) this.fall = p.vy; else if (this.wasAir && this.fall < -3) { this.dip = clamp(-this.fall * 0.028, 0.08, 0.3); this.dipT = 0; } this.wasAir = this.airT > 0.05; this.air += ((this.wasAir ? 1 : 0) - this.air) * ease(this.wasAir ? 20 : 13, dt); if (this.wasAir) this.fly += (clamp((TAKEOFF - p.vy) / (2 * TAKEOFF), 0, 1) - this.fly) * ease(30, dt); else if (this.air < 0.05) this.fly = 0;
     // ---- which clips, how much of each, and how fast
-    const list = this.back ? BACK : FWD, I = this.info, first = I[list[0]].speed, T = {}; let share = clamp(speed / first, 0, 1); if (!moving) share = 0; if (this.back) share = Math.max(share, moving ? 1 : 0); this.move += (share - this.move) * ease(share ? 14 : 10, dt);
+    const list = this.back ? BACK : FWD, I = this.info, first = I[list[0]].speed, T = {}; let share = clamp(speed / first, 0, 1); if (!moving) share = 0; if (this.back) share = Math.max(share, moving ? 1 : 0); this.move += (share - this.move) * ease(share ? 20 : 13, dt);
     let i = 0; while (i < list.length - 2 && speed > I[list[i + 1]].speed) i++; const mix = clamp((speed - I[list[i]].speed) / (I[list[i + 1]].speed - I[list[i]].speed), 0, 1); T[list[i]] = 1 - mix; T[list[i + 1]] = mix;
-    let sum = 0, stride = 0; for (const n of [...FWD, ...BACK]) { const w = (this.w[n] = (this.w[n] || 0) + ((T[n] || 0) - (this.w[n] || 0)) * ease(14, dt)); sum += w; stride += w * I[n].stride; } stride /= sum || 1; let pace = 0; for (const n of [...FWD, ...BACK]) pace += (this.w[n] / (sum || 1)) * I[n].speed; const wide = moving ? clamp(Math.sqrt(speed / pace), 0.92, 1.22) : 1; this.wide = (this.wide || 1) + (wide - (this.wide || 1)) * ease(8, dt); // faster than the recording: longer steps, not only quicker ones
+    let sum = 0, stride = 0; for (const n of [...FWD, ...BACK]) { const w = (this.w[n] = (this.w[n] || 0) + ((T[n] || 0) - (this.w[n] || 0)) * ease(14, dt)); sum += w; stride += w * I[n].stride; } stride /= sum || 1; let pace = 0; for (const n of [...FWD, ...BACK]) pace += (this.w[n] / (sum || 1)) * I[n].speed; this.quick += ((moving && !this.back && !p.crouch ? clamp((speed - 3.4) / 2, 0, 1) : 0) - this.quick) * ease(12, dt); const calm = clamp(Math.sqrt(speed / pace), 0.92, 1.22), wide = moving ? calm + (speed / (CYCLES * (stride || 1)) - calm) * this.quick : 1; this.wide = (this.wide || 1) + (wide - (this.wide || 1)) * ease(8, dt); // faster than the recording: longer steps, not only quicker ones
     const was = this.phase; if (this.move > 0.02) this.phase += ((Math.max(speed, moving ? first * 0.7 : 0.4) / (stride * this.wide)) * dt); if (p.grounded && moving && Math.floor(this.phase * 2) !== Math.floor(was * 2)) this.steps++; this.phase %= 1; const land = 1 - this.air;
     for (const n of [...FWD, ...BACK]) { const a = this.act[n]; a.weight = (this.w[n] / (sum || 1)) * this.move * land; if (a.weight < 0.004) a.weight = 0; a.time = this.phase * I[n].dur; } const leap = clamp((speed - 1.5) / 2, 0, 1); this.leap = this.air < 0.05 ? leap : this.leap ?? leap; for (const [n, w] of [['Leap', this.leap], ['Jump', 1 - this.leap]]) { const a = this.act[n]; a.weight = this.air * w; if (a.weight < 0.004) a.weight = 0; a.time = this.fly * I[n].dur * 0.999; }
     if (!hold) this.play(still); if (this.now) this.now.weight = Math.max(1e-3, (1 - this.move) * land); this.mix(dt); r.updateMatrixWorld(true);
     // ---- chest and head
     this.chestGoal = wrap(p.yaw - (still === 'Idle_Neutral' ? 0 : 0.3)); if (this.fight > 0.01) { const t = wrap(this.chestGoal - this.chestYaw()) * this.fight; for (const [n, q] of [['Abdomen', 0.3], ['Torso', 0.35], ['Chest', 0.35]]) spin(b[n], Q1.setFromAxisAngle(UP, t * q), n === 'Chest' ? 4 : 1); const tip = (p.pitch || 0) * 0.45 * this.fight; if (Math.abs(tip) > 0.01) spin(b.Chest, Q1.setFromAxisAngle(T1.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), tip), 3); }
     const chest = this.chestYaw(), see = clamp(wrap(p.yaw - chest), -1.1, 1.1), nod = wrap(chest + see * (fight ? 1 : 0.6) - this.yawOf('Head')) * 0.8; this.look += (nod - this.look) * ease(12, dt); spin(b.Neck, Q1.setFromAxisAngle(UP, this.look * 0.4), 1); spin(b.Head, Q1.setFromAxisAngle(UP, this.look * 0.6));
-    this.legs(p, pos, near, ground, moving, dt);
+    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos);
   }
 
   legs(p, pos, near, ground, moving, dt) {
-    const b = this.b; this.crouch += ((p.crouch ? 1 : 0) - this.crouch) * ease(11, dt); this.dipT += dt; const dip = this.dipT < 0.42 ? this.dip * Math.sin(Math.PI * Math.sqrt(this.dipT / 0.42)) : 0, land = 1 - this.air; let low = (0.46 - 0.17 * this.move) * this.crouch * land + dip;
+    const b = this.b; this.crouch += ((p.crouch ? 1 : 0) - this.crouch) * ease(11, dt); this.dipT += dt; const dip = this.dipT < 0.42 ? this.dip * Math.sin(Math.PI * Math.sqrt(this.dipT / 0.42)) : 0, land = 1 - this.air; let low = (0.5 - 0.21 * this.move) * this.crouch * land + dip; const kneel = this.crouch * (1 - this.move) * land, tuck = this.air * Math.sin(Math.PI * clamp(this.fly * 0.92 + 0.04, 0, 1)), stand = (1 - this.move) * land * (1 - this.crouch), F = T3.set(-Math.sin(this.hip), 0, -Math.cos(this.hip)).clone(), R = V().set(-F.z, 0, F.x);
     this.turnT = this.turning ? this.turnT + dt : 0; const feet = [];
     for (const s of 'LR') {
       const foot = b['Foot' + s], at = V().setFromMatrixPosition(foot.matrixWorld), turn = foot.getWorldQuaternion(new THREE.Quaternion()), pole = this.knee[s].clone().applyQuaternion(b['UpperLeg' + s].getWorldQuaternion(Q1)), f = this.feet[s];
@@ -85,11 +86,52 @@ export class Gait {
         this.lift[s] += ((this.turning ? Math.max(0, Math.sin(this.turnT * 15 + (s === 'L' ? 0 : Math.PI))) * 0.09 : 0) - this.lift[s]) * ease(25, dt); up = this.lift[s];
         if (ground && land > 0.5) { const g = clamp(ground(at.x, at.z, pos.y + 0.1) - pos.y, -0.4, 0.4); f.g = (f.g ?? g) + (g - (f.g ?? g)) * ease(18, dt); } else f.g = 0;
       } else { f.was = f.lock = null; f.g = 0; f.off.set(0, 0, 0); }
+      const q = s === 'L' ? -1 : 1, ahead = (at.x - pos.x) * F.x + (at.z - pos.z) * F.z;
+      if (stand > 0.02) { const o = 0.055 * stand * q; at.addScaledVector(R, o); turn.premultiply(Q1.setFromAxisAngle(UP, -q * (s === 'L' ? 6 : 16) * DEG * stand)); }
+      if (kneel > 0.01) { const l = s === 'L' ? 0.27 : -0.3, side = q * (s === 'L' ? 0.15 : 0.13), x = pos.x + F.x * l + R.x * side, z = pos.z + F.z * l + R.z * side; at.x += (x - at.x) * kneel; at.z += (z - at.z) * kneel; if (s === 'R') { at.y += 0.075 * kneel; turn.premultiply(Q1.setFromAxisAngle(R, -52 * DEG * kneel)); pole.lerp(V().copy(F).addScaledVector(UP, -0.9), kneel); } else pole.lerp(V().copy(F).addScaledVector(R, -0.25).addScaledVector(UP, 0.6), kneel); }
+      if (this.quick > 0.02 && land > 0.05 && h > 0.05) { const e = this.quick * land * clamp((h - 0.05) / 0.15, 0, 1); at.y += h * 0.32 * e * (ahead < 0.1 ? 1 : 0.4); at.addScaledVector(R, -((at.x - pos.x) * R.x + (at.z - pos.z) * R.z) * 0.3 * e); } // the heel comes up high behind
+      if (tuck > 0.01) { at.addScaledVector(F, -ahead * 0.42 * tuck); at.y += (ahead > 0 ? 0.3 : 0.2) * tuck; }
       at.y += up + f.g; feet.push({ s, foot, at, turn, pole, g: f.g });
     }
     const down = Math.min(0, feet[0].g, feet[1].g); this.low += (down - this.low) * ease(15, dt); low -= this.low; const still = low < 0.004 && Math.abs(this.warp) < 0.01 && !near; if (still) return;
     A.setFromMatrixPosition(b.Body.matrixWorld); A.y -= low; b.Body.position.copy(b.Body.parent.worldToLocal(A)); refresh(b.Body, 8); const f = T3.set(-Math.sin(this.hip + this.warp), 0.1, -Math.cos(this.hip + this.warp)).clone();
-    if (this.crouch > 0.01) spin(b.Abdomen, Q1.setFromAxisAngle(T1.set(Math.cos(this.hip), 0, -Math.sin(this.hip)), -0.22 * this.crouch * land), 6);
-    for (const l of feet) { l.pole.lerp(f, 0.35 + 0.4 * this.crouch).normalize(); reach(b['UpperLeg' + l.s], b['LowerLeg' + l.s], l.foot, l.at, l.pole); l.foot.quaternion.copy(b['LowerLeg' + l.s].getWorldQuaternion(Q2).invert().multiply(l.turn)); refresh(l.foot, 1); }
+    if (this.crouch > 0.01) spin(b.Abdomen, Q1.setFromAxisAngle(T1.set(Math.cos(this.hip), 0, -Math.sin(this.hip)), -(0.22 + 0.2 * kneel) * this.crouch * land), 6);
+    if (this.quick > 0.02) spin(b.Abdomen, Q1.setFromAxisAngle(R, -5 * DEG * this.quick * land), 6);
+    for (const l of feet) { l.pole.lerp(f, (0.35 + 0.4 * this.crouch) * (1 - kneel)).normalize(); reach(b['UpperLeg' + l.s], b['LowerLeg' + l.s], l.foot, l.at, l.pole); l.foot.quaternion.copy(b['LowerLeg' + l.s].getWorldQuaternion(Q2).invert().multiply(l.turn)); refresh(l.foot, 1); }
+  }
+  /** empty hands: bent elbows that swing against the legs while running, out for balance in a jump, hanging loose when standing, beside the knees when kneeling */
+  arms(pos) {
+    const b = this.b, yaw = this.chestYaw(), F = V().set(-Math.sin(yaw), 0, -Math.cos(yaw)), R = V().set(-F.z, 0, F.x), run = this.quick * (1 - this.air), kneel = this.crouch * (1 - this.move) * (1 - this.air), still = (1 - this.move) * (1 - this.air) * (1 - this.crouch), hf = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), step = V().setFromMatrixPosition(b.FootL.matrixWorld).sub(T1.setFromMatrixPosition(b.FootR.matrixWorld)).dot(hf); this.sway = clamp(step / 0.75, -1, 1);
+    const w = Math.max(run, kneel, still * 0.85, this.air) * this.free; if (w < 0.02) return;
+    for (const [s, q] of [['L', -1], ['R', 1]]) {
+      const U = b['UpperArm' + s], L = b['LowerArm' + s], W = b['Wrist' + s], sh = V().setFromMatrixPosition(U.matrixWorld), el = V().setFromMatrixPosition(L.matrixWorld), l1 = sh.distanceTo(el), l2 = el.distanceTo(V().setFromMatrixPosition(W.matrixWorld)), k = this.sway * q, lead = q;
+      // angle of the upper arm (0 hangs, + forward), bend of the elbow, how far out
+      const A = run * (k * 37 - 15) + kneel * 14 + still * -4 + this.air * (8 + lead * 26), E = run * (76 + k * 24) + kneel * 36 + still * 20 + this.air * 68, O = run * (23 - Math.max(0, k) * 9) + kneel * 34 + still * 13 + this.air * 42, I = run * (10 + Math.max(0, k) * 22) + this.air * -8, sum = run + kneel + still + this.air || 1;
+      const dir = (a, o) => V().copy(F).multiplyScalar(Math.sin(a) * Math.cos(o)).addScaledVector(UP, -Math.cos(a) * Math.cos(o)).addScaledVector(R, q * Math.sin(o)), a = (A / sum) * DEG, u = dir(a, (O / sum) * DEG), l = dir(a + (E / sum) * DEG, ((O * 0.4 - I) / sum) * DEG);
+      const end = V().copy(sh).addScaledVector(u, l1).addScaledVector(l, l2), pole = V().copy(sh).addScaledVector(u, l1).sub(T1.copy(sh).add(end).multiplyScalar(0.5)); end.lerp(T1.setFromMatrixPosition(W.matrixWorld), 1 - Math.min(1, w)); if (end.y < pos.y + 0.1) end.y = pos.y + 0.1; reach(U, L, W, end, pole.normalize());
+      const down = V().copy(R).multiplyScalar(-q), fore = V().setFromMatrixPosition(W.matrixWorld).sub(T1.setFromMatrixPosition(L.matrixWorld)).normalize(); hand(b, s, fore, down, Math.min(1, w));
+    }
+  }
+
+  /** down on the belly: the hands go to the ground first, the legs stretch out behind, and the same way back */
+  lie(p, pos, arms, speed, dt) {
+    const b = this.b, r = this.root, raw = clamp(p.lie ?? 0, 0, 1), k = smooth(raw); this.prone = raw; this.crouch = 1; this.move = Math.min(this.move, 1 - k); const yaw = p.lay ?? p.yaw; this.hip = wrap(this.hip + wrap(yaw - this.hip) * Math.min(1, raw * 2)); if (raw === 0) return this.legs(p, pos, false, null, false, dt);
+    const F = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), R = V().set(-F.z, 0, F.x); this.crawlT = (this.crawlT || 0) + speed * dt * 5.2; const go = Math.min(1, speed) * k, wave = Math.sin(this.crawlT);
+    r.position.set(pos.x, pos.y, pos.z); r.rotation.set(k * 78 * DEG, this.hip + Math.PI, wave * 0.05 * go); r.updateMatrixWorld(true);
+    // hips: from the crouch to the ground, a little hop in between
+    const hip = V().copy(pos).addScaledVector(F, -0.3 * k).addScaledVector(R, wave * 0.03 * go); hip.y = pos.y + 0.48 + (0.155 - 0.48) * k + Math.sin(Math.PI * raw) * 0.09; b.Body.position.copy(b.Body.parent.worldToLocal(hip)); refresh(b.Body, 9);
+    if (k > 0.05) { spin(b.Abdomen, Q1.setFromAxisAngle(R, 9 * DEG * k), 6); spin(b.Chest, Q1.setFromAxisAngle(R, 12 * DEG * k), 4); const see = clamp(wrap(p.yaw - this.hip), -1.1, 1.1); spin(b.Neck, Q1.setFromAxisAngle(R, 26 * DEG * k), 2); spin(b.Head, Q1.setFromAxisAngle(R, 30 * DEG * k), 1); if (Math.abs(see) > 0.02) { spin(b.Neck, Q1.setFromAxisAngle(UP, see * 0.4 * k), 2); spin(b.Head, Q1.setFromAxisAngle(UP, see * 0.5 * k), 1); } }
+    for (const [s, q] of [['L', -1], ['R', 1]]) {
+      const foot = b['Foot' + s], pull = Math.max(0, wave * q) * go, z0 = s === 'L' ? 0.2 : -0.25, at = V().copy(pos).addScaledVector(F, z0 + (-1.13 + pull * 0.3 - z0) * k).addScaledVector(R, q * (0.13 + (0.11 + pull * 0.16) * k)); at.y = pos.y + 0.09 + Math.sin(Math.PI * raw) * 0.1;
+      const pole = V().copy(F).multiplyScalar(1 - k * 0.8).addScaledVector(R, q * (0.1 + 0.5 * k + pull)).addScaledVector(UP, -0.7 * k); reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, pole.normalize());
+      const toe = V().setFromMatrixPosition(b['PT' + s].matrixWorld).sub(T1.setFromMatrixPosition(foot.matrixWorld)).normalize(), want = V().copy(F).multiplyScalar(1 - k * 1.55).addScaledVector(R, q * (0.12 + 0.8 * k)).addScaledVector(UP, -0.35 + k * 0.17).normalize(); spin(foot, new THREE.Quaternion().setFromUnitVectors(toe, want), 1);
+      if (!arms) continue; const sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), pull2 = -wave * q * go * 0.16, hold = V().copy(sh).addScaledVector(F, 0.36 + pull2).addScaledVector(R, -q * 0.1); hold.y = pos.y + 0.06 + Math.max(0, -wave * q) * go * 0.05; const dive = V().copy(sh).addScaledVector(F, 0.3).addScaledVector(UP, -0.45); if (dive.y < pos.y + 0.06) dive.y = pos.y + 0.06; const to = dive.lerp(hold, k); reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], to, V().copy(R).multiplyScalar(q * 0.8).addScaledVector(UP, -0.7).addScaledVector(F, -0.2).normalize()); hand(b, s, V().copy(F).addScaledVector(R, -q * 0.5).addScaledVector(UP, -0.1).normalize(), V().copy(R).multiplyScalar(-q), k);
+    }
   }
 }
+/** turn a hand so that its fingers point along `dir` and the side of the index finger towards `side` */
+export function hand(b, s, dir, side, k = 1) {
+  const w = b['Wrist' + s]; refresh(w, 1); const P0 = V().setFromMatrixPosition(w.matrixWorld), d = V().setFromMatrixPosition(b['Middle1' + s].matrixWorld).sub(P0).normalize(), a = V().setFromMatrixPosition(b['Index1' + s].matrixWorld).sub(T2.setFromMatrixPosition(b['Pinky1' + s].matrixWorld)), frame = (y, x) => { const z = x.clone().cross(y).normalize(); return new THREE.Quaternion().setFromRotationMatrix(HM.makeBasis(y.clone().cross(z), y, z)); };
+  const q = frame(dir.normalize(), side).multiply(frame(d, a).invert()); if (k < 1) q.slerp(HQ.identity(), 1 - k); spin(w, q, 0);
+}
+const HM = new THREE.Matrix4(), HQ = new THREE.Quaternion();

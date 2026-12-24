@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { forward } from '../sim/match.js';
 import { makeGun } from './guns.js';
-import { makeHuman, makeClips } from './humans.js'; import { Gait, reach, refresh, spin, wrap } from './gait.js';
+import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, wrap } from './gait.js';
 
 const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26;
 
@@ -42,8 +42,8 @@ class Actor {
     }
     if (this.chute) this.chute.visible = false; this.lean = 0;
     const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || p.crouch || (!show && speed < 0.6)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
-    g.update(p, pos, { fight, near: this.near, ground: view.ground, still: this.swingT > 0 ? 'Punch_Right' : gun ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
-    if (gun) { this.aim += ((ready && !busy ? 1 : 0) - this.aim) * Math.min(1, dt * 12); const chest = g.chestYaw() + (show ? 0 : 0.12); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 ? 0.75 : 0.45);
+    g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : gun ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
+    if (gun) { this.aim += ((ready && !busy ? 1 : 0) - this.aim) * Math.min(1, dt * 12); const chest = g.chestYaw() + (show ? 0 : 0.12); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 || p.crouch ? 1.15 : 0.8);
   }
   /** knocked down: on the belly, pulling forward with the arms */
   crawl(pos, f, time, speed) {
@@ -69,13 +69,8 @@ class Actor {
     const grip = V().copy(gun.position).addScaledVector(look, -0.07).addScaledVector(y, -0.05), down = V().set(right.x * 0.55, -1, right.z * 0.55).normalize(); reach(b.UpperArmR, b.LowerArmR, b.WristR, grip, down);
     const fore = p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone(); fore.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.06).addScaledVector(y, -0.045).addScaledVector(right, -0.03); const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)); if (p.reloadT <= 0) for (let i = 0; i < 12 && sh.distanceTo(fore) > arm * 0.97; i++) fore.addScaledVector(look, -0.025); reach(b.UpperArmL, b.LowerArmL, b.WristL, fore, V().set(-right.x * 0.7, -1, -right.z * 0.7).normalize());
     // palms on the gun: the right hand points along the barrel, the left one lies under the fore-end
-    this.palm(b, 'R', V().copy(look).addScaledVector(y, 0.12), V().copy(y)); if (p.reloadT <= 0) this.palm(b, 'L', V().copy(look).addScaledVector(right, 0.35).addScaledVector(y, 0.25), V().copy(right).addScaledVector(y, 0.5)); this.curl(1.1);
+    hand(b, 'R', V().copy(look).addScaledVector(y, 0.12), V().copy(y)); if (p.reloadT <= 0) hand(b, 'L', V().copy(look).addScaledVector(right, 0.35).addScaledVector(y, 0.25), V().copy(right).addScaledVector(y, 0.5)); this.curl(1.1);
     this.muzzle.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
-  }
-  /** turn a hand so that its fingers point along `dir` and the side of the index finger towards `side` */
-  palm(b, s, dir, side) {
-    const w = b['Wrist' + s]; refresh(w, 1); const P0 = V().setFromMatrixPosition(w.matrixWorld), d = V().setFromMatrixPosition(b['Middle1' + s].matrixWorld).sub(P0).normalize(), a = V().setFromMatrixPosition(b['Index1' + s].matrixWorld).sub(T2.setFromMatrixPosition(b['Pinky1' + s].matrixWorld)), frame = (y, x) => { const z = x.clone().cross(y).normalize(); return new THREE.Quaternion().setFromRotationMatrix(M1.makeBasis(y.clone().cross(z), y, z)); };
-    spin(w, frame(dir.normalize(), side).multiply(frame(d, a).invert()), 0);
   }
   curl(x) { for (const s of 'LR') for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 2; i < 4; i++) { const o = this.bones[`${n}${i}${s}`]; if (o) o.rotation.x = x; } }
   sky(p, pos, f) {

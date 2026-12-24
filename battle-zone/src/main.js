@@ -71,7 +71,7 @@ function toggleMap() { const m = $('#map'); m.hidden = !m.hidden; if (!m.hidden)
 function start() {
   audio.unlock(); hero?.dispose(); hero = null; actors.clear(); cars.clear(); fx.reset(); marker = null; watchYaw = null; eyeY = null; stepT = {}; acc = 0; shake = 0; endT = 0; deadCam = 0;
   match = createMatch({ mode: mode === 'training' ? mode : 'br', squad: mode === 'squad' ? 4 : 1, bots: mode === 'squad' ? 19 : 9, seed: (Math.random() * 1e9) | 0, char: save.char, name: save.p.name || t('খেলোয়াড়') }); match.players[0].skin = save.p.skin; if (mode === 'training') match.players.slice(1).forEach((b, i) => { b.name = t('টার্গেট {0}', i + 1); }); for (const p of match.players) p.was = { x: p.x, y: p.y, z: p.z }; for (const c of match.cars) c.was = { x: c.x, y: c.y, z: c.z, yaw: c.yaw };
-  const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
+  const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
   hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
@@ -95,7 +95,7 @@ function handle(events) {
       case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
       case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
       case 'up': if (p.team === me.team) { audio.play('up'); hud.note(own ? t('{0} তোমাকে তুলেছে', match.players[e.by].name) : t('{0} উঠে দাঁড়িয়েছে', p.name)); } break;
-      case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
+      case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = controls.prone = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
       case 'crash': audio.play('crash', ear(e)); fx.puff(e.x, e.y, e.z, 10, [1, 0.75, 0.3, 1], { spread: 3, size: 0.06, life: 0.4, grav: 9 }); if (me.state === 'car' && carOf(match, me)?.hurt) shake = 1; break;
       case 'boom': audio.play('boom', ear(e)); song.scare(ear(e).d); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
       case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
@@ -127,7 +127,7 @@ function assist(me, dt) {
 function simulate(dt) {
   const me = match.players[0]; assist(me, dt); acc += dt; let first = true;
   while (acc >= STEP) {
-    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, brake } = inp; held = { mx, mz, fire, ads, crouch, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
+    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, prone, brake } = inp; held = { mx, mz, fire, ads, crouch, prone, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
     for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } for (const c of match.cars) Object.assign(c.was, { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); handle(step(match, STEP, inp));
   }
   for (const p of match.players) { // a step is heard when a foot comes down; nobody hears people who are not drawn, except me in my own scope
@@ -154,12 +154,12 @@ function placeCamera(dt) {
     const tilt = pitch - 0.14, v = orbit(a, yaw, tilt, 6.4, 1.9); camera.position.set(v.x, v.y, v.z); camera.rotation.set(tilt, yaw, 0, 'YXZ'); fov = 62 + Math.abs(c.v) * 0.7; eyeY = null; shake = Math.max(shake, Math.abs(c.v) * 0.008);
   } else if (me.state !== 'ground') { const f = forward(yaw, pitch), d = me.state === 'plane' ? 30 : 7.5, y = me.state === 'plane' ? 5 : 1.6; camera.position.set(q.x - f.x * d, Math.max(q.y + y - f.y * d, Math.max(0, world.height(q.x - f.x * d, q.z - f.z * d)) + 0.7), q.z - f.z * d); camera.rotation.set(pitch, yaw, 0, 'YXZ'); fov = 68; eyeY = null; }
   else {
-    eyeY = eyeY === null ? q.y : lerp(eyeY, q.y, Math.min(1, dt * 22)); const sp = weaponOf(me), ghost = { ...me, x: q.x, y: eyeY, z: q.z }; crouchK += ((me.crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 12); adsK += ((me.ads ? 1 : 0) - adsK) * Math.min(1, dt * 14); ghost.crouch = false; ghost.y -= 0.45 * crouchK; const a = cameraOf(match, ghost, yaw, pitch, false), b = cameraOf(match, ghost, yaw, pitch, true);
+    eyeY = eyeY === null ? q.y : lerp(eyeY, q.y, Math.min(1, dt * 22)); const sp = weaponOf(me), ghost = { ...me, x: q.x, y: eyeY, z: q.z }; crouchK += ((me.crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 12); proneK += ((me.prone ? 1 : 0) - proneK) * Math.min(1, dt * 9); adsK += ((me.ads ? 1 : 0) - adsK) * Math.min(1, dt * 14); ghost.crouch = ghost.prone = false; ghost.y -= 0.45 * crouchK + 0.42 * proneK; const a = cameraOf(match, ghost, yaw, pitch, false), b = cameraOf(match, ghost, yaw, pitch, true);
     camera.position.set(lerp(a.x, b.x, adsK), lerp(a.y, b.y, adsK), lerp(a.z, b.z, adsK)); camera.rotation.set(pitch, yaw, 0, 'YXZ'); me.scoped = me.ads && sp.scope && adsK > 0.7; fov = me.scoped ? 17 : lerp(62, 46, adsK); const v = Math.hypot(me.vx, me.vz); if (v > 7) fov += 6;
   }
   camera.fov = me.scoped ? fov : lerp(camera.fov < 30 ? fov : camera.fov, fov, Math.min(1, dt * 14)); camera.updateProjectionMatrix(); controls.zoom = Math.min(1, camera.fov / 62); shake = Math.max(0, shake - dt * 3.2); if (shake > 0) { camera.rotation.z += Math.sin(time * 71) * shake * 0.008; camera.rotation.x += Math.sin(time * 93) * shake * 0.004; } $('#hud').classList.toggle('scoped', me.scoped);
 }
-let crouchK = 0, adsK = 0;
+let crouchK = 0, proneK = 0, adsK = 0;
 /** a camera spot behind something, `up` metres above it, that never goes through walls or the ground */
 function orbit(q, yaw, pitch, d, up) { const f = forward(yaw, pitch), h = match.world.raycast(q.x, q.y + up, q.z, -f.x, -f.y, -f.z, d + 0.3), k = Math.max(0.4, Math.min(d, h.t - 0.3)), x = q.x - f.x * k, z = q.z - f.z * k; return { x, y: Math.max(q.y + up - f.y * k, world.height(x, z) + 0.35, 0.3), z }; }
 

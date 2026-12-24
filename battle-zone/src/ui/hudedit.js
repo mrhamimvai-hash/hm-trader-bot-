@@ -1,6 +1,6 @@
 import { t } from './lang.js';
 /** the parts of the screen a player can move, resize and fade */
-export const PARTS = ['mini', 'zone', 'stats', 'feed', 'guns', 'me', 'leave', 'base', 'b-fire', 'b-fire2', 'b-ads', 'b-jump', 'b-crouch', 'b-reload', 'b-heal', 'b-wall', 'b-skill', 'team', 'b-exit', 'b-brake'];
+export const PARTS = ['mini', 'zone', 'stats', 'feed', 'guns', 'me', 'leave', 'base', 'b-fire', 'b-fire2', 'b-ads', 'b-jump', 'b-crouch', 'b-prone', 'b-reload', 'b-heal', 'b-wall', 'b-skill', 'team', 'b-exit', 'b-brake'];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), num = v => typeof v === 'number' && Number.isFinite(v);
 /** centre of a part as a share of the screen, kept fully visible */
 export function place(cx, cy, w, h, s, W, H) { const a = Math.min((w * s) / 2, W / 2), b = Math.min((h * s) / 2, H / 2); return { x: clamp(cx, a, W - a) / W, y: clamp(cy, b, H - b) / H }; }
