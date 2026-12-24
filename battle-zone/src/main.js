@@ -22,7 +22,7 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catc
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 if (!['city', 'village'].includes(save.map)) save.map = 'city'; if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
-let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, slow = 0, deadCam = 0, song;
+let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, fine = 3, slow = 0, deadCam = 0, song;
 
 const fail = msg => { $('#load').hidden = false; $('#studio').classList.add('off'); $('#loadtext').textContent = msg; };
 async function boot() {
@@ -41,7 +41,7 @@ function buildScene() {
   scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); tags.clear(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
 }
 function resize() {
-  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
+  const w = innerWidth, h = innerHeight; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
   if (quality.bloom) { composer?.dispose(); const rt = new THREE.WebGLRenderTarget(w * ratio, h * ratio, { type: THREE.HalfFloatType, samples: 4 }); composer = new EffectComposer(renderer, rt); composer.setPixelRatio(ratio); composer.setSize(w, h); composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(w / 2, h / 2), 0.16, 0.6, 1.1)); composer.addPass(new OutputPass()); } else composer = null;
 }
 
@@ -183,14 +183,16 @@ function frame(dt) {
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else stage.frame(dt, time);
   const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));
-  if (quiet) return; if (!match) return renderer.render(stage.scene, stage.camera); composer ? composer.render() : renderer.render(scene, camera);
+  if (quiet) return; if (renderer.getPixelRatio() !== sharp()) resize(); if (!match) return renderer.render(stage.scene, stage.camera); composer ? composer.render() : renderer.render(scene, camera);
 }
 const headOf = p => { const q = pos(p); return project({ x: q.x, y: q.y + (p.down ? 0.8 : p.state === 'car' ? 1.5 : 2.05), z: q.z }); };
 /** Eagle's skill: a red marker over enemies, visible through walls */
 const tags = new Map();
 function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = false; return; } if (!s) { s = new THREE.Mesh(new THREE.OctahedronGeometry(0.16), new THREE.MeshBasicMaterial({ color: 0xff4d3d, depthTest: false, transparent: true, fog: false })); s.renderOrder = 9; tags.set(p.id, s); } if (s.parent !== scene) scene.add(s); s.visible = true; const q = pos(p); s.position.set(q.x, q.y + 2.25, q.z); const k = Math.max(1, camera.position.distanceTo(s.position) / 14); s.scale.set(k, k * 1.4, k); }
+/** the lobby is one person before a picture: every point of the screen is used there */
+const sharp = () => (match ? ratio : Math.min(devicePixelRatio || 1, fine));
 /** lower the resolution when a phone cannot keep up */
-function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
+function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && !match && fine > 1.2) { fine = Math.min(fine, devicePixelRatio || 1) - 0.4; slow = 0; return resize(); } if (slow > 0.72 && match && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
 window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get stage() { return stage; }, get song() { return song; }, get world() { return world; }, get view() { return view; }, get scene() { return scene; }, birds: audio.birdState, get motor() { return audio.engineState(); }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };

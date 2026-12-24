@@ -7,7 +7,9 @@ export class Controls {
     addEventListener('keyup', e => this.keys.delete(e.code)); addEventListener('blur', () => this.release());
     canvas.addEventListener('mousedown', e => { if (!this.enabled || this.touch) return; if (document.pointerLockElement !== canvas) { canvas.requestPointerLock?.()?.catch?.(() => {}); return; } if (e.button === 0) this.firing.add('mouse'); if (e.button === 2) this.ads = true; });
     addEventListener('mouseup', e => { if (e.button === 0) this.firing.delete('mouse'); if (e.button === 2 && !this.touch) this.ads = false; }); addEventListener('contextmenu', e => e.preventDefault());
-    addEventListener('mousemove', e => { if (this.enabled && document.pointerLockElement === canvas) this.look(e.movementX * 0.0022, e.movementY * 0.0022); });
+    addEventListener('mousemove', e => { // the first move after the mouse is caught is a jump from where it was on the screen, not a look around
+      if (document.pointerLockElement !== canvas) { this.held = false; return; } const x = e.movementX, y = e.movementY; if (!x && !y) return; const first = !this.held; this.held = true; if (first && Math.hypot(x, y) > 80) return; if (this.enabled) this.look(x * 0.0022, y * 0.0022);
+    });
     addEventListener('wheel', () => { if (this.enabled) this.once.swap = true; }, { passive: true });
     this.bindTouch(root);
   }

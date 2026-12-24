@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { forward } from '../sim/match.js';
-import { KINDS } from '../sim/cars.js';
+import { KINDS } from '../sim/cars.js'; import { CHARS } from '../sim/config.js';
 import { makeGun } from './guns.js';
 import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js';
 
@@ -9,7 +9,7 @@ const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaterni
 export class Actors {
   /** `near`: how far, in metres, a person keeps every detail */
   constructor(scene, people, near = 16) { this.scene = scene; this.people = people; this.near = near; this.list = new Map(); this.skip = new Map(); this.turn = 0; }
-  make(char) { return new Actor(this.scene, this.people[char]); }
+  make(char) { const a = new Actor(this.scene, this.people[char]); a.photo = !!CHARS[char]?.photo; return a; }
   sync(players, view, dt, time) {
     this.turn++; let fine = 0;
     for (const p of players) { let a = this.list.get(p.id); if (!a) { this.list.set(p.id, (a = this.make(p.char))); a.skin = p.skin; } const q = view.pos(p), was = this.skip.get(p.id) || 0, far = view.eye ? Math.hypot(q.x - view.eye.x, q.y - view.eye.y, q.z - view.eye.z) : 0; if (far > 55 && p.state === 'ground' && (this.turn + p.id) % 3) { this.skip.set(p.id, was + dt); if (a.root.visible) a.root.position.set(q.x, q.y, q.z); continue; } this.skip.set(p.id, 0); a.near = far < 9 || (far < FINE && fine < 6); if (a.near) fine++; a.update(p, q, dt + was, time, view); // far away a third of the frames is enough
@@ -35,8 +35,8 @@ class Actor {
     const b = this.bones, back = (this.backs ||= [null, null]), M = b.Chest.matrixWorld, S = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)).normalize(), U = V().setFromMatrixPosition(b.Neck.matrixWorld).sub(T1.setFromMatrixPosition(b.Torso.matrixWorld)).normalize(), B = V().crossVectors(S, U).normalize(), c = V().setFromMatrixPosition(M); // S right, U up, B out of the back
     [0, 1].forEach(i => {
       const id = on && i !== p.cur ? p.weapons[i]?.id : null; let g = back[i]; if (g && g.userData.id !== id) { g.removeFromParent(); g = back[i] = null; } if (!id) return; if (!g) { g = back[i] = makeGun(id, this.skin); g.userData.id = id; this.scene.add(g); }
-      const q = i ? -1 : 1, up = V().copy(U).addScaledVector(S, q * 0.30).normalize(), z = up.clone().negate(), y = V().copy(S).multiplyScalar(-q).addScaledVector(U, 0).addScaledVector(up, -T1.copy(S).multiplyScalar(-q).dot(up)).normalize(), x = V().crossVectors(y, z); M1.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(M1);
-      g.position.copy(c).addScaledVector(U, -0.13).addScaledVector(S, q * 0.07).addScaledVector(B, 0.12 + i * 0.05); this.shape.pose();
+      const q = i ? -1 : 1, up = V().copy(U).addScaledVector(S, q * 0.30).addScaledVector(B, -0.1).normalize(), z = up.clone().negate(), y = V().copy(S).multiplyScalar(-q).addScaledVector(U, 0).addScaledVector(up, -T1.copy(S).multiplyScalar(-q).dot(up)).normalize(), x = V().crossVectors(y, z); M1.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(M1);
+      g.position.copy(c).addScaledVector(U, -0.08).addScaledVector(S, q * 0.07).addScaledVector(B, 0.12 + i * 0.05); this.shape.pose();
       let most = 0; g.updateMatrixWorld(true); for (const h of [-0.28, -0.12, 0.04, 0.18]) { const d = this.shape.push(T1.set(0, 0, h).applyMatrix4(g.matrixWorld), 0.035, T2, B).length(); if (d > most) most = d; } g.position.addScaledVector(B, Math.min(most, 0.45)); g.updateMatrixWorld(true);
     });
   }
@@ -57,6 +57,7 @@ class Actor {
       r.position.set(pos.x, pos.y, pos.z); if (p.down) r.position.set(pos.x - f.x * 0.75 * k, pos.y + 0.2 * k, pos.z - f.z * 0.75 * k); r.rotation.set(this.lean, this.yaw, 0); g.quiet(); g.play('Idle_Neutral'); g.mix(dt); r.updateMatrixWorld(true); if (p.down) { if (this.chute) this.chute.visible = false; this.crawl(pos, f, time, speed); } else this.sky(p, pos, f); return;
     }
     if (this.chute) this.chute.visible = false; this.lean = 0;
+    if (this.mode === 'show' && this.photo) { this.hold(null); r.position.set(pos.x, pos.y, pos.z); r.rotation.set(0, (this.yaw = p.yaw + Math.PI), 0); return; } // as in the photograph: the pose the body was made in
     const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || (p.crouch && !show)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
     g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : ready ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
     if (gun) { this.raise(ready && !busy, dt); const b = this.bones, across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 ? 1.6 : p.crouch ? 1.1 : 0.6);

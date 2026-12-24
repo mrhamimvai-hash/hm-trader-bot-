@@ -7,3 +7,4 @@ Real-looking people from pictures, all on a normal computer without a graphics c
 3. `photoman.py <name>`: size, bones from `rudra.bin`, skin weights, three levels of detail, colours from the three pictures, normal map. `coat0.py` and `coat.py` make the long coat move, `fix_<name>.py` clean the colours. Result: `public/humans/<name>.bin/.webp/_n.webp`.
 
 The scripts look for `concept/<name>-<view>-cut.png` (the pictures as PNG) and `tsg/<name>.ply` beside them.
+4. `card.py <name> <dir> public/humans/<name>_front.webp`: the front photograph cut out with soft hair, for the lobby (`src/view/stage.js`, sizes in `FRONT`).

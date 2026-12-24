@@ -45,11 +45,16 @@ export function makeClips(human, rig) {
 }
 
 /** skin, cloth, hair and gear in one draw call; the roughness of each part travels with its vertices */
-export function humanMaterial(map, normalMap, soft = false) {
+/**
+ * `photo`: for people whose colours are photographs, which already hold the soft light of a studio. A second, hard light on top makes them look
+ * painted, so most of what is seen is the photograph itself; `sun` is the share of the light of the place, `base` that of the photograph.
+ */
+export function humanMaterial(map, normalMap, soft = false, photo = null) {
   const m = new THREE.MeshStandardMaterial({ map, normalMap, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, alphaToCoverage: soft });
   m.onBeforeCompile = s => {
+    if (photo) Object.assign(s.uniforms, { uBase: { value: photo.base }, uSun: { value: photo.sun } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, ao; varying float vR, vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = rough; vL = ao;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR, vL;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;')
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vR, vL;${photo ? ' uniform float uBase, uSun;' : ''}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;')
       // light travels a little way through skin: the edge of a shadow on it is red, not grey
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float isSkin = 1. - smoothstep(.006, .012, abs(vR - .502));
@@ -59,9 +64,11 @@ export function humanMaterial(map, normalMap, soft = false) {
         if (vL > .001) { // corners get less of the sky; blood keeps the shade on skin warm; cloth is a little brighter along its edge
           vec3 sky = mix(vec3(vL), pow(vec3(vL), vec3(.72, 1.08, 1.12)), isSkin); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= clamp(vL * 1.35 - .2, 0., 1.);
           float isCloth = smoothstep(.70, .74, vR), rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); reflectedLight.indirectDiffuse += isCloth * rim * vL * diffuseColor.rgb * .35;
-        }`);
+        }${photo ? `
+        float deep = mix(.36, 1., smoothstep(0., .8, vL)), up = .92 + .12 * dot(normal, normalize((viewMatrix * vec4(0., 1., 0., 0.)).xyz));
+        reflectedLight.directDiffuse *= uSun; reflectedLight.directSpecular *= uSun; reflectedLight.indirectSpecular *= uSun; reflectedLight.indirectDiffuse = diffuseColor.rgb * uBase * deep * up;` : ''}`);
   };
-  return m;
+  if (photo) m.customProgramCacheKey = () => 'photo'; return m;
 }
 export function makeHuman(human, rig, material) {
   const root = new THREE.Group(), bones = makeSkeleton(human, rig), list = human.bones.map(b => bones[b[0]]); root.add(bones.Body); const mesh = new THREE.SkinnedMesh(human.lods[0], material); mesh.castShadow = mesh.receiveShadow = true; mesh.frustumCulled = false; root.add(mesh); root.updateMatrixWorld(true); mesh.bind(new THREE.Skeleton(list), new THREE.Matrix4()); return { root, bones, mesh };

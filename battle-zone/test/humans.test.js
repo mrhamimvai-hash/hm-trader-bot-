@@ -18,3 +18,8 @@ for (const id of Object.keys(CHARS)) {
     }
   });
 }
+test('the lobby shows the photograph itself from the front and the 3D person from the side', async () => {
+  const { FRONT, facing } = await import('../src/view/stage.js'); assert.equal(facing(0), 1); assert.equal(facing(0.03), 1); assert.equal(facing(0.4), 0); assert.equal(facing(-3), 0); assert.ok(facing(0.12) > 0.2 && facing(0.12) < 0.9);
+  for (const id of Object.keys(CHARS)) assert.equal(!!CHARS[id].photo, !!FRONT[id], id);
+  for (const [id, f] of Object.entries(FRONT)) { const b = fs.readFileSync(new URL(`../public/humans/${id}_front.webp`, import.meta.url)), at = b.indexOf('VP8X'); assert.ok(at > 0, id); assert.equal(b.readUIntLE(at + 12, 3) + 1, f.w); assert.equal(b.readUIntLE(at + 15, 3) + 1, f.h); }
+});

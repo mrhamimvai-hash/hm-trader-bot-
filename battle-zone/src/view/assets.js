@@ -8,6 +8,8 @@ const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth'];
 /** the one-file build (tools/onefile.mjs) carries its files inside the page */
 export const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
 
+/** light on the people made from photographs, out in the match */
+const PHOTO = { base: 0.72, sun: 0.3 };
 /** the detail of a vehicle; a phone gets it at half the size */
 async function picture(tl, name) {
   const t = await tl.loadAsync(file(name)), i = t.image; t.anisotropy = 8; if (!matchMedia('(pointer: coarse)').matches) return t;
@@ -26,7 +28,7 @@ export async function loadAssets(onProgress) {
     (async () => { rig = readRig(await bin('rig')); tick(); })(),
     ...ids.map(async id => {
       const skin = async (n, colour) => { const t = await tl.loadAsync(file(`humans/${n}.webp`)); t.flipY = false; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; tick(); return t; };
-      const [mesh, map, normal] = await Promise.all([bin(id).then(b => { tick(); return readHuman(b); }), skin(id, true), skin(id + '_n')]); people[id] = { mesh, material: humanMaterial(map, normal) };
+      const [mesh, map, normal] = await Promise.all([bin(id).then(b => { tick(); return readHuman(b); }), skin(id, true), skin(id + '_n')]); people[id] = { mesh, material: humanMaterial(map, normal, false, CHARS[id].photo ? PHOTO : null) };
     }),
   ]);
   for (const id of ids) people[id].rig = rig;
