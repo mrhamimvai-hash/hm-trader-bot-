@@ -7,12 +7,12 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { drawIcons } from './ui/icons.js';
 import { Recoil } from './ui/recoil.js';
-import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson, eyeH } from './sim/match.js';
+import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson, eyeH, windowNear } from './sim/match.js';
 import { canSee } from './sim/bots.js'; import { carOf, specOf } from './sim/cars.js';
 import { createWorld } from './sim/world.js'; import { makeNav } from './sim/nav.js';
 import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets, file } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
-import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars } from './view/cars.js'; import { QUALITY } from './view/quality.js';
+import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars, carLight } from './view/cars.js'; import { QUALITY } from './view/quality.js';
 import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js'; import { Birdsong } from './ui/birds.js';
 import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { buildLobby, openPage, today, COIN } from './ui/lobby.js'; import { curtain, enter, openGift } from './ui/entry.js'; import { Stage } from './view/stage.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
@@ -38,7 +38,7 @@ async function boot() {
 }
 function newWorld() { built = save.map; world = createWorld(built === 'city' ? 'city' : 7); song = new Birdsong(world); if (world.parking) world.nav = makeNav(world); }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); tags.clear(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
+  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); tags.clear(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
@@ -161,12 +161,12 @@ function placeCamera(dt) {
     const tilt = pitch - 0.14, v = orbit(a, yaw, tilt, 6.4, 1.9); camera.position.set(v.x, v.y, v.z); camera.rotation.set(tilt, yaw, 0, 'YXZ'); fov = 62 + Math.abs(c.v) * 0.7; eyeY = null; shake = Math.max(shake, Math.abs(c.v) * 0.008);
   } else if (me.state !== 'ground') { const f = forward(yaw, pitch), d = me.state === 'plane' ? 30 : 7.5, y = me.state === 'plane' ? 5 : 1.6; camera.position.set(q.x - f.x * d, Math.max(q.y + y - f.y * d, Math.max(0, world.height(q.x - f.x * d, q.z - f.z * d)) + 0.7), q.z - f.z * d); camera.rotation.set(pitch, yaw, 0, 'YXZ'); fov = 68; eyeY = null; }
   else {
-    eyeY = eyeY === null ? q.y : lerp(eyeY, q.y, Math.min(1, dt * 22)); const sp = weaponOf(me), ghost = { ...me, x: q.x, y: eyeY, z: q.z }; crouchK += ((me.crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 12); proneK += ((me.prone ? 1 : 0) - proneK) * Math.min(1, dt * 9); adsK += ((me.ads ? 1 : 0) - adsK) * Math.min(1, dt * 14); ghost.crouch = ghost.prone = false; ghost.y -= 0.45 * crouchK + 0.42 * proneK; const a = cameraOf(match, ghost, yaw, pitch, false), b = cameraOf(match, ghost, yaw, pitch, true);
+    eyeY = eyeY === null ? q.y : lerp(eyeY, q.y, Math.min(1, dt * 22)); const sp = weaponOf(me), ghost = { ...me, x: q.x, y: eyeY, z: q.z }; crouchK += ((me.crouch ? 1 : 0) - crouchK) * Math.min(1, dt * 12); proneK += ((me.prone ? 1 : 0) - proneK) * Math.min(1, dt * 9); adsK += ((me.ads ? 1 : 0) - adsK) * Math.min(1, dt * 14); ghost.crouch = ghost.prone = false; vaultK += ((me.vault ? Math.sin(Math.PI * me.vault.t) : 0) - vaultK) * Math.min(1, dt * 20); ghost.y -= 0.45 * crouchK + 0.42 * proneK + 0.85 * vaultK; const a = cameraOf(match, ghost, yaw, pitch, false), b = cameraOf(match, ghost, yaw, pitch, true);
     camera.position.set(lerp(a.x, b.x, adsK), lerp(a.y, b.y, adsK), lerp(a.z, b.z, adsK)); camera.rotation.set(pitch, yaw, 0, 'YXZ'); me.scoped = me.ads && sp.scope && adsK > 0.7; fov = me.scoped ? 17 : lerp(62, 46, adsK); const v = Math.hypot(me.vx, me.vz); if (v > 7) fov += 6;
   }
   camera.fov = me.scoped ? fov : lerp(camera.fov < 30 ? fov : camera.fov, fov, Math.min(1, dt * 14)); camera.updateProjectionMatrix(); controls.zoom = Math.min(1, camera.fov / 62); shake = Math.max(0, shake - dt * 3.2); if (shake > 0 && !me.scoped) { camera.rotation.z += Math.sin(time * 71) * shake * 0.008; camera.rotation.x += Math.sin(time * 93) * shake * 0.004; } $('#hud').classList.toggle('scoped', me.scoped);
 }
-let crouchK = 0, proneK = 0, adsK = 0; const recoil = new Recoil();
+let crouchK = 0, proneK = 0, adsK = 0, vaultK = 0; const recoil = new Recoil();
 /** a camera spot behind something, `up` metres above it, that never goes through walls or the ground */
 function orbit(q, yaw, pitch, d, up) { const f = forward(yaw, pitch), h = match.world.raycast(q.x, q.y + up, q.z, -f.x, -f.y, -f.z, d + 0.3), k = Math.max(0.4, Math.min(d, h.t - 0.3)), x = q.x - f.x * k, z = q.z - f.z * k; return { x, y: Math.max(q.y + up - f.y * k, world.height(x, z) + 0.35, 0.3), z }; }
 
@@ -179,7 +179,7 @@ function frame(dt) {
     actors.sync(match.players, { pos, car: rideOf, ground: (x, z, y) => Math.max(-1.15, world.groundAt(x, z, y)), eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.eye = camera.position; fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
     const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position, camera.position); scene.fog.density = lerp(world.kind === 'city' ? 0.0034 : 0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
-    const sp = weaponOf(me); hud.running = controls.run; hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
+    const sp = weaponOf(me); hud.running = controls.run; hud.climb = me.state === 'ground' && me.grounded && !!windowNear(match, me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
     for (const p of match.players) tag(p, p !== me && p.alive && p.revealed > 0);
   } else stage.frame(dt, time);
   const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));

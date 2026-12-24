@@ -6,9 +6,9 @@ export const HAZE = new THREE.Color(0.66, 0.70, 0.70);
 /** a painted sky with sun glow and clouds, baked once into a cube map (cheap on phones) */
 export function makeSky(renderer, scene) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, haze: { value: HAZE } },
+    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, haze: { value: HAZE }, land: { value: 0 } },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 d; uniform vec3 sun, haze;
+    fragmentShader: `varying vec3 d; uniform vec3 sun, haze; uniform float land;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 6; i++){ s += a * n(p); p = p * 2.07 + 11.3; a *= .5; } return s; }
@@ -21,6 +21,7 @@ export function makeSky(renderer, scene) {
         c = mix(c, mix(vec3(.50, .54, .60), vec3(1.25, 1.14, .98), lit) + vec3(1., .7, .4) * pow(s, 8.) * .6, cl * .88);
         c += vec3(1., .88, .65) * smoothstep(.9992, .9997, s) * 30. * (1. - cl);
         if (v.y < 0.) c = mix(haze, haze * .55, smoothstep(0., -.4, v.y));
+        if (land > .5) { float a = atan(v.x, v.z), t = .05 + .09 * fbm(vec2(a * 5. + 9., 1.)) + .05 * n(vec2(a * 31., 4.)); vec3 wood = mix(vec3(.035, .05, .022), vec3(.10, .12, .055), n(vec2(a * 60., v.y * 70.))); c = mix(c, wood, smoothstep(t, t - .025, v.y)); if (v.y < 0.) c = mix(vec3(.13, .125, .07), vec3(.07, .062, .04), smoothstep(0., -.6, v.y)); }
         gl_FragColor = vec4(c, 1.);
       }`,
   });
@@ -28,7 +29,9 @@ export function makeSky(renderer, scene) {
   const target = new THREE.WebGLCubeRenderTarget(768, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
   new THREE.CubeCamera(0.1, 50, target).update(renderer, sky);
-  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(target.texture); pm.dispose();
+  const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(target.texture);
+  // what shines on a vehicle: the same sky, but with trees and dark ground around it
+  mat.uniforms.land.value = 1; const round = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); new THREE.CubeCamera(0.1, 50, round).update(renderer, sky); scene.userData.round = pm.fromCubemap(round.texture).texture; round.dispose(); pm.dispose();
   renderer.toneMapping = tone; box.geometry.dispose(); mat.dispose();
   scene.background = target.texture; scene.environment = env.texture; scene.environmentIntensity = 0.55;
   scene.fog = new THREE.FogExp2(HAZE.clone().multiplyScalar(0.97), 0.0042);

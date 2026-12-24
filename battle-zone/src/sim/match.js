@@ -106,7 +106,7 @@ function breakWall(m, w) { m.walls.splice(m.walls.indexOf(w), 1); m.world.remove
 
 /** the window that a jump would go through now: in reach, and in the way one looks or runs */
 export function windowNear(m, p, dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw)) {
-  let best = null, bd = 1.35; for (const h of m.world.houses) { if (!h.windows || Math.abs(h.x - p.x) > 24 || Math.abs(h.z - p.z) > 24) continue; for (const q of h.windows) { const x = p.x - q.x, z = p.z - q.z, d = x * q.nx + z * q.nz, off = Math.abs(x * q.nz - z * q.nx), far = Math.abs(d); if (far >= bd || off > q.w + 0.45 || q.y - p.y > 1.9 || q.y - p.y < 0.3 || (dx * q.nx + dz * q.nz) * -Math.sign(d) < 0.55) continue; best = q; bd = far; } } return best;
+  let best = null, bd = 1.35 + Math.hypot(p.vx, p.vz) * 0.12; for (const h of m.world.houses) { if (!h.windows || Math.abs(h.x - p.x) > 24 || Math.abs(h.z - p.z) > 24) continue; for (const q of h.windows) { const x = p.x - q.x, z = p.z - q.z, d = x * q.nx + z * q.nz, off = Math.abs(x * q.nz - z * q.nx), far = Math.abs(d); if (far >= bd || off > q.w + 0.45 || q.y - p.y > 1.9 || q.y - p.y < 0.3 || (dx * q.nx + dz * q.nz) * -Math.sign(d) < 0.55) continue; best = q; bd = far; } } return best;
 }
 /** where a climb through a window comes down; null when something stands in the way there */
 function landing(m, p, q) {
@@ -161,7 +161,7 @@ function stepPlayer(m, p, inp, dt) {
   if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
   if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
-  if (inp.jump && p.grounded) { const q = windowNear(m, p, ...(L > 0.3 ? [wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz)] : [])) || (L > 0.3 && windowNear(m, p)), to = q && landing(m, p, q); if (to) { p.vault = { t: 0, from: { x: p.x, y: p.y, z: p.z }, sill: to.sill, to, y: q.y + 0.04, dir: to.dir }; p.grounded = false; p.reloadT = p.healT = 0; m.events.push({ t: 'hop', id: p.id }); return climb(m, p, dt); } }
+  if (inp.jump && !inp.hop && p.grounded) { const q = windowNear(m, p, ...(L > 0.3 ? [wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz)] : [])) || (L > 0.3 && windowNear(m, p)), to = q && landing(m, p, q); if (to) { p.vault = { t: 0, from: { x: p.x, y: p.y, z: p.z }, sill: to.sill, to, y: q.y + 0.04, dir: to.dir }; p.grounded = false; p.reloadT = p.healT = 0; m.events.push({ t: 'hop', id: p.id }); return climb(m, p, dt); } }
   if (inp.jump && p.grounded) { p.vy = JUMP; p.grounded = false; m.events.push({ t: 'hop', id: p.id }); }
   p.x += p.vx * dt; p.z += p.vz * dt;
   m.world.keep(p);

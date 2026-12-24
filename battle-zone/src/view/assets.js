@@ -8,6 +8,11 @@ const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth'];
 /** the one-file build (tools/onefile.mjs) carries its files inside the page */
 export const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
 
+/** the detail of a vehicle; a phone gets it at half the size */
+async function picture(tl, name) {
+  const t = await tl.loadAsync(file(name)), i = t.image; t.anisotropy = 8; if (!matchMedia('(pointer: coarse)').matches) return t;
+  const c = document.createElement('canvas'); c.width = i.width / 2; c.height = i.height / 2; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t;
+}
 export async function loadAssets(onProgress) {
   const tex = {}, people = {}; let cars; const ids = Object.keys(CHARS), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 3 + 2, tick = () => onProgress(++done / all);
   const tl = new THREE.TextureLoader();
@@ -17,7 +22,7 @@ export async function loadAssets(onProgress) {
       if (['leaves', 'bamboo', 'palm', 'tuft'].includes(n)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       tex[n] = t; tick();
     }),
-    (async () => { const r = await fetch(file('models/cars.bin')); if (!r.ok) throw new Error('cars'); cars = readCars(await r.arrayBuffer()); tick(); })(),
+    (async () => { const r = await fetch(file('models/cars.bin')); if (!r.ok) throw new Error('cars'); cars = readCars(await r.arrayBuffer()); await Promise.all(Object.entries(cars).map(async ([k, d]) => { d.pic = await picture(tl, `models/car_${k}.webp`); })); tick(); })(),
     (async () => { rig = readRig(await bin('rig')); tick(); })(),
     ...ids.map(async id => {
       const skin = async (n, colour) => { const t = await tl.loadAsync(file(`humans/${n}.webp`)); t.flipY = false; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; tick(); return t; };
