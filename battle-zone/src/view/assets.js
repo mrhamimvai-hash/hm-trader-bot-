@@ -5,7 +5,7 @@ import { readHuman, readRig, humanMaterial } from './humans.js';
 const COLOR = ['grass', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'leaves', 'bamboo', 'palm', 'tuft'];
 const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth'];
 /** the one-file build (tools/onefile.mjs) carries its files inside the page */
-const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
+export const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
 
 export async function loadAssets(onProgress) {
   const tex = {}, people = {}, ids = Object.keys(CHARS), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 3 + 1, tick = () => onProgress(++done / all);

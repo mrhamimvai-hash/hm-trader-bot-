@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
         if (e.equals("css")) return "text/css";
         if (e.equals("json")) return "application/json";
         if (e.equals("webp")) return "image/webp";
+        if (e.equals("mp3")) return "audio/mpeg";
         if (e.equals("png")) return "image/png";
         if (e.equals("woff2")) return "font/woff2";
         if (e.equals("woff")) return "font/woff";

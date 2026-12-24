@@ -17,4 +17,5 @@
 - Punch, hit and fall clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0
 - Normal maps (`public/tex/n_*`): @pmndrs/assets, CC0 1.0
 - Font: Anek Bangla, SIL Open Font License
-- Everything else (map, textures, guns, sounds, code) was made for this game.
+- Bird song (`public/audio/birds.mp3`): real recordings from freesound.org, all CC0; the list is in `samples/birdsong/README.md`
+- Everything else (map, textures, guns, other sounds, code) was made for this game.

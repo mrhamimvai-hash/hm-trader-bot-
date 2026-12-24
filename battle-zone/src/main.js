@@ -9,9 +9,9 @@ import { createMatch, step, cameraOf, aimPoint, forward, weaponOf, rayPerson } f
 import { canSee } from './sim/bots.js'; import { carOf } from './sim/cars.js';
 import { createWorld } from './sim/world.js';
 import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
-import { loadAssets } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
+import { loadAssets, file } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
 import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars } from './view/cars.js'; import { QUALITY } from './view/quality.js';
-import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js';
+import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js'; import { Birdsong } from './ui/birds.js';
 import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { showProfile, openPanel, today, COIN } from './ui/lobby.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
 const $ = s => document.querySelector(s), HZ = 60, STEP = 1 / HZ, KEY = 'dw_battle_zone_v1';
@@ -20,7 +20,7 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catc
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 if (!CHARS[save.char]) save.char = 'rudra'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
-let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0;
+let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, eyeY = null, stepT = {}, endT = 0, ratio = 1, slow = 0, hero = null, deadCam = 0, song;
 
 const fail = msg => { $('#load').hidden = false; $('#load').style.opacity = 1; $('#loadtext').textContent = msg; };
 async function boot() {
@@ -31,7 +31,7 @@ async function boot() {
   try { assets = await loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; }); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
   await Promise.all([document.fonts.load('800 40px "Anek Bangla"', 'গ্রাম'), document.fonts.load('500 20px "Anek Bangla"', 'গ্রাম')]).catch(() => {});
   $('#loadtext').textContent = t('গ্রাম সাজানো হচ্ছে'); await new Promise(r => setTimeout(r, 30));
-  world = createWorld(7); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
+  world = createWorld(7); song = new Birdsong(world); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%';
   setTimeout(() => { $('#load').style.opacity = 0; setTimeout(() => { $('#load').hidden = true; }, 500); }, 150); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function buildScene() {
@@ -90,14 +90,14 @@ function handle(events) {
   for (const e of events) {
     const p = e.id !== undefined ? match.players[e.id] : null, own = e.id === 0;
     switch (e.t) {
-      case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (a) { a.kick = 1; if (e.w === 'fist') { a.punch(); } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
+      case 'shot': { const a = actors.list.get(e.id), from = e.w !== 'fist' && a && p.weapons[p.cur] ? a.muzzle.clone() : new THREE.Vector3(p.x, p.y + 1.4, p.z); if (from.distanceTo(p) > 4) from.set(p.x, p.y + 1.4, p.z); fx.shot(from, e, own); audio.play(e.w === 'fist' ? 'fist' : 'gun-' + e.w, own ? { d: 0, pan: 0 } : ear(p)); if (e.w !== 'fist') song.scare(own ? 0 : ear(p).d); if (a) { a.kick = 1; if (e.w === 'fist') { a.punch(); } } if (own) { const k = WEAPONS[e.w].kick * (p.ads ? 0.75 : 1) * (p.crouch ? 0.8 : 1); controls.pitch = Math.min(1.3, controls.pitch + k); controls.yaw += (Math.random() - 0.5) * k * 0.8; shake = Math.min(1, shake + k * 9); } break; }
       case 'hit': if (e.by === 0 && !own) { hud.hit(e, project(e.at)); audio.play(e.head ? 'head' : 'hit'); } if (own) { const by = match.players[e.by]; audio.play('hurt'); shake = 0.6; hud.hurt(controls.yaw - Math.atan2(me.x - by.x, me.z - by.z)); } break;
       case 'kill': hud.kill(match, e); if (e.by === 0) { audio.play('kill'); hud.shout(t(e.head ? 'হেডশট! {0} কিল' : '{0} কিল', me.kills)); } break;
       case 'down': if (e.by !== null) hud.line(t('{0} ফেলে দিয়েছে {1}-কে', match.players[e.by].name, p.name), e.by === 0 || p.team === me.team); if (own) { audio.play('down'); shake = 1; } else if (p.team === me.team) { audio.play('down'); hud.note(t('{0} পড়ে গেছে, গিয়ে তোলো', p.name), 3000); } else if (e.by === 0) { audio.play('kill'); hud.shout(t('ফেলে দিয়েছ!')); } break;
       case 'up': if (p.team === me.team) { audio.play('up'); hud.note(own ? t('{0} তোমাকে তুলেছে', match.players[e.by].name) : t('{0} উঠে দাঁড়িয়েছে', p.name)); } break;
       case 'enter': case 'leave': audio.play('door', own ? undefined : ear(p)); if (own && e.t === 'enter') { controls.ads = controls.crouch = false; controls.yaw = match.cars.find(c => c.id === e.car).yaw; controls.pitch = -0.08; if (!controls.touch) hud.note(t('WASD চালাও, Space ব্রেক, F নামো'), 3500); } break;
       case 'crash': audio.play('crash', ear(e)); fx.puff(e.x, e.y, e.z, 10, [1, 0.75, 0.3, 1], { spread: 3, size: 0.06, life: 0.4, grav: 9 }); if (me.state === 'car' && carOf(match, me)?.hurt) shake = 1; break;
-      case 'boom': audio.play('boom', ear(e)); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
+      case 'boom': audio.play('boom', ear(e)); song.scare(ear(e).d); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
       case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
       case 'reload': audio.play('reload', own ? undefined : ear(p)); break;
       case 'empty': if (own) { audio.play('empty'); hud.note(t('গুলি শেষ'), 900); } break;
@@ -178,6 +178,7 @@ function frame(dt) {
     scene.fog.density = 0.0042;
     const y = hero.p.y, a = Math.sin(time * 0.25) * 0.1; hero.update(hero.p, hero.p, dt, time); camera.fov = 34; camera.position.set(spot.x + Math.sin(a + 0.12) * 4.5, y + 1.3, spot.z + Math.cos(a + 0.12) * 4.5); camera.lookAt(spot.x, y + 0.9, spot.z); camera.updateProjectionMatrix(); sun.userData.follow(hero.p, { x: 0, z: -0.3 }); view.update(time, hero.p); fx.update(null, dt, time, camera);
   }
+  const l = camera.position, ground = Math.max(0, world.height(l.x, l.z)); audio.birds(song.step(dt, { x: l.x, z: l.z, up: Math.max(0, l.y - ground - 3), car: match?.players[0].state === 'car', on: !!match }));
   if (quiet) return; composer ? composer.render() : renderer.render(scene, camera);
 }
 const headOf = p => { const q = pos(p); return project({ x: q.x, y: q.y + (p.down ? 0.8 : p.state === 'car' ? 1.5 : 2.05), z: q.z }); };
@@ -188,7 +189,7 @@ function tag(p, on) { let s = tags.get(p.id); if (!on) { if (s) s.visible = fals
 function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
-window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
+window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get song() { return song; }, birds: audio.birdState, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
 let quiet = false;
 /** the back button of a phone; true when it closed or asked something here */
 window.__back = () => { for (const [box, button] of [['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };

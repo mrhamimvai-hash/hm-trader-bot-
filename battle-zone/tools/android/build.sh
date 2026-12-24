@@ -12,7 +12,7 @@ CODE=$(node -p "const [a,b,c]=require('./package.json').version.split('.');a*100
 mkdir -p "$W"/{classes,res/drawable-xxhdpi,assets/game}; cp -r dist/. "$W/assets/game/"; rm -f "$W"/assets/game/Final-Rush.*; cp public/icon.png "$W/res/drawable-xxhdpi/icon.png"
 javac -nowarn -source 8 -target 8 -bootclasspath "$JAR" -d "$W/classes" $(find tools/android/src -name '*.java') 2>&1 | grep -v warning || true
 ${DX:-dalvik-exchange} --dex --output="$W/classes.dex" "$W/classes"
-aapt package -f -M tools/android/AndroidManifest.xml -S "$W/res" -A "$W/assets" -I "$JAR" --min-sdk-version 23 --target-sdk-version 34 --version-code "$CODE" --version-name "$NAME" -0 arsc -0 webp -F "$W/a.apk"
+aapt package -f -M tools/android/AndroidManifest.xml -S "$W/res" -A "$W/assets" -I "$JAR" --min-sdk-version 23 --target-sdk-version 34 --version-code "$CODE" --version-name "$NAME" -0 arsc -0 webp -0 mp3 -F "$W/a.apk"
 (cd "$W" && aapt add a.apk classes.dex >/dev/null)
 zipalign -f 4 "$W/a.apk" "$W/b.apk"
 apksigner sign --ks $KEY --ks-pass "pass:$KEY_PASS" --min-sdk-version 23 --out dist/Final-Rush.apk "$W/b.apk"; rm -f dist/Final-Rush.apk.idsig
