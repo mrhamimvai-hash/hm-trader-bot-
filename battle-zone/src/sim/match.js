@@ -16,6 +16,8 @@ const LIE = 0.42, LYING = [[0.12, 0.24], [-0.18, 0.22], [-0.48, 0.19], [-0.78, 0
 const headAt = p => { const l = p.prone ? 0.46 : 0; return { x: p.x - Math.sin(p.lay) * l, z: p.z - Math.cos(p.lay) * l }; };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch) => { const c = Math.cos(pitch); return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }; };
+/** both guns on the back, empty hands */
+export const BACK = 2;
 export const weaponOf = p => WEAPONS[p.weapons[p.cur]?.id || 'fist'];
 
 /** third-person camera behind the right shoulder; shared by the shooting rules and the renderer */
@@ -139,7 +141,7 @@ function stepPlayer(m, p, inp, dt) {
   const up = p.prone; p.prone = !!inp.prone && !inp.jump && !car && p.helpId === null && (p.prone || p.grounded) && m.world.floor(p.x, p.z, p.y) > -0.4; if (up || p.prone || p.lie > 0.3) inp = { ...inp, jump: false };
   if (p.prone && !up) { p.lay = p.yaw; m.events.push({ t: 'lie', id: p.id }); } p.lie = clamp(p.lie + (p.prone ? dt : -dt * 1.25) / LIE, 0, 1); if (p.lie > 0 && p.lie < 1) inp = { ...inp, fire: false, ads: false };
   p.crouch = !!inp.crouch || p.prone || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
-  if (inp.slot !== undefined && inp.slot !== p.cur && p.weapons[inp.slot]) { p.cur = inp.slot; p.reloadT = 0; p.fireCd = Math.max(p.fireCd, 0.35); m.events.push({ t: 'switch', id: p.id }); return; }
+  if (inp.slot !== undefined && p.weapons[inp.slot]) { p.last = inp.slot; p.cur = inp.slot === p.cur ? BACK : inp.slot; p.reloadT = 0; p.fireCd = Math.max(p.fireCd, 0.35); m.events.push({ t: 'switch', id: p.id }); return; }
   skill(m, p, inp, dt);
   if (inp.heal && !p.healT && p.medkits > 0 && p.hp < MAX_HP) { p.healT = HEAL_TIME; p.reloadT = 0; m.events.push({ t: 'healstart', id: p.id }); }
   if (inp.fire && p.healT) p.healT = 0;
@@ -297,7 +299,7 @@ function pickups(m, p, inp) {
       if (own) { if (own.reserve >= s.mag * 5) continue; own.reserve = Math.min(s.mag * 6, own.reserve + mag + res); }
       else {
         let i = p.weapons.indexOf(null);
-        if (i < 0) { if (!inp.pickup) continue; i = p.cur; const old = p.weapons[i]; dropLoot(m, old.id, p.x, p.z, { mag: old.mag, reserve: old.reserve }); inp = {}; }
+        if (i < 0) { if (!inp.pickup) continue; i = p.cur === BACK ? p.last || 0 : p.cur; const old = p.weapons[i]; dropLoot(m, old.id, p.x, p.z, { mag: old.mag, reserve: old.reserve }); inp = {}; }
         const bare = !p.weapons[p.cur]; p.weapons[i] = { id: l.item, mag, reserve: res }; if (bare) p.cur = i; p.reloadT = 0;
       }
     } else if (l.item === 'ammo') { const g = p.weapons.filter(q => q && q.reserve < WEAPONS[q.id].mag * 6); if (!g.length) continue; for (const q of g) q.reserve = Math.min(WEAPONS[q.id].mag * 6, q.reserve + WEAPONS[q.id].mag * 2); }

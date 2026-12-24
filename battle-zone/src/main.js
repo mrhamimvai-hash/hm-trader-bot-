@@ -134,7 +134,7 @@ function assist(me, dt) {
 function simulate(dt) {
   const me = match.players[0]; assist(me, dt); const kick = recoil.step(dt); controls.pitch = Math.min(1.3, controls.pitch + kick.pitch); controls.yaw += kick.yaw; acc += dt; let first = true;
   while (acc >= STEP) {
-    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, prone, brake } = inp; held = { mx, mz, fire, ads, crouch, prone, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
+    acc -= STEP; const inp = first && me.alive && state === 'play' ? controls.read() : { ...held, yaw: controls.yaw, pitch: controls.pitch }; if (first) { const { mx, mz, fire, ads, crouch, prone, brake } = inp; held = { mx, mz, fire, ads, crouch, prone, brake }; if (inp.map) toggleMap(); if (inp.swap) inp.slot = me.cur > 1 ? me.last || 0 : 1 - me.cur; first = false; } if (state !== 'play') { inp.mx = inp.mz = 0; inp.fire = false; }
     for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } for (const c of match.cars) Object.assign(c.was, { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); handle(step(match, STEP, inp));
   }
   for (const p of match.players) { // a step is heard when a foot comes down; nobody hears people who are not drawn, except me in my own scope

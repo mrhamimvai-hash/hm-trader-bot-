@@ -30,9 +30,22 @@ class Actor {
   }
   detail(i) { if (this.mesh.geometry !== this.lods[i]) this.mesh.geometry = this.lods[i]; }
   punch() { this.gait.now?.stop(); this.gait.now = null; this.gait.play('Punch_Right', 0.05); this.swingT = 0.45; }
+  /** the guns that are not in the hands hang on the back, barrel up beside the head */
+  carry(p, on) {
+    const b = this.bones, back = (this.backs ||= [null, null]), M = b.Chest.matrixWorld, S = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)).normalize(), U = V().setFromMatrixPosition(b.Neck.matrixWorld).sub(T1.setFromMatrixPosition(b.Torso.matrixWorld)).normalize(), B = V().crossVectors(S, U).normalize(), c = V().setFromMatrixPosition(M); // S right, U up, B out of the back
+    [0, 1].forEach(i => {
+      const id = on && i !== p.cur ? p.weapons[i]?.id : null; let g = back[i]; if (g && g.userData.id !== id) { g.removeFromParent(); g = back[i] = null; } if (!id) return; if (!g) { g = back[i] = makeGun(id, this.skin); g.userData.id = id; this.scene.add(g); }
+      const q = i ? -1 : 1, up = V().copy(U).addScaledVector(S, q * 0.30).normalize(), z = up.clone().negate(), y = V().copy(S).multiplyScalar(-q).addScaledVector(U, 0).addScaledVector(up, -T1.copy(S).multiplyScalar(-q).dot(up)).normalize(), x = V().crossVectors(y, z); M1.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(M1);
+      g.position.copy(c).addScaledVector(U, -0.13).addScaledVector(S, q * 0.07).addScaledVector(B, 0.12 + i * 0.05); this.shape.pose();
+      let most = 0; g.updateMatrixWorld(true); for (const h of [-0.28, -0.12, 0.04, 0.18]) { const d = this.shape.push(T1.set(0, 0, h).applyMatrix4(g.matrixWorld), 0.035, T2, B).length(); if (d > most) most = d; } g.position.addScaledVector(B, Math.min(most, 0.45)); g.updateMatrixWorld(true);
+    });
+  }
   hold(id) { for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } return this.guns[id]; }
 
   update(p, pos, dt, time, view = {}) {
+    this.body(p, pos, dt, time, view); const on = this.root.visible && p.alive && p.state === 'ground'; this.root.updateMatrixWorld(true); this.carry(p, on && this.near); if (this.scarf) this.scarf.update(this, on && this.near, dt, p);
+  }
+  body(p, pos, dt, time, view) {
     const r = this.root, g = this.gait, seen = p.state !== 'plane' && !(view.hide === p.id); r.visible = seen; const gun = seen && p.alive && !p.down && (p.state === 'ground' || (p.state === 'car' && view.car(p).seat > 0)) ? this.hold(p.weapons[p.cur]?.id) : (this.hold(null), null);
     if (p.alive && this.dead) { this.dead = false; this.gone = 0; g.reset(); g.play('Idle_Neutral', 0); }
     if (!p.alive) { r.position.set(pos.x, pos.y, pos.z); if (!this.dead) { this.dead = true; r.rotation.set(0, (this.gait.hip ?? p.yaw) + Math.PI, 0); g.quiet(); g.play('Death', 0.1); } this.gone += dt; g.mix(dt); if (this.gone > 7) r.position.y -= (this.gone - 7) * 0.4; r.visible = seen && this.gone < 11; if (this.chute) this.chute.visible = false; return; }
@@ -46,7 +59,7 @@ class Actor {
     if (this.chute) this.chute.visible = false; this.lean = 0;
     const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || (p.crouch && !show)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
     g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : ready ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
-    if (gun) { this.raise(ready && !busy, dt); const b = this.bones, across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 ? 1.5 : p.crouch ? 1.1 : 0.6);
+    if (gun) { this.raise(ready && !busy, dt); const b = this.bones, across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 ? 1.6 : p.crouch ? 1.1 : 0.6);
   }
   /** knocked down: on the belly, pulling forward with the arms */
   crawl(pos, f, time, speed) {
@@ -92,7 +105,7 @@ class Actor {
   /** the gun goes up to the shoulder and down again with a soft start and a soft end */
   raise(on, dt) { const k = (this.aimT = Math.max(0, Math.min(1, (this.aimT || 0) + (on ? dt / 0.26 : -dt / 0.36)))); this.aim = k * k * (3 - 2 * k); }
   /** close the hands: 0 flat, 1 a fist */
-  curl(x) { const D = (this.digits ||= Object.entries(this.bones).filter(([n]) => /^(Index|Middle|Ring|Pinky)[123][LR]$/.test(n)).map(([n, o]) => [o, +n.at(-2), o.quaternion.clone()])); for (const [o, i, q] of D) if (i === 1) o.quaternion.copy(q).multiply(FQ.setFromAxisAngle(XA, x * 0.75)); else o.rotation.set(x, 0, 0); }
+  curl(x) { const D = (this.digits ||= Object.entries(this.bones).filter(([n]) => /^(Index|Middle|Ring|Pinky)[123][LR]$/.test(n)).map(([n, o]) => [o, +n.at(-2), o.quaternion.clone()])); const Th = (this.thumbs ||= Object.entries(this.bones).filter(([n]) => /^Thumb[23][LR]$/.test(n)).map(([, o]) => [o, o.quaternion.clone()])); for (const [o, q] of Th) o.quaternion.copy(q).multiply(FQ.setFromAxisAngle(XA, -0.12 - Math.max(0, x - 0.4) * 0.7)); for (const [o, i, q] of D) if (i === 1) o.quaternion.copy(q).multiply(FQ.setFromAxisAngle(XA, -0.2 - x * 0.62)); else o.rotation.set(-x, 0, 0); }
   sky(p, pos, f) {
     const b = this.bones, right = V().set(-f.z, 0, f.x), open = p.state === 'chute';
     for (const [s, q] of [['R', 1], ['L', -1]]) { const sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), t = open ? sh.clone().addScaledVector(right, q * 0.16).add(T2.set(0, 0.5, 0)) : sh.clone().addScaledVector(right, q * 0.42).addScaledVector(f, 0.2).add(T2.set(0, 0.16, 0)); reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], t, open ? f.x !== undefined && V().set(right.x * q, 0, right.z * q) : V().set(0, 1, 0)); }
@@ -103,4 +116,4 @@ class Actor {
     this.chute.visible = open; this.chute.position.set(pos.x, pos.y, pos.z); this.chute.rotation.y = p.yaw;
   }
 }
-Actor.prototype.dispose = function () { this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };
+Actor.prototype.dispose = function () { for (const g of this.backs || []) g?.removeFromParent(); this.scarf?.dispose(); this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };
