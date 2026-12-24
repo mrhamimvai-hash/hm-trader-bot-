@@ -118,6 +118,7 @@ function buildBlock(w, h) {
   wall('f', hx, (a, b, y0, y1) => b > a && put((a + b) / 2, hz - T, (b - a) / 2, T, y0, y1)); wall('b', hx, (a, b, y0, y1) => b > a && put((a + b) / 2, -hz + T, (b - a) / 2, T, y0, y1));
   wall('l', hz - 2 * T, (a, b, y0, y1) => b > a && put(-hx + T, (a + b) / 2, T, (b - a) / 2, y0, y1)); wall('r', hz - 2 * T, (a, b, y0, y1) => b > a && put(hx - T, (a + b) / 2, T, (b - a) / 2, y0, y1));
   for (const x of h.inner || []) { const l = hz - 2 * T, g = 0.75, q = -l * 0.35; put(x, (-l + q - g) / 2, T, (q - g + l) / 2, -0.7, WH); put(x, (q + g + l) / 2, T, (l - q - g) / 2, -0.7, WH); put(x, q, T, g, 2.3, WH); }
+  h.windows = h.open.filter(o => !o.door).map(o => { const [lx, lz, nx, nz] = { f: [o.at, hz - T, 0, 1], b: [o.at, -hz + T, 0, -1], l: [-hx + T, o.at, -1, 0], r: [hx - T, o.at, 1, 0] }[o.side]; return { ...h.at(lx, lz), y: h.y + 1, nx: nx * c + nz * s, nz: -nx * s + nz * c, w: o.w }; });
   put(0, 0, hx + 0.12, hz + 0.12, WH, WH + 0.18, 'roof'); h.top = WH + 0.18; if (F > 1) { h.top = WH + 0.18 + (F - 1) * FLOOR; put(0, 0, hx, hz, WH + 0.18, h.top, 'upper'); }
   const Y = h.top, R = 0.85; if (h.style === 'factory') return door();
   put(0, hz - 0.1, hx, 0.1, Y, Y + R, 'parapet'); put(0, -hz + 0.1, hx, 0.1, Y, Y + R, 'parapet'); put(-hx + 0.1, 0, 0.1, hz - 0.2, Y, Y + R, 'parapet'); if (h.ladder) put(hx - 0.1, 0.55, 0.1, hz - 0.75, Y, Y + R, 'parapet'); else put(hx - 0.1, 0, 0.1, hz - 0.2, Y, Y + R, 'parapet');

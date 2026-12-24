@@ -94,7 +94,7 @@ function buildings(scene, world, tex, quality) {
   for (const h of world.houses) {
     if (h.open) continue; const { hx, hz } = h; parts.concrete.push(at(box(hx * 2 + 0.5, 0.5, hz * 2 + 0.5, 2.6, h.style === 'tin' ? 0xa98a68 : 0xffffff), h, 0, -0.21, 0)); // plinth
     const frame = (x, z, w, hh, y, ry) => { for (const q of [-1, 1]) parts.planks.push(at(box(0.09, hh, 0.36, 1.4, 0xb58e62), h, x + (ry ? 0 : q * w), y, z + (ry ? q * w : 0), 0, ry)); for (const q of [-1, 1]) if (hh < 2 || q > 0) parts.planks.push(at(box(ry ? 0.36 : w * 2, 0.09, ry ? w * 2 : 0.36, 1.4, 0xb58e62), h, x, y + (q * hh) / 2, z)); };
-    frame(0, hz, 0.75, 2.15, 1.08, 0); frame(0, -hz, 0.65, 1, 1.5, 0); for (const q of [-1, 1]) { frame(q * (hx - 0.14), 0, 0.65, 1, 1.5, Math.PI / 2); parts.planks.push(at(box(0.05, 0.05, 1.3, 1), h, q * (hx - 0.14), 1.5, 0)); }
+    frame(0, hz, 0.75, 2.15, 1.08, 0); frame(0, -hz, 0.65, 1, 1.5, 0); for (const q of [-1, 1]) { frame(q * (hx - 0.14), 0, 0.65, 1, 1.5, Math.PI / 2); for (const e of [-1, 1]) parts.planks.push(at(box(0.045, 1, 0.5, 1.4, h.tint > 0.5 ? 0x4f8a78 : 0x9b6a48), h, q * (hx + 0.05), 1.5, e * 0.97)); }
     parts.planks.push(at(box(0.72, 2.05, 0.05, 1.5, h.tint > 0.5 ? 0x4f8a78 : 0x9b6a48), h, -1.05, 1.05, hz + 0.42, 0, -1.15)); // open door leaf
     if (h.style === 'tin') { // gable roof
       const rise = 1.45, over = 0.75, run = hz + over, L = Math.hypot(run, rise), a = Math.atan2(rise, run), red = h.tint > 0.55;

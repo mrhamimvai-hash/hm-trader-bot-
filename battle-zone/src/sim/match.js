@@ -6,7 +6,7 @@ import { placeCars, putCar, stepCars, carNear, carOf, enter, leave, hurtCar } fr
 import { stepDrops, callDrop, dropNear, openDrop } from './drops.js';
 
 export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
-const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175;
+const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, VAULT = 0.62;
 export const HELP_TIME = 4;
 
 export const eyeH = p => (p.down ? 0.6 : p.prone ? 0.42 : p.crouch ? 1.05 : 1.5);
@@ -22,6 +22,7 @@ export const weaponOf = p => WEAPONS[p.weapons[p.cur]?.id || 'fist'];
 export function cameraOf(m, p, yaw = p.yaw, pitch = p.pitch, ads = p.ads) {
   const f = forward(yaw, pitch), rx = Math.cos(yaw), rz = -Math.sin(yaw);
   const px = p.x, py = p.y + (p.prone ? 0.78 : eyeH(p) + 0.15), pz = p.z, side = ads ? 0.48 : 0.56, back = ads ? 1.7 : 3.15;
+  if (ads && weaponOf(p).scope) return { x: px, y: py, z: pz, d: 0, f }; // through a scope one looks from the gun itself, not from behind the shoulder
   let vx = rx * side - f.x * back, vy = -f.y * back + 0.12, vz = rz * side - f.z * back;
   const L = Math.hypot(vx, vy, vz); vx /= L; vy /= L; vz /= L;
   const h = m.world.raycast(px, py, pz, vx, vy, vz, L + 0.25), d = Math.max(0.25, Math.min(L, h.t - 0.25));
@@ -41,7 +42,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
   if (mode === 'training') bots = 8;
   for (let i = 0; i <= bots; i++) m.players.push({
     id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
-    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, ads: false, grounded: true,
+    x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, vault: null, ads: false, grounded: true,
     weapons: [null, null], cur: 0, medkits: 1, walls: 2, kills: 0, dealt: 0, place: 0,
     skillT: 0, skillCd: 0, shield: 0, revealed: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
   });
@@ -103,6 +104,21 @@ const swayInput = (m, p) => (p.sway ? { mx: Math.sin(m.time * 1.3 + p.id) > 0 ? 
 function revive(m, p) { p.alive = true; p.hp = MAX_HP; p.armor = 0; place(m, p, p.home.x, p.home.z); m.events.push({ t: 'revive', id: p.id }); }
 function breakWall(m, w) { m.walls.splice(m.walls.indexOf(w), 1); m.world.remove(w.obs); m.events.push({ t: 'wallgone', wall: w }); }
 
+/** the window that a jump would go through now: in reach, and in the way one looks or runs */
+export function windowNear(m, p, dx = -Math.sin(p.yaw), dz = -Math.cos(p.yaw)) {
+  let best = null, bd = 1.35; for (const h of m.world.houses) { if (!h.windows || Math.abs(h.x - p.x) > 24 || Math.abs(h.z - p.z) > 24) continue; for (const q of h.windows) { const x = p.x - q.x, z = p.z - q.z, d = x * q.nx + z * q.nz, off = Math.abs(x * q.nz - z * q.nx), far = Math.abs(d); if (far >= bd || off > q.w + 0.45 || q.y - p.y > 1.9 || q.y - p.y < 0.3 || (dx * q.nx + dz * q.nz) * -Math.sign(d) < 0.55) continue; best = q; bd = far; } } return best;
+}
+/** where a climb through a window comes down; null when something stands in the way there */
+function landing(m, p, q) {
+  const s = -Math.sign((p.x - q.x) * q.nx + (p.z - q.z) * q.nz) || 1, room = Math.max(0, q.w - 0.4), at = clamp((p.x - q.x) * q.nz - (p.z - q.z) * q.nx, -room, room);
+  for (const along of [at, 0, -room, room]) for (const up of [-0.5, 0.35]) for (const d of [0.8, 0.62, 1.05]) { // the floor, or a crate that stands there
+    const sill = { x: q.x + q.nz * along, z: q.z - q.nx * along }, x = sill.x + q.nx * s * d, z = sill.z + q.nz * s * d, y = m.world.groundAt(x, z, q.y + up), t = { x, z, y }; m.world.collide(t, RADIUS - 0.02, BODY); if (Math.hypot(t.x - x, t.z - z) < 0.03 && m.world.ceilingAt(x, z, y) > y + BODY) return { x, z, y, sill, dir: { x: q.nx * s, z: q.nz * s } };
+  } return null;
+}
+function climb(m, p, dt) {
+  const v = p.vault, k = (v.t = Math.min(1, v.t + dt / VAULT)), e = k * k * (3 - 2 * k), a = e < 0.5 ? e * 2 : e * 2 - 1, [f, g] = e < 0.5 ? [v.from, v.sill] : [v.sill, v.to]; p.x = f.x + (g.x - f.x) * a; p.z = f.z + (g.z - f.z) * a; const y0 = f.y ?? v.y, y1 = g.y ?? v.y; p.y = y0 + (y1 - y0) * (e < 0.5 ? 1 - (1 - a) ** 2 : a * a);
+  p.vx = v.dir.x * 3; p.vz = v.dir.z * 3; p.vy = JUMP * (1 - 2 * k); p.crouch = p.ads = p.prone = false; if (k < 1) return; p.vault = null; p.y = v.to.y; p.vy = 0; p.grounded = true; m.events.push({ t: 'land', id: p.id });
+}
 function stepPlayer(m, p, inp, dt) {
   if (inp.yaw !== undefined) p.yaw = inp.yaw;
   if (inp.pitch !== undefined) p.pitch = clamp(inp.pitch, -1.35, 1.35);
@@ -115,6 +131,7 @@ function stepPlayer(m, p, inp, dt) {
   if (p.state !== 'ground' && p.state !== 'car') return fall(m, p, wx, wz, dt);
 
   if (p.down) return crawl(m, p, wx, wz, dt);
+  if (p.vault) return climb(m, p, dt);
   // ---- actions
   if (inp.pickup && use(m, p)) inp = { ...inp, pickup: false };
   help(m, p, inp, dt); const car = carOf(m, p), driving = car?.seats[0] === p.id; if (car) inp = { ...inp, wall: false, crouch: true, ...(driving && { fire: false, ads: false }) }; if (driving) car.inp = { mx, mz, brake: !!(inp.brake || inp.jump) };
@@ -144,6 +161,7 @@ function stepPlayer(m, p, inp, dt) {
   if (p.healT) speed *= 0.45; if (p.skillT > 0 && p.char === 'rudra') speed *= 1.5;
   if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
+  if (inp.jump && p.grounded) { const q = windowNear(m, p, ...(L > 0.3 ? [wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz)] : [])) || (L > 0.3 && windowNear(m, p)), to = q && landing(m, p, q); if (to) { p.vault = { t: 0, from: { x: p.x, y: p.y, z: p.z }, sill: to.sill, to, y: q.y + 0.04, dir: to.dir }; p.grounded = false; p.reloadT = p.healT = 0; m.events.push({ t: 'hop', id: p.id }); return climb(m, p, dt); } }
   if (inp.jump && p.grounded) { p.vy = JUMP; p.grounded = false; m.events.push({ t: 'hop', id: p.id }); }
   p.x += p.vx * dt; p.z += p.vz * dt;
   m.world.keep(p);
@@ -244,7 +262,7 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
 }
 const DOWN_HP = 100, BLEED = 2.6;
 function knock(m, p, by, w, head) {
-  leave(m, p); Object.assign(p, { down: true, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
+  leave(m, p); Object.assign(p, { down: true, vault: null, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, shield: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
 }
 function crawl(m, p, wx, wz, dt) {
   const k = Math.min(1, dt * 8), held = m.players.some(q => q.helpId === p.id); p.crouch = true; p.vx += (wx * (held ? 0 : 1.2) - p.vx) * k; p.vz += (wz * (held ? 0 : 1.2) - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; m.world.collide(p, RADIUS, 1); p.y = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));

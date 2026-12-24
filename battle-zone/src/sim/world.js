@@ -77,6 +77,7 @@ export function buildHouse(w, h) {
   const b = (hx - W) / 2; put(-W - b, -hz, b, T, -0.6, WALL_H); put(W + b, -hz, b, T, -0.6, WALL_H); put(0, -hz, W, T, -0.6, 1); put(0, -hz, W, T, 2, WALL_H);
   const sd = (hz - T - W) / 2;
   for (const q of [-1, 1]) { put(q * (hx - T), -W - sd, T, sd, -0.6, WALL_H); put(q * (hx - T), W + sd, T, sd, -0.6, WALL_H); put(q * (hx - T), 0, T, W, -0.6, 1); put(q * (hx - T), 0, T, W, 2, WALL_H); }
+  h.windows = [...(h.style === 'brick' ? [] : [[0, -hz, 0, -1]]), [T - hx, 0, -1, 0], [hx - T, 0, 1, 0]].map(([lx, lz, nx, nz]) => ({ x: h.x + lx * c + lz * s, z: h.z - lx * s + lz * c, y: h.y + 1, nx: nx * c + nz * s, nz: -nx * s + nz * c, w: W }));
   put(0, 0, hx + (h.style === 'brick' ? 0.15 : 0.45), hz + (h.style === 'brick' ? 0.15 : 0.5), WALL_H, WALL_H + 0.16, 'roof');
   if (h.style === 'brick') {
     for (const q of [-1, 1]) put(q * hx, 0, 0.12, hz + 0.15, WALL_H + 0.16, WALL_H + 0.95, 'parapet');

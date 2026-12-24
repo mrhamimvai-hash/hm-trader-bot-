@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { forward } from '../sim/match.js';
 import { KINDS } from '../sim/cars.js';
 import { makeGun } from './guns.js';
-import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js';
+import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js';
 
-const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26;
+const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26, FQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
 
 export class Actors {
   /** `near`: how far, in metres, a person keeps every detail */
@@ -18,13 +18,15 @@ export class Actors {
   clear() { this.skip.clear(); for (const a of this.list.values()) a.dispose(); this.list.clear(); }
 }
 
+/** points along a gun that must stay outside the body: height, length, room around it */
+const CLEAR = [[0.02, 0.33, 0.06], [0.03, 0.2, 0.05], [0, 0.02, 0.07], [-0.13, -0.18, 0.05], [0, -0.3, 0.075]];
 const CANOPY = new THREE.SphereGeometry(2.3, 20, 8, 0, Math.PI * 2, 0, Math.PI * 0.42).scale(1.25, 0.8, 0.8);
 { const p = CANOPY.attributes.position, c = new Float32Array(p.count * 3), u = CANOPY.attributes.uv; for (let i = 0; i < p.count; i++) { const g = Math.floor(u.getX(i) * 10 + 0.01) % 2; c.set(g ? [0.02, 0.03, 0.02] : [0.05, 0.42, 0.1], i * 3); } CANOPY.setAttribute('color', new THREE.BufferAttribute(c, 3)); }
 
 class Actor {
   constructor(scene, kit) {
     this.scene = scene; const h = makeHuman(kit.mesh, kit.rig, kit.material); this.lods = kit.mesh.lods; this.root = h.root; this.root.rotation.order = 'YXZ'; scene.add(this.root); this.bones = h.bones; this.mesh = h.mesh; this.guns = {}; this.aim = 0; this.kick = 0; this.gone = 0; this.swingT = 0;
-    this.gait = new Gait(this.root, this.bones, makeClips(kit.mesh, kit.rig)); this.near = true; this.muzzle = V(); this.gait.play('Idle_Neutral', 0);
+    this.shape = new Shape(kit.mesh, h.mesh.skeleton, h.bones); this.gait = new Gait(this.root, this.bones, makeClips(kit.mesh, kit.rig), this.shape); this.near = true; this.muzzle = V(); this.gait.play('Idle_Neutral', 0);
   }
   detail(i) { if (this.mesh.geometry !== this.lods[i]) this.mesh.geometry = this.lods[i]; }
   punch() { this.gait.now?.stop(); this.gait.now = null; this.gait.play('Punch_Right', 0.05); this.swingT = 0.45; }
@@ -42,9 +44,9 @@ class Actor {
       r.position.set(pos.x, pos.y, pos.z); if (p.down) r.position.set(pos.x - f.x * 0.75 * k, pos.y + 0.2 * k, pos.z - f.z * 0.75 * k); r.rotation.set(this.lean, this.yaw, 0); g.quiet(); g.play('Idle_Neutral'); g.mix(dt); r.updateMatrixWorld(true); if (p.down) { if (this.chute) this.chute.visible = false; this.crawl(pos, f, time, speed); } else this.sky(p, pos, f); return;
     }
     if (this.chute) this.chute.visible = false; this.lean = 0;
-    const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || p.crouch || (!show && speed < 0.6)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
-    g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : gun ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
-    if (gun) { this.aim += ((ready && !busy ? 1 : 0) - this.aim) * Math.min(1, dt * 12); const chest = g.chestYaw() + (show ? 0 : 0.12); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 || p.crouch ? 1.15 : 0.8);
+    const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || (p.crouch && !show)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
+    g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : ready ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
+    if (gun) { this.raise(ready && !busy, dt); const b = this.bones, across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 ? 1.5 : p.crouch ? 1.1 : 0.6);
   }
   /** knocked down: on the belly, pulling forward with the arms */
   crawl(pos, f, time, speed) {
@@ -61,7 +63,7 @@ class Actor {
       const foot = b['Foot' + s], turn = foot.getWorldQuaternion(new THREE.Quaternion()).premultiply(new THREE.Quaternion().setFromAxisAngle(right, back)), at = bike ? L(q * 0.2, seat ? 0.5 : 0.41, seat ? 0.62 : 0.24) : low ? L(sx + q * 0.11, 0.24, zs - 0.8) : V().copy(o).addScaledVector(f, seat > 1 ? 0.42 : 0.5).addScaledVector(right, q * 0.13).add(T1.set(0, 0.1, 0)), out = bike ? 0.35 : 0.15;
       reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, V().set(f.x + right.x * q * out, bike ? 0.6 : 1, f.z + right.z * q * out).normalize()); foot.quaternion.copy(b['LowerLeg' + s].getWorldQuaternion(Q2).invert().multiply(turn)); foot.updateMatrixWorld(true);
     }
-    if (gun) { const busy = p.reloadT > 0 || p.healT > 0, ready = (p.ads || time - p.lastShot < 1.6) && !busy; this.aim += ((ready ? 1 : 0) - this.aim) * Math.min(1, dt * 12); return this.holdGun(p, gun, dt, time, ahead, busy); }
+    if (gun) { const busy = p.reloadT > 0 || p.healT > 0, ready = (p.ads || time - p.lastShot < 1.6) && !busy; this.raise(ready, dt); return this.holdGun(p, gun, dt, time, ahead, busy); }
     for (const [s, q] of [['R', 1], ['L', -1]]) {
       const at = bike ? (seat ? L(q * 0.17, 0.98, 0.36) : L(q * 0.315, 1.115, -0.165)) : seat ? V().copy(o).add(T1.set(0, 0.5, 0)).addScaledVector(f, 0.3).addScaledVector(right, q * 0.14) : low ? L(sx + q * 0.16, 0.76, zs - 0.4) : wheel.localToWorld(V().set(q * 0.17, 0.05, 0.05));
       reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], bike ? at : at.addScaledVector(f, -0.05), V().set(right.x * q * 0.6, -1, right.z * q * 0.6).normalize()); for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 2; i < 4; i++) { const w = b[`${n}${i}${s}`]; if (w) w.rotation.x = seat ? 0.4 : 1.1; }
@@ -71,16 +73,26 @@ class Actor {
   holdGun(p, gun, dt, time, f, busy) {
     const b = this.bones, seated = p.state === 'car'; this.kick = Math.max(0, this.kick - dt * 9);
     const chest = T1.setFromMatrixPosition(b.Chest.matrixWorld).clone(), right = V().set(-f.z, 0, f.x), a = this.aim, dir = forward(p.yaw, p.pitch), look = V().set(dir.x, dir.y, dir.z);
-    const rest = seated ? V().copy(f).multiplyScalar(0.5).addScaledVector(right, -0.22).add(T2.set(0, 1, 0)).normalize() : V().copy(f).multiplyScalar(0.62).addScaledVector(right, -0.72).add(T2.set(0, busy ? 0.1 : -0.3, 0)).normalize(); look.lerp(rest, 1 - a).normalize();
+    // carried: across the front, the stock by the right shoulder and the barrel down to the left; at a run flatter and swinging with the steps
+    const g = this.gait, run = seated ? 0 : g.quick * (1 - g.air), beat = seated ? 0 : (g.sway = Math.max(-1, Math.min(1, V().setFromMatrixPosition(b.FootL.matrixWorld).sub(T2.setFromMatrixPosition(b.FootR.matrixWorld)).dot(f) / 0.9))) * g.move;
+    const rest = seated ? V().copy(f).multiplyScalar(0.5).addScaledVector(right, -0.22).add(T2.set(0, 1, 0)).normalize() : V().copy(f).multiplyScalar(0.27 + beat * 0.08 * run).addScaledVector(right, -0.86).add(T2.set(0, busy ? 0.5 : 0.42 + beat * 0.08 * run, 0)).normalize(); look.lerp(rest, 1 - a).normalize();
     const x = V().crossVectors(look, T2.set(0, 1, 0)).normalize(), y = V().crossVectors(x, look), z = look.clone().negate(); M1.makeBasis(x, y, z); gun.quaternion.setFromRotationMatrix(M1);
-    gun.position.copy(chest).addScaledVector(right, 0.13 + (1 - a) * 0.05).addScaledVector(look, 0.17 * a + 0.13 - this.kick * 0.06).add(T2.set(0, 0.19 * a - (1 - a) * 0.06, 0)); gun.updateMatrixWorld(true);
-    const grip = V().copy(gun.position).addScaledVector(look, -0.07).addScaledVector(y, -0.05), down = V().set(right.x * 0.55, -1, right.z * 0.55).normalize(); reach(b.UpperArmR, b.LowerArmR, b.WristR, grip, down);
-    const fore = p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone(); fore.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.06).addScaledVector(y, -0.045).addScaledVector(right, -0.03); const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)); if (p.reloadT <= 0) for (let i = 0; i < 12 && sh.distanceTo(fore) > arm * 0.97; i++) fore.addScaledVector(look, -0.025); reach(b.UpperArmL, b.LowerArmL, b.WristL, fore, V().set(-right.x * 0.7, -1, -right.z * 0.7).normalize());
+    gun.position.copy(chest).addScaledVector(right, 0.13 + (1 - a) * (0.03 + beat * 0.035 * run)).addScaledVector(look, 0.17 * a + 0.13 * a - this.kick * 0.06).addScaledVector(f, 0.2 * (1 - a)).add(T2.set(0, 0.19 * a - (1 - a) * (0.14 - Math.abs(beat) * 0.025 * run), 0));
+    // nothing of the gun goes through the jacket: it is moved forward until it is free
+    this.shape.pose(); if (!seated) for (let i = 0; i < 3; i++) { gun.updateMatrixWorld(true); let most = 0; for (const [gy, gz, gr] of a > 0.5 ? CLEAR.slice(2) : CLEAR) { const d = this.shape.push(T1.set(0, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (most < 0.003) break; gun.position.addScaledVector(f, most); } gun.updateMatrixWorld(true);
+    const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)), under = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.06).addScaledVector(y, -0.045).addScaledVector(right, -0.03);
+    const fore = under(p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone());
+    if (p.reloadT <= 0 && !seated) for (let i = 0; i < 3; i++) { const lack = sh.distanceTo(fore) - arm * 0.93; if (lack <= 0 || a > 0.98) break; const to = V().subVectors(sh, fore); to.addScaledVector(f, -to.dot(f)).normalize().multiplyScalar(Math.min(0.12, lack * 1.4) * (1 - a)); gun.position.add(to); fore.add(to); } gun.updateMatrixWorld(true); // a thick vest pushes the gun away: bring it up to the left hand
+    if (p.reloadT <= 0) { const along = T1.subVectors(fore, sh).dot(look), off = Math.sqrt(Math.max(0, T1.lengthSq() - along * along)), free = arm * 0.97, back = off < free ? along - Math.sqrt(free * free - off * off) : along; if (back > 0) fore.addScaledVector(look, -Math.min(back, 0.3)); }
+    const grip = V().copy(gun.position).addScaledVector(look, -0.07).addScaledVector(y, -0.05), down = V().set(right.x * 1.1, -1, right.z * 1.1).normalize(); g.limb('R', grip, down, false); g.limb('L', fore, V().set(-right.x, -1, -right.z).normalize(), false);
     // palms on the gun: the right hand points along the barrel, the left one lies under the fore-end
     hand(b, 'R', V().copy(look).addScaledVector(y, 0.12), V().copy(y)); if (p.reloadT <= 0) hand(b, 'L', V().copy(look).addScaledVector(right, 0.35).addScaledVector(y, 0.25), V().copy(right).addScaledVector(y, 0.5)); this.curl(1.1);
     this.muzzle.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
   }
-  curl(x) { for (const s of 'LR') for (const n of ['Index', 'Middle', 'Ring', 'Pinky']) for (let i = 2; i < 4; i++) { const o = this.bones[`${n}${i}${s}`]; if (o) o.rotation.x = x; } }
+  /** the gun goes up to the shoulder and down again with a soft start and a soft end */
+  raise(on, dt) { const k = (this.aimT = Math.max(0, Math.min(1, (this.aimT || 0) + (on ? dt / 0.2 : -dt / 0.3)))); this.aim = k * k * (3 - 2 * k); }
+  /** close the hands: 0 flat, 1 a fist */
+  curl(x) { const D = (this.digits ||= Object.entries(this.bones).filter(([n]) => /^(Index|Middle|Ring|Pinky)[123][LR]$/.test(n)).map(([n, o]) => [o, +n.at(-2), o.quaternion.clone()])); for (const [o, i, q] of D) if (i === 1) o.quaternion.copy(q).multiply(FQ.setFromAxisAngle(XA, x * 0.75)); else o.rotation.set(x, 0, 0); }
   sky(p, pos, f) {
     const b = this.bones, right = V().set(-f.z, 0, f.x), open = p.state === 'chute';
     for (const [s, q] of [['R', 1], ['L', -1]]) { const sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), t = open ? sh.clone().addScaledVector(right, q * 0.16).add(T2.set(0, 0.5, 0)) : sh.clone().addScaledVector(right, q * 0.42).addScaledVector(f, 0.2).add(T2.set(0, 0.16, 0)); reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], t, open ? f.x !== undefined && V().set(right.x * q, 0, right.z * q) : V().set(0, 1, 0)); }
