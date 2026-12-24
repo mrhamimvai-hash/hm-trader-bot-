@@ -50,7 +50,7 @@ export class Stage {
     if (!this.hero) return; if ((this.push -= dt) < 0) { this.turn = Math.atan2(Math.sin(this.turn), Math.cos(this.turn)); this.turn *= Math.exp(-dt * 3); } this.hero.p.yaw = Math.PI - 0.12 + this.turn; this.hero.update(this.hero.p, this.hero.p, dt, time); if (!this.front) return;
     const { m, side, views, ready } = this.front.userData, a = Math.atan2(Math.sin(this.turn), Math.cos(this.turn)); let see = facing(a);
     if (views.list) { const i = viewAt(a, views.list.length), t = views.get(i, this.turn < this.last ? -1 : 1); this.last = this.turn; if (t && t !== side.material.map) { const v = views.list[i]; if (!side.material.map) side.material.needsUpdate = true; side.material.map = views.shown = t; side.position.set(v.left, v.bottom, 0); side.scale.set(v.w, v.h, 1); } }
-    side.visible = !!side.material.map && see < 1; if (!side.material.map) see = 1; m.visible = ready && see > 0; m.material.opacity = see;
+    side.visible = !!side.material.map && see < 1; if (!side.material.map) see = 1; m.visible = !!ready && see > 0; m.material.opacity = see;
   }
   dispose() { this.hero?.dispose(); this.hero = null; this.unseen?.dispose(); for (const c of Object.values(this.cards || {})) { const { m, side, views } = c.userData; c.removeFromParent(); views.dispose(); for (const o of [m, side]) { o.geometry.dispose(); if (o === m) o.material.map?.dispose(); o.material.dispose(); } } this.cards = this.unseen = this.front = null; }
 }

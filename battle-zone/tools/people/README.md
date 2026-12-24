@@ -10,3 +10,4 @@ The scripts look for `concept/<name>-<view>-cut.png` (the pictures as PNG) and `
 4. `card.py <name> <dir> public/humans/<name>_front.webp`: the front photograph cut out with soft hair, for the lobby (`src/view/stage.js`, sizes in `FRONT`).
 5. `legs.py <name> <in.bin> <out.bin> [<in_front.webp> <out_front.webp>]`: fills the legs so that they fit the body; the lobby photograph gets the same width. Run it once on the result of step 3 (for Neel after `waist.py`), not twice.
 6. `soles.py`: black soles for Neel, on the model and the photograph. Last step.
+7. The lobby's turning views: an eight-second turntable clip from the front photograph (vidIQ, MiniMax H3, finished in 1080p), its frames in `f/<name>/`, person masks from `rembg` (birefnet-general-lite) in `seg/<name>/`, then `turncut.py <name>` and `turnpack.py <name> <dir> public/humans/<name>_turn.bin`.
