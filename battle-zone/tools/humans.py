@@ -188,7 +188,7 @@ def write(name, h, b, at):
         part = np.concatenate([np.full(len(p), i) for i, p in enumerate(b.P)]); size = np.where(W[:, NAMES.index('Head')] > .5, cell * fine, cell)[:, None]; key = np.concatenate([np.floor(P / size), part[:, None]], 1); _, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True); q = first[inv.ravel()][I]
         q = q[(q[:, 0] != q[:, 1]) & (q[:, 1] != q[:, 2]) & (q[:, 0] != q[:, 2])]; s = np.sort(q, 1); _, i = np.unique(s, axis=0, return_index=True); return q[i]
     L = [I, lod(.026, .45), lod(.05, .6)]; lo, hi = P.min(0), P.max(0)
-    A = [('position', np.round((P - lo) / (hi - lo) * 65535).astype('<u2')), ('uv', np.round(U * 65535).astype('<u2')), ('normal', np.round(N * 127).astype('i1')), ('skinIndex', top.astype('u1')), ('skinWeight', w8.astype('u1')), ('rough', np.round(K * 255).astype('u1'))] + [(f'index{i}', x.astype('<u2')) for i, x in enumerate(L)]
+    A = [('position', np.round((P - lo) / (hi - lo) * 65535).astype('<u2')), ('uv', np.round(U * 65535).astype('<u2')), ('normal', np.round(N * 127).astype('i1')), ('skinIndex', top.astype('u1')), ('skinWeight', w8.astype('u1')), ('rough', np.round(K * 255).astype('u1'))] + ([('ao', np.round(np.clip(b.ao, .02, 1) * 255).astype('u1'))] if hasattr(b, 'ao') else []) + [(f'index{i}', x.astype('<u2')) for i, x in enumerate(L)]
     raw = b''; meta = dict(count=len(P), lo=lo.tolist(), hi=hi.tolist(), bones=[[n, B[n][0], *J[n]] for n in NAMES], arrays=[])
     for n, x in A: raw += b'\0' * (-len(raw) % 4); meta['arrays'].append([n, x.dtype.str[1:], len(raw), x.size]); raw += x.tobytes()
     assert len(P) < 65536; j = json.dumps(meta, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4); os.makedirs(OUT, exist_ok=True)

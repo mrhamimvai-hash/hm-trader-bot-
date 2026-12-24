@@ -7,7 +7,7 @@ function open(buf) { const v = new DataView(buf), n = v.getUint32(4, true); retu
 export function readHuman(buf) {
   const { meta, at } = open(buf), a = {}; for (const [n, t, o, c] of meta.arrays) a[n] = new TYPE[t](buf, at + o, c);
   const P = new Float32Array(meta.count * 3); for (let i = 0; i < P.length; i++) P[i] = meta.lo[i % 3] + (a.position[i] / 65535) * (meta.hi[i % 3] - meta.lo[i % 3]);
-  const at3 = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(a.normal, 3, true), uv: new THREE.BufferAttribute(a.uv, 2, true), skinIndex: new THREE.BufferAttribute(a.skinIndex, 4), skinWeight: new THREE.BufferAttribute(a.skinWeight, 4, true), rough: new THREE.BufferAttribute(a.rough, 1, true) };
+  const at3 = { position: new THREE.BufferAttribute(P, 3), normal: new THREE.BufferAttribute(a.normal, 3, true), uv: new THREE.BufferAttribute(a.uv, 2, true), skinIndex: new THREE.BufferAttribute(a.skinIndex, 4), skinWeight: new THREE.BufferAttribute(a.skinWeight, 4, true), rough: new THREE.BufferAttribute(a.rough, 1, true) }; if (a.ao) at3.ao = new THREE.BufferAttribute(a.ao, 1, true); // daylight, only in the newer people
   const lods = [0, 1, 2].map(i => { const g = new THREE.BufferGeometry(); for (const k in at3) g.setAttribute(k, at3[k]); g.setIndex(new THREE.BufferAttribute(a['index' + i], 1)); return g; });
   return { bones: meta.bones, lods };
 }
@@ -45,17 +45,21 @@ export function makeClips(human, rig) {
 }
 
 /** skin, cloth, hair and gear in one draw call; the roughness of each part travels with its vertices */
-export function humanMaterial(map, normalMap) {
-  const m = new THREE.MeshStandardMaterial({ map, normalMap, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1 });
+export function humanMaterial(map, normalMap, soft = false) {
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 1, alphaToCoverage: soft });
   m.onBeforeCompile = s => {
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough; varying float vR;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = rough;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;')
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float rough, ao; varying float vR, vL;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvR = rough; vL = ao;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vR, vL;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vR;')
       // light travels a little way through skin: the edge of a shadow on it is red, not grey
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
         float isSkin = 1. - smoothstep(.006, .012, abs(vR - .502));
         #if NUM_DIR_LIGHTS > 0
           float sN = dot(normal, directionalLights[0].direction); reflectedLight.directDiffuse += isSkin * diffuseColor.rgb * directionalLights[0].color * RECIPROCAL_PI * vec3(.17, .06, .035) * smoothstep(-.45, .1, sN) * (1. - smoothstep(.1, .6, sN));
-        #endif`);
+        #endif
+        if (vL > .001) { // corners get less of the sky; blood keeps the shade on skin warm; cloth is a little brighter along its edge
+          vec3 sky = mix(vec3(vL), pow(vec3(vL), vec3(.72, 1.08, 1.12)), isSkin); reflectedLight.indirectDiffuse *= sky; reflectedLight.indirectSpecular *= clamp(vL * 1.35 - .2, 0., 1.);
+          float isCloth = smoothstep(.70, .74, vR), rim = pow(1. - clamp(dot(normal, normalize(vViewPosition)), 0., 1.), 3.); reflectedLight.indirectDiffuse += isCloth * rim * vL * diffuseColor.rgb * .35;
+        }`);
   };
   return m;
 }
