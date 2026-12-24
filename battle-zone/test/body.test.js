@@ -38,3 +38,8 @@ test('in the lobby nobody moves at all', () => { for (const id of IDS) { let was
 test('in the lobby the two from the photographs stand as in their picture: feet apart, arms a little out, empty hands', () => {
   for (const id of ['shuvro', 'neel']) go({ id, gun: 'ar', show: true, every: 60, each(a) { for (const n of ['WristL', 'WristR', 'FootL', 'FootR', 'Head']) { const b = people[id].mesh.bones.find(x => x[0] === n)[2], q = a.root.worldToLocal(at(a, n)); assert.ok(q.distanceTo(V().fromArray(b)) < 0.002, `${id} ${n}`); } assert.ok(!Object.values(a.guns).some(g => g.visible)); } });
 });
+/** the foot of a runner, metres: how high the ankle comes, how far behind and before the waist it goes, and how far the toes ever point back up (degrees past straight down) */
+function stride(o) { const m = { high: 0, back: 0, front: 0, over: -90, out: 0 }; go({ ...o, every: 1, time: 3, warm: 1.2, each(a, p) { const w = at(a, 'Body'); for (const s of 'LR') { const f = at(a, 'Foot' + s), t = at(a, 'PT' + s).sub(f); m.high = Math.max(m.high, f.y - p.y); m.back = Math.max(m.back, f.z - w.z); m.front = Math.max(m.front, w.z - f.z); m.out = Math.max(m.out, Math.abs(f.x - w.x)); m.over = Math.max(m.over, Math.atan2(t.z, -t.y) * 57.3); } } }); return m; }
+for (const id of ['rudra', 'shuvro', 'neel']) for (const gun of [null, 'ar']) test(`${id}: a runner's heel stays below the knee as in the video${gun ? ', with a gun' : ''}`, () => {
+  const m = stride({ id, gun, speed: 6.6 }), got = Object.entries(m).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', '); assert.ok(m.high > 0.3 && m.high < 0.48, got); assert.ok(m.back < 0.66 && m.back > 0.4, got); assert.ok(m.front > 0.25 && m.front < 0.55, got); assert.ok(m.out < 0.2, got); assert.ok(m.over < 25, got);
+});

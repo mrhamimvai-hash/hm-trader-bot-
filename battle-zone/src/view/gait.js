@@ -23,6 +23,8 @@ export function reach(upper, lower, end, target, pole) {
 }
 const FWD = ['Walk', 'Jog', 'Run', 'Sprint'], BACK = ['WalkBack', 'JogBack'], AIR = ['Jump', 'Leap'], HIP = 0.95, TAKEOFF = 7, CYCLES = 1.92, DEG = Math.PI / 180; // CYCLES: double steps a second at full speed, quick and light
 const TRUNK = ['Body', 'Hips', 'Abdomen', 'Torso', 'Chest', 'Neck', 'Head', 'ShoulderL', 'ShoulderR'], WAIST = V();
+/** x up to `from`, then ever slower towards `to` */
+const cap = (x, from, to) => x <= from ? x : from + (to - from) * (1 - Math.exp(-(x - from) / (to - from)));
 const smooth = x => x * x * (3 - 2 * x);
 
 export class Gait {
@@ -46,7 +48,7 @@ export class Gait {
   mix(dt) { if (!this.first) for (const [o, q, v] of this.saved) { o.quaternion.copy(q); o.position.copy(v); } this.first = false; this.mixer.update(dt); for (const [o, q, v] of this.saved) { q.copy(o.quaternion); v.copy(o.position); } }
   /** arms and legs do the work: waist, back and shoulders stay as they are at rest, whatever the recording does. Where the legs of the recording are is kept for `legs` */
   firm(punch, dt) {
-    const b = this.b, raw = (this.raw ||= {}); for (const s of 'LR') { const f = b['Foot' + s], k = (raw[s] ||= { at: V(), toe: V(), turn: new THREE.Quaternion(), pole: V() }); k.at.setFromMatrixPosition(f.matrixWorld); k.toe.setFromMatrixPosition(b['PT' + s].matrixWorld).sub(k.at); f.getWorldQuaternion(k.turn); k.pole.copy(this.knee[s]).applyQuaternion(b['UpperLeg' + s].getWorldQuaternion(Q1)); }
+    const b = this.b, raw = (this.raw ||= {}); for (const s of 'LR') { const f = b['Foot' + s], k = (raw[s] ||= { at: V(), toe: V(), turn: new THREE.Quaternion(), bend: new THREE.Quaternion(), pole: V() }); k.bend.copy(f.quaternion); k.at.setFromMatrixPosition(f.matrixWorld); k.toe.setFromMatrixPosition(b['PT' + s].matrixWorld).sub(k.at); f.getWorldQuaternion(k.turn); k.pole.copy(this.knee[s]).applyQuaternion(b['UpperLeg' + s].getWorldQuaternion(Q1)); }
     this.loose += ((punch ? 1 : 0) - this.loose) * ease(12, dt); const k = (1 - this.loose) * (1 - this.air) * (1 - this.dive); if (k < 0.01) return;
     WAIST.copy(this.stand); WAIST.y -= 0.012 + 0.018 * this.move + 0.03 * this.quick; b.Body.position.lerp(WAIST, k); for (const [o, q] of this.rest) o.quaternion.slerp(q, k); this.root.updateMatrixWorld(true);
   }
@@ -98,10 +100,14 @@ export class Gait {
       const q = s === 'L' ? -1 : 1, ahead = (at.x - pos.x) * F.x + (at.z - pos.z) * F.z;
       if (stand > 0.02) { const o = 0.055 * stand * q; at.addScaledVector(R, o); turn.premultiply(Q1.setFromAxisAngle(UP, -q * (s === 'L' ? 6 : 16) * DEG * stand)); }
       if (kneel > 0.01) { const l = s === 'L' ? 0.27 : -0.3, side = q * (s === 'L' ? 0.15 : 0.13), x = pos.x + F.x * l + R.x * side, z = pos.z + F.z * l + R.z * side; at.x += (x - at.x) * kneel; at.z += (z - at.z) * kneel; if (s === 'R') { at.y += 0.075 * kneel; turn.premultiply(Q1.setFromAxisAngle(R, -52 * DEG * kneel)); pole.lerp(V().copy(F).addScaledVector(UP, -0.9), kneel); } else pole.lerp(V().copy(F).addScaledVector(R, -0.25).addScaledVector(UP, 0.6), kneel); }
-      if (this.quick > 0.02 && land > 0.05 && h > 0.05) { const e = this.quick * land * clamp((h - 0.05) / 0.15, 0, 1); at.y += h * 0.32 * e * (ahead < 0.1 ? 1 : 0.4); at.addScaledVector(R, -((at.x - pos.x) * R.x + (at.z - pos.z) * R.z) * 0.3 * e); } // the heel comes up high behind
+      const run = this.quick * land * (1 - this.crouch); let own = 0;
+      if (run > 0.02) { // a runner's feet stay low and near: the heel comes up behind to just below the knee, the toes hang down
+        const e = run * clamp((h - 0.05) / 0.15, 0, 1), y = at.y - pos.y, off = run * clamp((Math.min(h, raw.toe.y + at.y - pos.y - this.ball[s]) - 0.02) / 0.12, 0, 1); at.y += (cap(y, 0.28, 0.47) - y) * run; const back = -ahead; if (back > 0) at.addScaledVector(F, (back - cap(back, 0.3, 0.6)) * off);
+        at.addScaledVector(R, -((at.x - pos.x) * R.x + (at.z - pos.z) * R.z) * 0.3 * e); own = off;
+      }
       if (tuck > 0.01) { at.addScaledVector(F, -ahead * 0.42 * tuck); at.y += (ahead > 0 ? 0.3 : 0.2) * tuck; }
       if (this.dive > 0.01) { at.addScaledVector(F, (0.12 * q - ahead) * 0.7 * this.dive); at.y += (pos.y + 0.36 + 0.1 * q - at.y) * this.dive; }
-      at.y += up + f.g; feet.push({ s, foot, at, turn, pole, g: f.g });
+      at.y += up + f.g; feet.push({ s, foot, at, turn, pole, g: f.g, own, bend: raw.bend });
     }
     // the recorded runners bend far forward; here the back stays nearly upright, a little more forward the faster it goes
     const spine = V().setFromMatrixPosition(b.Neck.matrixWorld).sub(T1.setFromMatrixPosition(b.Body.matrixWorld)), bent = Math.atan2(spine.dot(F), spine.y) - this.root.rotation.x, pace = Math.hypot(p.vx, p.vz), want = (this.back ? 0 : 2 + clamp(pace - 1, 0, 5.6) * 1.9) * DEG; this.bent = this.bent === null || this.move < 0.05 ? bent : this.bent + (bent - this.bent) * ease(9, dt); this.upright += ((want - this.bent) * this.move * (1 - this.crouch) * land - this.upright) * ease(20, dt); const up = this.upright;
@@ -109,7 +115,12 @@ export class Gait {
     A.setFromMatrixPosition(b.Body.matrixWorld); A.y -= low; b.Body.position.copy(b.Body.parent.worldToLocal(A)); refresh(b.Body, 8); if (Math.abs(up) > 0.005) { spin(b.Body, Q1.setFromAxisAngle(R, -up * 0.55), 9); spin(b.Abdomen, Q1.setFromAxisAngle(R, -up * 0.45), 6); spin(b.Neck, Q1.setFromAxisAngle(R, up * 0.4), 2); spin(b.Head, Q1.setFromAxisAngle(R, up * 0.45), 1); } const f = T3.set(-Math.sin(this.hip + this.warp), 0.1, -Math.cos(this.hip + this.warp)).clone();
     if (this.dive > 0.01) { spin(b.Abdomen, Q1.setFromAxisAngle(R, -0.5 * this.dive), 6); spin(b.Neck, Q1.setFromAxisAngle(R, 0.55 * this.dive), 2); }
     if (this.crouch > 0.01) spin(b.Abdomen, Q1.setFromAxisAngle(T1.set(Math.cos(this.hip), 0, -Math.sin(this.hip)), -(0.22 + 0.2 * kneel) * this.crouch * land), 6);
-    for (const l of feet) { l.pole.lerp(f, (0.35 + 0.4 * this.crouch) * (1 - kneel)).normalize(); reach(b['UpperLeg' + l.s], b['LowerLeg' + l.s], l.foot, l.at, l.pole); l.foot.quaternion.copy(b['LowerLeg' + l.s].getWorldQuaternion(Q2).invert().multiply(l.turn)); refresh(l.foot, 1); }
+    for (const l of feet) { l.pole.lerp(f, (0.35 + 0.4 * this.crouch) * (1 - kneel)).normalize(); reach(b['UpperLeg' + l.s], b['LowerLeg' + l.s], l.foot, l.at, l.pole); l.foot.quaternion.copy(b['LowerLeg' + l.s].getWorldQuaternion(Q2).invert().multiply(l.turn)); if (l.own > 0.01) this.hang(l, F, R); refresh(l.foot, 1); }
+  }
+  /** a foot in the air hangs from the shin the way it was recorded, its toes never further back than a little past straight down */
+  hang(l, F, R) {
+    l.foot.quaternion.slerp(l.bend, l.own); refresh(l.foot, 1); const t = V().setFromMatrixPosition(this.b['PT' + l.s].matrixWorld).sub(T1.setFromMatrixPosition(l.foot.matrixWorld)), over = Math.atan2(-t.dot(F), -t.y), most = 0.1; if (over > most && over < 2.6) { spin(l.foot, Q1.setFromAxisAngle(R, (over - cap(over, most, most + 0.25)) * l.own), 1); t.setFromMatrixPosition(this.b['PT' + l.s].matrixWorld).sub(T1.setFromMatrixPosition(l.foot.matrixWorld)); }
+    t.normalize(); spin(l.foot, new THREE.Quaternion().setFromUnitVectors(t, V().copy(t).addScaledVector(R, -t.dot(R) * 0.85 * l.own).normalize()), 1); // and straight, not turned out
   }
   /** bend an arm to a point; hand, forearm and elbow go around the body, never through it */
   limb(s, end, pole, side = true) {
@@ -127,7 +138,7 @@ export class Gait {
     for (const [s, q] of [['L', -1], ['R', 1]]) {
       const U = b['UpperArm' + s], L = b['LowerArm' + s], W = b['Wrist' + s], sh = V().setFromMatrixPosition(U.matrixWorld), el = V().setFromMatrixPosition(L.matrixWorld), l1 = sh.distanceTo(el), l2 = el.distanceTo(V().setFromMatrixPosition(W.matrixWorld)), k = this.sway * q, fore = Math.max(0, k);
       // angle of the upper arm (0 hangs, + forward), bend of the elbow, how far out, and how far the forearm turns in
-      const mix = (r, a, c, n, t, j) => (run * r + walk * a + creep * c + kneel * n + still * t + this.air * j) / sum, A = mix(k * 44 - 10, k * 25 - 1, k * 16 + 12, 14, -3, 8 + q * 26) * DEG, E = mix(66 + k * 30, 20 + fore * 16, 58, 36, 16, 68) * DEG, O = mix(15 - fore * 5, 11, 24, 34, 12, 42), I = mix(8 + fore * 24, 4, 12, 0, 0, -8);
+      const mix = (r, a, c, n, t, j) => (run * r + walk * a + creep * c + kneel * n + still * t + this.air * j) / sum, A = mix(k * 44 - 10, k * 25 - 1, k * 16 + 12, 14, -3, 8 + q * 26) * DEG, E = mix(66 + k * 30, 20 + fore * 16, 58, 36, 16, 68) * DEG, O = mix(25 - fore * 9, 11, 24, 34, 12, 42), I = mix(8 + fore * 24, 4, 12, 0, 0, -8);
       const dir = (a, o) => V().copy(F).multiplyScalar(Math.sin(a) * Math.cos(o)).addScaledVector(UP, -Math.cos(a) * Math.cos(o)).addScaledVector(R, q * Math.sin(o)), u = dir(A, O * DEG), l = dir(A + E, (O * 0.4 - I) * DEG);
       const end = V().copy(sh).addScaledVector(u, l1).addScaledVector(l, l2), pole = V().copy(sh).addScaledVector(u, l1).sub(T1.copy(sh).add(end).multiplyScalar(0.5)); end.lerp(T1.setFromMatrixPosition(W.matrixWorld), 1 - Math.min(1, w)); if (end.y < pos.y + 0.1) end.y = pos.y + 0.1; this.limb(s, end, pole.normalize());
       // the thumb looks forward while the arm hangs and up when the elbow is bent
