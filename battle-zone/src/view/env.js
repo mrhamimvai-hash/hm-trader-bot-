@@ -15,9 +15,9 @@ export function makeSky(renderer, scene, clouds) {
       void main(){
         vec3 v = normalize(d); float up = max(v.y, 0.), s = max(dot(v, sun), 0.);
         vec3 c = mix(haze, vec3(.055, .235, .66), pow(smoothstep(0., .8, up), .55));
-        float az = atan(v.x, v.z) / 3.14159265 + .37, el = asin(clamp(v.y, -1., 1.)), row = (el - .012) / 1.28; // the picture goes round twice, the second time mirrored
-        az = abs(mod(az, 2.) - 1.); vec3 q = textureLod(tS, vec2(az, clamp(row, .002, .998)), 0.).rgb;
-        float cl = smoothstep(.10, .62, q.r / max(q.b, .02)) * smoothstep(-.01, .03, row) * smoothstep(1., .86, row), lum = dot(q, vec3(.3, .5, .2)); vec3 white = mix(vec3(.60, .68, .80), vec3(1.42, 1.38, 1.30), smoothstep(.30, .95, lum));
+        float az = atan(v.x, v.z) / 3.14159265 + .37, el = asin(clamp(v.y, -1., 1.)), row = (el - .012) / 1.28; // the picture goes round twice; its clouds end before its edges
+        az = fract(az); vec3 q = textureLod(tS, vec2(az, clamp(row, .002, .998)), 0.).rgb;
+        float cl = smoothstep(.10, .62, q.r / max(q.b, .02)) * smoothstep(-.01, .03, row) * smoothstep(1., .86, row) * smoothstep(.0, .035, az) * smoothstep(1., .965, az), lum = dot(q, vec3(.3, .5, .2)); vec3 white = mix(vec3(.60, .68, .80), vec3(1.42, 1.38, 1.30), smoothstep(.30, .95, lum));
         white = mix(haze * 1.12, white, smoothstep(-.02, .30, up)); c = mix(c, white, cl * mix(.55, .97, smoothstep(0., .25, up)));
         c += vec3(1., .82, .55) * pow(s, 8.) * .16 + vec3(1., .9, .7) * pow(s, 120.) * .8; c += vec3(1., .93, .78) * smoothstep(.9992, .9997, s) * 30. * (1. - cl * .8);
         if (v.y < 0.) c = mix(haze, haze * .55, smoothstep(0., -.4, v.y));

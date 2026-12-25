@@ -3,7 +3,7 @@ import * as THREE from 'three'; import { FIELD } from './crops.js'; import { sig
 import { rng, clamp, smooth } from '../sim/rng.js';
 import { CHUNK, WATER, FLOOR, USE } from '../sim/town.js';
 import { box, cyl, put, merge, tint, softFoliage } from './geo.js';
-import { std } from './worldview.js'; import { furnish, boats, oldFronts, kits, FRONT } from './furniture.js'; import { rainTree, mangoTree, palmTree, royalPalm, bananaPlant, bambooClump, bush, farTree } from './trees.js';
+import { std } from './worldview.js'; import { furnish, boats, oldFronts, kits, FRONT } from './furniture.js'; import { rainTree, mangoTree, palmTree, royalPalm, bananaPlant, bambooClump, bush, farTree, byDistance } from './trees.js';
 
 /** the pictures of the fronts (tools/mymensingh/walls.py), one under the other, as a stack */
 export function wallStack(image) {
@@ -145,8 +145,8 @@ function boards() {
 
 const DUMMY = new THREE.Object3D(), WHITE = new THREE.Color(1, 1, 1);
 export class TownView {
-  constructor(scene, town, tex, walls, { near = 1, far = 6, sharp = 8 } = {}) {
-    Object.assign(this, { scene, town, tex, near, far, origin: { x: 0, z: 0 }, ox: 0, oz: 0, chunks: new Map(), queue: [], time: { value: 0 } }); this.root = new THREE.Group(); scene.add(this.root);
+  constructor(scene, town, tex, walls, { near = 1, far = 6, sharp = 8, trees = [54, 140] } = {}) {
+    Object.assign(this, { scene, town, tex, near, far, reach: trees, wasAt: { x: 1e9, z: 0 }, origin: { x: 0, z: 0 }, ox: 0, oz: 0, chunks: new Map(), queue: [], time: { value: 0 } }); this.root = new THREE.Group(); scene.add(this.root);
     this.geo = { house: houseGeo(), tin: tinGeo(), tank: merge([cyl(0.62, 0.62, 1.15, 14, 0x17181a), put(cyl(0.3, 0.62, 0.28, 14, 0x17181a), 0, 0.71, 0), ...[-0.35, 0, 0.35].map(y => put(cyl(0.65, 0.65, 0.07, 14, 0x232427), 0, y, 0)), put(cyl(0.24, 0.24, 0.1, 10, 0x0f1012), 0, 0.88, 0)]), rod: merge([[-0.09, -0.09], [0.09, -0.09], [0.09, 0.09], [-0.09, 0.09]].map(([x, z]) => put(cyl(0.012, 0.012, 1.1, 4, 0x4a2b1a), x, 0.95, z)).concat(put(box(0.3, 0.55, 0.3, 1, 0xa09a8c), 0, 0.27, 0))), slab: box(1, 1, 1, 1), board: new THREE.PlaneGeometry(1, 1),
       dome: merge([put(cyl(1.02, 1.05, 0.35, 28, 0xe9ecdf), 0, 0.17, 0), tint(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2).translate(0, 0.35, 0), 0x2f7a55), put(cyl(0.03, 0.05, 0.5, 8, 0xd9b34a), 0, 1.55, 0), tint(new THREE.SphereGeometry(0.09, 10, 8).translate(0, 1.5, 0), 0xd9b34a)]),
       minaret: merge([put(cyl(0.42, 0.5, 4, 10, 0xe4e8da), 0, 2, 0), ...[1.4, 2.8, 3.95].map(y => put(cyl(0.6, 0.6, 0.07, 10, 0x2f7a55), 0, y, 0)), tint(new THREE.SphereGeometry(0.46, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 1).translate(0, 4, 0), 0x2f7a55)]),
@@ -155,7 +155,8 @@ export class TownView {
     const card = (map, color, sway) => { const m = softFoliage(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, color, roughness: 0.75 }), sway); m.userData.time.value = 0; return m; }, mango = card(tex.mango, 0xffffff, '.012 * max(position.y - 3., 0.)'), rain = card(tex.rain, 0xb2cfae, '.010 * max(position.y - 4., 0.)'), palm = card(tex.fronds, 0xffffff, '.03 * max(position.y - 4.5, 0.)'), wide = card(tex.fronds, 0xffffff, '.03 * max(position.y - 1.2, 0.)'), cane = card(tex.bamboo, 0xe6ecc4, '.02 * position.y'); this.leaves = [mango, rain, palm, wide, cane];
     this.mat = { house: houseMat(walls, tex), open: houseMat(walls, tex, true), tin: tinMat(tex), ground: groundMat(tex), road: roadMat(tex), stone: std({ map: tex.concrete, normalMap: tex.n_wall }), plain: std({ roughness: 0.55 }), rail: std({ color: 0x6d6259, metalness: 0.75, roughness: 0.4 }), sign: new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.55 }), wire: new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.8 }), bark: std({ map: tex.bark, normalMap: tex.n_bark }), cane: std({ color: 0x9aa35a, roughness: 0.6 }), pale: std({ map: tex.concrete, normalMap: tex.n_wall, color: 0xffffff }) };
     this.mat.sign.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float which;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(which, 4.), 11. - floor(which / 4.)) + uv) / vec2(4., 12.);'); };
-    const B = this.mat.bark, pale = this.mat.pale; this.trees = [[...rainTree(1), farTree('rain', tex.rain), B, rain], [...mangoTree(1), farTree('mango', tex.mango), B, mango], [...palmTree(), null, pale, palm], [...bambooClump(), farTree('bamboo', tex.bamboo), this.mat.cane, cane], [...rainTree(2), farTree('rain', tex.rain), B, rain], [...royalPalm(), null, pale, palm], [...bananaPlant(), null, pale, wide]]; // in the order of TREES
+    const B = this.mat.bark, pale = this.mat.pale; this.trees = [[...rainTree(1), farTree('rain', tex.rain), B, rain], [...mangoTree(1), farTree('mango', tex.mango), B, mango], [...palmTree(), farTree('palm', tex.fronds), pale, palm], [...bambooClump(), farTree('bamboo', tex.bamboo), this.mat.cane, cane], [...rainTree(2), farTree('rain', tex.rain), B, rain], [...royalPalm(), farTree('royal', tex.fronds), pale, palm], [...bananaPlant(), farTree('banana', tex.fronds), pale, wide]]; // in the order of TREES
+    this.lite = [rainTree(1, true), mangoTree(1, true), palmTree(true), bambooClump(true), rainTree(2, true), royalPalm(true), bananaPlant(true)]; // the same some way off
     this.fronts = oldFronts(town); Object.assign(this.geo, { street: kits(), gable: gable() }); this.mat.bush = card(tex.plants, 0xffffff, '.03 * max(position.y, 0.)'); this.leaves.push(this.mat.bush); this.mat.strip = std({ map: tex.lawn, color: 0xd8b0d0 }); this.mat.boat = std({ map: tex.planks, side: THREE.DoubleSide, roughness: 0.7 });
     this.water = this.makeWater(); this.sorted = town.lines.slice().sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind)); this.rank = new Map(this.sorted.map((l, i) => [l.id, i]));
   }
@@ -190,7 +191,7 @@ export class TownView {
     this.instances(g, this.geo.street.boat, this.mat.boat, boats(t, i, j), (d, o) => { d.position.set(o.x, WATER + 0.02, o.z); d.rotation.set(0, o.turn, 0.02); d.scale.setScalar(o.size); });
     this.landmarks(c, solid.filter(h => h.kind > USE.hall));
     const wood = (c.trees = t.treesIn(i, j));
-    c.farTrees = new THREE.Group(); g.add(c.farTrees); this.trees.forEach(([w, l, f, wm, lm], k) => { const of = wood.filter(o => o.kind === k), at = (d, o) => { d.position.set(o.x, 0, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }; if (f) this.instances(c.farTrees, f, lm, of, at, { shadow: false }); else { this.instances(g, w, wm, of, at, { shadow: false }); this.instances(g, l, lm, of, at); } });
+    c.woods = []; for (let k = 0; k < this.trees.length; k++) this.wood(c, g, k, wood.filter(o => o.kind === k));
     return c;
   }
   /** what makes a school, a mosque or a temple known from afar */
@@ -224,8 +225,7 @@ export class TownView {
   }
   /** what only shows close by: whole trees, shop boards, canopies, water tanks, rods, power poles */
   dress(c) {
-    this.middle(c.i, c.j); const g = (c.detail = new THREE.Group()), t = this.town, slab = [], tank = [], rod = [], sign = []; c.g.add(g); c.farTrees.visible = false;
-    this.trees.forEach(([w, l, f, wm, lm], k) => { if (!f) return; const of = c.trees.filter(o => o.kind === k), at = (d, o) => { d.position.set(o.x, 0, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }; this.instances(g, w, wm, of, at); this.instances(g, l, lm, of, at); });
+    this.middle(c.i, c.j); const g = (c.detail = new THREE.Group()), t = this.town, slab = [], tank = [], rod = [], sign = []; c.g.add(g);
     for (const h of c.houses) { if (h.kind === 2) continue; const r = rng(3 + Math.floor(h.seed * 1e6)), H = h.floors * FLOOR, add = (lx, y, lz, sx, sy, sz, col = 0xb9b2a4) => { const [x, z] = c.world(h, lx, lz); slab.push({ x, y, z, rot: h.rot, s: [sx, sy, sz], c: col }); };
       add(0, H + PARAPET + 0.04, h.hz, h.hx * 2 + 0.14, 0.09, 0.2); add(0, H + PARAPET + 0.04, -h.hz, h.hx * 2 + 0.14, 0.09, 0.2); add(h.hx, H + PARAPET + 0.04, 0, 0.2, 0.09, h.hz * 2); add(-h.hx, H + PARAPET + 0.04, 0, 0.2, 0.09, h.hz * 2);
       if (h.stair) { const [lx, lz] = h.stair; add(lx, H + 2.36, lz, 3.1, 0.12, 3.7); if (r() < 0.8) { const [x, z] = c.world(h, lx, lz); tank.push({ x, z, y: H + 3.02, s: 0.85 + r() * 0.35 }); } }
@@ -252,15 +252,26 @@ export class TownView {
   furnish(c, g) {
     const o = furnish(this.town, c.i, c.j), k = this.geo.street, m = this.mat, turn = (d, q) => { d.position.set(q.x, 0, q.z); d.rotation.y = q.rot; }, grow = (d, q) => { d.position.set(q.x, q.mid ? 0.12 : 0, q.z); d.rotation.y = q.turn; d.scale.setScalar(q.size); };
     this.instances(g, k.kerb, m.plain, o.kerb, turn, { shadow: false }); this.instances(g, k.strip, m.strip, o.strip, (d, q) => { turn(d, q); d.position.y = 0.06; }, { shadow: false }); this.instances(g, k.lamp, m.plain, o.lamp.filter(q => !q.two), turn); this.instances(g, k.lamp2, m.plain, o.lamp.filter(q => q.two), turn); this.instances(g, k.bench, m.stone, o.bench, turn); for (const n of [4, 6, 7]) this.instances(g, k['bush' + n], m.bush, o.bush.filter(q => q.k === n), grow, { shadow: false });
-    const [w, l] = this.trees[1]; this.instances(g, w, m.bark, o.young, grow, { shadow: false }); this.instances(g, l, this.trees[1][4], o.young, grow);
+    this.wood(c, g, 1, o.young); this.wasAt.x = 1e9;
+  }
+  wood(c, group, k, of) { // the trees of one kind in a square, all of them far off at first
+    if (!of.length) return; const far = this.instances(group, this.trees[k][2], this.trees[k][4], of, (d, o) => { d.position.set(o.x, 0, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }, { shadow: false }); of = of.map((o, n) => ({ x: o.x, z: o.z, n })); c.woods.push({ k, of, far, group, now: '', all: far.instanceMatrix.array.slice() });
+  }
+  /** trees near by are drawn whole, those behind them lighter, and the rest as a few cards; every tree once */
+  sortTrees(eye) {
+    this.wasAt = { x: eye.x, z: eye.z }; const R = this.reach; for (const c of this.chunks.values()) { const d = Math.hypot(Math.max(0, Math.abs(eye.x - c.x0 - 64) - 64), Math.max(0, Math.abs(eye.z - c.z0 - 64) - 64)); if (d > R[1] + 8 && c.woods.every(o => !o.now)) continue;
+      for (const o of c.woods) { const s = byDistance(o.of, eye, R), now = s[0].length + s[1].length ? s[0].map(t => t.n) + '|' + s[1].map(t => t.n) : ''; if (now === o.now) continue; o.now = now; const [w, l, , wm, lm] = this.trees[o.k], [lw, ll] = this.lite[o.k];
+        const fill = (m, list) => { m.count = list.length; m.visible = !!list.length; list.forEach((t, n) => m.instanceMatrix.array.set(o.all.subarray(t.n * 16, t.n * 16 + 16), n * 16)); m.instanceMatrix.needsUpdate = true; }, set = (key, geo, mat, list, shadow) => { let m = o[key]; if (!m) { if (!list.length) return; m = o[key] = new THREE.InstancedMesh(geo, mat, o.of.length); m.castShadow = shadow; m.receiveShadow = true; m.boundingSphere = o.far.boundingSphere; o.group.add(m); } fill(m, list); };
+        set('w0', w, wm, s[0], true); set('l0', l, lm, s[0], true); set('w1', lw, wm, s[1], false); set('l1', ll, lm, s[1], false); fill(o.far, s[2]); } }
   }
   free(o) { o.traverse(m => { if (m.isInstancedMesh) m.dispose(); if (m.userData.own) m.geometry.dispose(); if (m.userData.paint) { m.material.map.dispose(); m.material.dispose(); } }); o.removeFromParent(); }
   /** `work`: how many squares may be made in one go */
   update(at, time, work = 1) {
     const eye = { x: at.x + this.origin.x, y: at.y, z: at.z + this.origin.z };
     this.time.value = time; this.mat.wire.opacity = 0.8 * (1 - 0.75 * smooth(15, 60, eye.y)); for (const m of this.leaves) m.userData.time.value = time; const t = this.town, [ci, cj] = t.chunkOf(eye.x, eye.z), F = this.far; let todo = [];
-    for (let j = cj - F; j <= cj + F; j++) for (let i = ci - F; i <= ci + F; i++) { if (i < 0 || j < 0 || i >= t.cols || j >= t.rows) continue; const dx = Math.max(0, Math.abs(eye.x - (t.X0 + (i + 0.5) * CHUNK)) - 64), dz = Math.max(0, Math.abs(eye.z - (t.Z0 + (j + 0.5) * CHUNK)) - 64), d = Math.hypot(dx, dz, Math.max(0, eye.y - 60)), k = i * 4096 + j, c = this.chunks.get(k); if (!c) { if (Math.hypot(dx, dz) < F * CHUNK) todo.push([d, i, j, k]); } else if (!c.detail && d < this.near * CHUNK) todo.push([d + 40, c]); else if (c.detail && d > this.near * CHUNK + 40) { this.free(c.detail); c.detail = null; c.farTrees.visible = true; } }
+    for (let j = cj - F; j <= cj + F; j++) for (let i = ci - F; i <= ci + F; i++) { if (i < 0 || j < 0 || i >= t.cols || j >= t.rows) continue; const dx = Math.max(0, Math.abs(eye.x - (t.X0 + (i + 0.5) * CHUNK)) - 64), dz = Math.max(0, Math.abs(eye.z - (t.Z0 + (j + 0.5) * CHUNK)) - 64), d = Math.hypot(dx, dz, Math.max(0, eye.y - 60)), k = i * 4096 + j, c = this.chunks.get(k); if (!c) { if (Math.hypot(dx, dz) < F * CHUNK) todo.push([d, i, j, k]); } else if (!c.detail && d < this.near * CHUNK) todo.push([d + 40, c]); else if (c.detail && d > this.near * CHUNK + 40) { this.free(c.detail); c.woods = c.woods.filter(o => o.group !== c.detail); c.detail = null; } }
     todo.sort((a, b) => a[0] - b[0]); for (const o of todo.slice(0, work)) if (o.length === 2) this.dress(o[1]); else { const c = this.build(o[1], o[2]); this.chunks.set(o[3], c); }
+    if (todo.length || Math.hypot(eye.x - this.wasAt.x, eye.z - this.wasAt.z) > 4) this.sortTrees(eye);
     this.shops?.update(this, eye);
     for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.i - ci), Math.abs(c.j - cj)) > F + 1) { this.free(c.g); this.chunks.delete(k); } return todo.length;
   }
