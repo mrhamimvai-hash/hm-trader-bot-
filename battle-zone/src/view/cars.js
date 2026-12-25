@@ -1,6 +1,6 @@
 // The vehicles: light copies of our own models and of the Khronos "Car Concept" (see tools/cars/README.md), one file for all of them.
 import * as THREE from 'three';
-import { KINDS } from '../sim/cars.js';
+import { KINDS } from '../sim/cars.js'; import { put, merge, tint } from './geo.js';
 
 /** how a vehicle takes the light. `pic`: bolts, gaps and treads (red, green) and how much daylight gets to a spot (blue), see tools/cars/bake.py;
  *  `sill`: mud thrown up from below; `film`: dust that settles on top; `deep`: dirt that stays in the grooves */
@@ -44,16 +44,29 @@ let sky = null, rich = true, kit = {};
 /** the light around the vehicles, and whether the phone can afford a second, glossy coat on the paint */
 export function carLight(env, glossy = true) { sky = env; rich = glossy; kit = {}; }
 const LOOK = { jeep: { coat: 0.45, soft: 0.26, rough: 0.55, sill: 0.8, film: 0.16 }, pickup: { sill: 0.62, film: 0.1 }, bike: { sill: 0.25, film: 0.04 }, amphi: { coat: 0.35, soft: 0.3, rough: 0.6, sill: 0.8, film: 0.18 }, super: { sill: 0.14, film: 0.02 } };
-function mats(kind, d) {
-  if (kit[kind]) return kit[kind]; const { coat = 1, soft = 0.035, rough = 0.38, sill, film } = LOOK[kind], pic = d.pic, common = (kit.common ||= { stop: STD({ ...RED, emissiveIntensity: 2.4 }), burnt: STD({ color: 0x1c1814, roughness: 1, metalness: 0.1, side: THREE.DoubleSide }), glass: pane(), lamp: STD({ color: 0xf4f2ea, emissive: 0xfff0cf, emissiveIntensity: 0.3, roughness: 0.06, metalness: 0.3, envMap: sky, envMapIntensity: 1.3, side: THREE.DoubleSide }), tail: STD({ ...RED, emissiveIntensity: 0.2, envMap: sky }) });
-  const paint = finish(rich ? { color: d.paint, envMapIntensity: 1.25, roughness: rough, metalness: coat > 0.9 ? 0.45 : 0.1, clearcoat: coat, clearcoatRoughness: soft } : { color: d.paint, roughness: coat > 0.9 ? 0.16 : 0.42, metalness: 0.15 }, pic, { sill, film, deep: 0.5, flake: coat > 0.9 && rich ? 0.07 : 0, physical: rich });
+/** paints of the traffic: white, silver, grey, blue, green */
+export const COATS = [0xd9d8d0, 0x8f9496, 0x2b2f33, 0x1d3f63, 0x23452f];
+/** the paint of a car that goes its own way; null: the usual one of its kind */
+export const coat = c => (c.ai ? [null, ...COATS][(c.id * 7) % 6] : null);
+const SHIRT = [0xb9c4cc, 0x35506e, 0x7a2f2a, 0xd8d2c2, 0x3f5a3c], fellow = {};
+/** somebody at the wheel of a car in the traffic: head, hair, shoulders and arms, as much as one sees through the glass */
+export function driverGeo(kind, n = 0) {
+  const [x, y, z] = KINDS[kind].seats[0], low = kind === 'super', shirt = SHIRT[n % SHIRT.length], skin = [0x8a5a3c, 0x6f452c, 0xa06d4a][n % 3], h = low ? 0.36 : 0.52, S = new THREE.SphereGeometry(1, 9, 6), ball = (sx, sy, sz, px, py, pz, c, rx = 0) => tint(put(S.clone().scale(sx, sy, sz), px, py, pz, rx), c), lean = low ? 0.5 : 0.12, at = (u, v) => [y + h + u * Math.cos(lean) - v * Math.sin(lean), z + u * Math.sin(lean) + v * Math.cos(lean)], [ty, tz] = at(0.16, 0), [ny, nz] = at(0.44, 0), [hy, hz] = [ny + 0.13, nz - 0.03];
+  const arm = s => { const a = new THREE.Vector3(x + s * 0.2, ...at(0.32, 0)), b = new THREE.Vector3(x + s * 0.24, ty - 0.06, tz - 0.24), c = new THREE.Vector3(x + s * 0.15, ty + 0.08, tz - 0.47), bone = (p, q, r, col) => { const d = q.clone().sub(p), g = new THREE.CylinderGeometry(r * 0.85, r, d.length(), 7); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize())); return tint(put(g, ...p.clone().add(q).multiplyScalar(0.5).toArray()), col); }; return [bone(a, b, 0.055, shirt), bone(b, c, 0.042, skin), ball(0.045, 0.045, 0.055, c.x, c.y, c.z, skin)]; };
+  return merge([ball(0.2, 0.31, 0.125, x, ty, tz, shirt, -lean), ball(0.225, 0.09, 0.105, x, ...at(0.34, 0), shirt, -lean), ball(0.055, 0.09, 0.055, x, ny, nz, skin), ball(0.078, 0.112, 0.095, x, hy, hz, skin), ball(0.088, 0.09, 0.1, x, hy + 0.045, hz + 0.02, 0x15110e), ...arm(1), ...arm(-1)]);
+}
+const crew = (kind, n) => { const g = (fellow[kind + (n % 15)] ||= driverGeo(kind, n)); return new THREE.Mesh(g, (kit.crew ||= STD({ vertexColors: true, roughness: 0.85 }))); };
+function finishPaint(kind, d, color) { const { coat = 1, soft = 0.035, rough = 0.38, sill, film } = LOOK[kind], pic = d.pic; return finish(rich ? { color, envMapIntensity: 1.25, roughness: rough, metalness: coat > 0.9 ? 0.45 : 0.1, clearcoat: coat, clearcoatRoughness: soft } : { color, roughness: coat > 0.9 ? 0.16 : 0.42, metalness: 0.15 }, pic, { sill, film, deep: 0.5, flake: coat > 0.9 && rich ? 0.07 : 0, physical: rich }); }
+function mats(kind, d, colour = null) {
+  if (colour !== null) return (kit[kind + colour] ||= { ...mats(kind, d), body: [finishPaint(kind, d, colour), ...mats(kind, d).body.slice(1)], wheel: mats(kind, d).wheel }); if (kit[kind]) return kit[kind]; const { sill, film } = LOOK[kind], pic = d.pic, common = (kit.common ||= { stop: STD({ ...RED, emissiveIntensity: 2.4 }), burnt: STD({ color: 0x1c1814, roughness: 1, metalness: 0.1, side: THREE.DoubleSide }), glass: pane(), lamp: STD({ color: 0xf4f2ea, emissive: 0xfff0cf, emissiveIntensity: 0.3, roughness: 0.06, metalness: 0.3, envMap: sky, envMapIntensity: 1.3, side: THREE.DoubleSide }), tail: STD({ ...RED, emissiveIntensity: 0.2, envMap: sky }) });
+  const paint = finishPaint(kind, d, d.paint);
   const bit = finish({ roughness: 0.62, metalness: 0 }, pic, { sill: sill * 0.8, film: film * 1.4, deep: 0.35 }), shiny = finish({ roughness: 0.2, metalness: 0.95 }, pic, { sill: sill * 0.4, film: film * 0.4, deep: 0.5 }), tyre = finish({ roughness: 0.86, metalness: 0 }, pic, { deep: 0.35 + sill * 0.5, film: 0, bump: 1.25 }), rim = finish({ roughness: 0.27, metalness: 0.9 }, pic, { deep: 0.35 + sill * 0.3 });
   return (kit[kind] = { body: [paint, bit, shiny, common.glass, common.lamp, common.tail], wheel: [paint, tyre, rim, common.glass, common.lamp, common.tail] });
 }
 const BOX = 5, FAR = 38; // the class of the rear lights; from this many metres on, a vehicle is drawn with few triangles
 /** a vehicle standing on y = 0 with its front to -z */
-export function makeCar(data, kind) {
-  const d = data[kind], k = mats(kind, d), g = new THREE.Group(), meshes = []; g.rotation.order = 'YXZ';
+export function makeCar(data, kind, paint = null) {
+  const d = data[kind], k = mats(kind, d, paint), g = new THREE.Group(), meshes = []; g.rotation.order = 'YXZ';
   const mesh = (name, to, of = k.body) => { const lod = [d.parts[name], d.parts[name + '_far'] || d.parts[name]].map(geo => [geo, geo.classes.map(c => of[c])]), m = new THREE.Mesh(...lod[0]); m.castShadow = m.receiveShadow = true; m.userData.lod = lod; meshes.push(m); to.add(m); return m; }, body = mesh('body', g);
   const wheels = d.wheels.map(([x, y, z, front, name]) => { const turn = new THREE.Group(), roll = new THREE.Group(); turn.position.set(x, y, z); turn.add(roll); const m = mesh(name || 'wheel', roll, k.wheel); if (!name && x < 0) m.rotation.y = Math.PI; g.add(turn); return { turn, roll, r: y, front }; });
   let ring = null; if (d.steer) { const h = new THREE.Group(); h.position.set(...d.steer.slice(0, 3)); h.rotation.x = d.steer[3]; ring = mesh('steer', h); g.add(h); }
@@ -68,7 +81,7 @@ export class Cars {
   sync(m, pose, dt, fx, eye) {
     if (this.list.size > m.cars.length) for (const [id, g] of this.list) if (!m.cars.some(c => c.id === id)) { this.scene.remove(g); this.list.delete(id); }
     for (const c of m.cars) {
-      let g = this.list.get(c.id); if (!g) { g = makeCar(this.data, c.kind); this.scene.add(g); this.list.set(c.id, g); } const q = pose(c), u = g.userData; const away = eye ? Math.hypot(q.x - eye.x, q.z - eye.z) : 0; g.visible = away < 260; detail(g, away); u.time = (u.time || 0) + dt; const swim = (u.swim = (u.swim || 0) + ((c.swim ? 1 : 0) - (u.swim || 0)) * Math.min(1, dt * 3)), v = Math.abs(c.v), jig = Math.min(1, v / 6) * (c.dead ? 0 : 1);
+      let g = this.list.get(c.id); if (!g) { g = makeCar(this.data, c.kind, coat(c)); if (c.ai) g.add((g.userData.man = crew(c.kind, c.id))); this.scene.add(g); this.list.set(c.id, g); } const q = pose(c), u = g.userData; const away = eye ? Math.hypot(q.x - eye.x, q.z - eye.z) : 0; g.visible = away < 260; detail(g, away); if (u.man) u.man.visible = !!c.ai && away < 45; u.time = (u.time || 0) + dt; const swim = (u.swim = (u.swim || 0) + ((c.swim ? 1 : 0) - (u.swim || 0)) * Math.min(1, dt * 3)), v = Math.abs(c.v), jig = Math.min(1, v / 6) * (c.dead ? 0 : 1);
       u.bank = (u.bank || 0) + ((c.kind === 'bike' ? -c.turn * Math.min(1, v / 7) * 1.5 + (v < 0.6 && c.seats[0] === null ? 0.16 : 0) : 0) - (u.bank || 0)) * Math.min(1, dt * 7);
       g.position.set(q.x, q.y + swim * 0.05 * Math.sin(u.time * 1.7), q.z); g.rotation.set(c.pitch + swim * (0.03 * Math.sin(u.time * 1.5) + v * 0.006) + 0.005 * Math.sin(u.spin * 0.9) * jig, q.yaw, c.roll + u.bank + swim * 0.035 * Math.sin(u.time * 1.1)); g.updateMatrixWorld(true);
       u.spin -= c.v * dt; for (const w of u.wheels) { w.roll.rotation.x = u.spin / w.r; if (w.front) w.turn.rotation.y += (-c.turn - w.turn.rotation.y) * Math.min(1, dt * 14); } if (u.ring) u.ring.rotation.z = -c.turn * 3.4;

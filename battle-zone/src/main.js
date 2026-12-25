@@ -79,7 +79,7 @@ async function visit(at) {
   mode = 'roam'; if (built !== 'roam') { newWorld(); buildScene(); resize(); } world.goTo(at || district.town.towns[save.town] || district.town.towns[0]); const all = Math.min(view.fill({ x: 0, y: 2, z: 0 }), 40); for (let left = all, n = 0; left > 0 && n < all; n++) { left = view.fill({ x: 0, y: 2, z: 0 }); if (n % 4 === 0) { say(`${t('ময়মনসিংহ জেলা সাজানো হচ্ছে')} ${Math.round((n / all) * 100)}%`); await rest(0); } }
   begin(); box.hidden = true; say(t('ম্যাপ সাজানো হচ্ছে'));
 }
-const rest = ms => new Promise(r => setTimeout(r, ms));
+let toldMap = false; const rest = ms => new Promise(r => setTimeout(r, ms));
 /** the real map: me and my marker are told to it in places of the district */
 function openTown() { const me = match.players[0]; document.exitPointerLock?.(); controls.release(); tmap ||= new TownMap($('#tmap'), { close: () => tmap.close(), mark: p => { marker = p ? { x: p.x - world.ox, z: p.z - world.oz, y: Math.max(0, world.height(p.x - world.ox, p.z - world.oz)) } : null; fx.mark(marker); audio.play('ui'); }, go: (x, z) => { const s = nearestStreet(world.town, x, z); if (!s) return hud.note(t('কাছে কোনো রাস্তা নেই')); tmap.close(); visit(s); } }); tmap.open(world.town, { x: me.x + world.ox, z: me.z + world.oz, yaw: me.yaw }, marker && { x: marker.x + world.ox, z: marker.z + world.oz }); }
 function begin() {
@@ -88,7 +88,7 @@ function begin() {
   const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = controls.run = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
-  if (roam) hud.note(t('ম্যাপে চাপ দিয়ে যেকোনো থানায় যাও, পাশেই পাঁচটা গাড়ি আছে'), 6000); else hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই সব গান আছে'), 5000);
+  if (roam) { if (!toldMap) hud.note(t('ম্যাপে চাপ দিয়ে যেকোনো থানায় যাও, পাশেই পাঁচটা গাড়ি আছে'), 6000); toldMap = true; } else hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই সব গান আছে'), 5000);
 }
 function finish(win) {
   if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place * (match.squad > 1 ? 2 : 1), shown: win ? 1 : me.place, squad: match.squad > 1, guns: Object.fromEntries(Object.entries(gunKills).filter(([k]) => WEAPONS[k])), time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>${gain.rp ? ` <span>${t('র‍্যাঙ্ক')} ${gain.rp > 0 ? '+' : ''}${gain.rp}</span>` : ''}`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;

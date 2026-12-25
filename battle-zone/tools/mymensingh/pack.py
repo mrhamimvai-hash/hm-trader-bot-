@@ -84,13 +84,15 @@ def main(IN, NAMES, OUT):
     # the front looks to the street, and nobody lives on the street
     front = np.arctan2(foot[:, 0] - x, foot[:, 1] - z); k = np.round((front - rot) / (math.pi / 2)).astype(int); sw = k % 2 == 1; A[sw], B[sw] = B[sw], A[sw].copy(); rot = (rot + k * math.pi / 2) % (2 * math.pi)
     nx, nz = (x - foot[:, 0]) / np.maximum(dist, .01), (z - foot[:, 1]) / np.maximum(dist, .01); reach = np.abs(nx * np.cos(rot) - nz * np.sin(rot)) * A / 2 + np.abs(nx * np.sin(rot) + nz * np.cos(rot)) * B / 2; over = w / 2 + .5 - (dist - reach); hit = (over > 0) & (w > 2.5) & ~stand; gone = hit & ((over > 5) | (dist < .5)); mv = hit & ~gone; x[mv] += nx[mv] * over[mv]; z[mv] += nz[mv] * over[mv]; dist[mv] += over[mv]; say('moved off the street', int(mv.sum()), 'left out', int(gone.sum()))
+    # what was pushed off one street may now stand on another: that goes
+    c, s = np.cos(rot), np.sin(rot); q = np.stack([np.column_stack((x + a * A / 2 * c + b * B / 2 * s, z - a * A / 2 * s + b * B / 2 * c)) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))], 1); body = shapely.polygons(q); wide = WR > 2.5; i, j = STRtree(body).query(shapely.buffer(LR[wide], np.maximum(.4, WR[wide] / 2 - .9), quad_segs=2, cap_style='flat'), predicate='intersects'); inroad = np.zeros(len(x), bool); inroad[j] = True; inroad &= ~stand; gone |= inroad; say('still on a street', int(inroad.sum()))
     H = collections.Counter(zip((x // 100).astype(int).tolist(), (z // 100).astype(int).tolist())); near = {}
     def crowd(p):
         if p not in near: near[p] = sum(H.get((p[0] + u, p[1] + v), 0) for u in (-1, 0, 1) for v in (-1, 0, 1)) / 9
         return near[p]
     dens = np.array([crowd(p) for p in zip((x // 100).astype(int).tolist(), (z // 100).astype(int).tolist())]); rnd = np.array([zlib.crc32(b'%d %d' % p) for p in zip(np.round(x * 4).astype(int).tolist(), np.round(z * 4).astype(int).tolist())]) / 2 ** 32
     core = np.minimum(1, dens / 40); gap = dist - w / 2 - B / 2; small = np.minimum(A, B); shop = (gap < 7) & (db < 26 + 20 * (dens > 25)) & (small > 2.6) & ((dens > 14) | (rnd < .3)); fl = FL[src]
-    tin = ((area < 30 + 60 * (1 - core) ** 2) & (rnd < .95 - .58 * core) & ~shop) | (area < 14); lim = 1 + np.minimum(5, area / 45) * (.35 + .65 * core) * np.where(db < 40, 1.35, 1); f = np.clip(np.round(lim * (.45 + .75 * rnd) + 2 * ((area > 260) & (rnd > .55) & (core > .3))), 1, 9); f = np.where(area > 700, np.minimum(f, 4), f); f = np.where(small < 4, np.minimum(f, 3), f); f = np.where(tin, 1, f); f = np.where(fl > 0, np.minimum(15, fl), f).astype(int); kind = np.where(tin & (fl == 0), 2, np.where(shop, 1, np.where((area > 700) & (dens < 14), 3, 0)))
+    tin = ((area < 30 + 60 * (1 - core) ** 2) & (rnd < .95 - .58 * core) & ~shop) | (area < 14); lim = 1 + np.minimum(5, area / 45) * (.35 + .65 * core) * np.where(db < 40, 1.35, 1); f = np.clip(np.round(lim * (.45 + .75 * rnd) + 2 * ((area > 260) & (rnd > .55) & (core > .3))), 1, 9); f = np.where(area > 700, np.minimum(f, 4), f); f = np.where(small < 4.2, 1, f); f = np.where(small < 5.5, np.minimum(f, 2), f); f = np.where(tin, 1, f); f = np.where(fl > 0, np.minimum(15, fl), f).astype(int); kind = np.where(tin & (fl == 0), 2, np.where(shop, 1, np.where((area > 700) & (dens < 14), 3, 0)))
     f[stand] = 2; kind[stand] = 3
     # ---- schools, mosques, hospitals … : the big house at the place gets that use, and a board with its real name
     USE = [(4, r'school|college|universit|madra|madra?sh?a|biddal|biddya|academy|institute|বিদ্যালয়|বিদ্যালয়|স্কুল|কলেজ|মাদ্রাসা|মাদরাসা|একাডেমি|বিশ্ববিদ্যালয়|সঃপ্রাঃ|বিদ্যা নিকেতন|বিদ্যানিকেতন|নিকেতন|ইনস্টিটিউট'), (5, r'mosque|masjid|mosjid|মসজিদ'), (6, r'hospital|health complex|clinic|হাসপাতাল|স্বাস্থ্য|ক্লিনিক'), (7, r'railway station|rail station|রেলস্টেশন|রেলওয়ে স্টেশন|railway junction$'), (8, r'temple|mandir|মন্দির')]
@@ -157,6 +159,8 @@ def main(IN, NAMES, OUT):
     names = []
     for n, bn, k, px, pz in sorted(named, key=lambda q: (q[2], q[0])):
         if not any(math.hypot(px - o[3], pz - o[4]) < (700 if o[2] == k else 250) and (o[0].lower()[:5] == n.lower()[:5] or math.hypot(px - o[3], pz - o[4]) < 120) for o in names): names.append([n, bn, k, round(px), round(pz)])
+    here = os.path.dirname(os.path.abspath(__file__)); BN = json.load(open(here + '/names_bn.json')); names = [[n, bn if bn and not bn.isascii() else BN.get(n, bn), k, x, z] for n, bn, k, x, z in names]
+    for n, bn, lon, lat in json.load(open(here + '/unions.json')): names.append([n, bn, 2, round((lon - LON) * KX), round(-(lat - LAT) * KZ)])
     pts = lambda g, s: [[round(v) for c in q.simplify(s).exterior.coords[:-1] for v in c] for q in geoms(g)]
     road_names = sorted({l['n'] for l in lines if l['n']}); ix = {n: i for i, n in enumerate(road_names)}
     js = dict(box=[X0, Z0, X1, Z1], count=len(x), houses=inside, names=road_names, kinds=ORDER, lines=[[ORDER.index(l['k']), ix.get(l['n'], -1), int(l['up']), path(np.asarray(l['g'].coords) * 2.5)] for l in lines], water=water, canals=canals, land=land, marks=marks, places=names, upazilas=[[bn, en, pts(g, 60)[0]] for bn, en, g in upa], border=pts(D, 25)[0])

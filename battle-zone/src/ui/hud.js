@@ -4,6 +4,7 @@ import { carNear, carOf, specOf } from '../sim/cars.js';
 import { dropNear } from '../sim/drops.js';
 import { t, getLang } from './lang.js';
 import { Corner } from './townmap.js';
+import { whereText } from '../sim/roam.js';
 import { gunIcon } from '../view/guns.js';
 const $ = s => document.querySelector(s);
 const ICON = {}, HOW = { fist: 'ঘুষি', zone: 'জোন', car: 'জিপ' }, MATE = ['#ffd23c', '#5ab8ff', '#ff8ad1', '#8dff9a'];
@@ -53,7 +54,7 @@ export class Hud {
     if ((this.miniT -= dt) <= 0) { this.miniT = 0.06; this.drawMini(m, me, marker); if (!$('#map').hidden) this.drawBig(m, me, marker); }
   }
   /** street, place and upazila where I am */
-  where(m, me, dt) { if ((this.whereT -= dt) > 0) return; this.whereT = 0.4; const q = m.world.whereAt(me.x, me.z), en = getLang() === 'en', u = en ? q.upazilaEn : q.upazila, p = en ? q.placeEn : q.place, html = `<b>${safe(q.street || p || '')}</b><i>${safe([q.street && p !== q.street ? p : '', u && u !== p ? u : ''].filter(Boolean).join(', '))}</i>`; if (this.last.where !== html) { this.last.where = html; $('#where').innerHTML = html; } }
+  where(m, me, dt) { if ((this.whereT -= dt) > 0) return; this.whereT = 0.4; const [a, b] = whereText(m.world.whereAt(me.x, me.z), getLang() === 'en'), html = `<b>${safe(a)}</b><i>${safe(b)}</i>`; if (this.last.where !== html) { this.last.where = html; $('#where').innerHTML = html; } }
   dots(c, m, me, X, k) {
     if (m.zone) { const z = m.zone; c.lineWidth = 2.2 * k; c.strokeStyle = '#46e06e'; c.beginPath(); c.arc(...X(z), z.r * X.s, 0, 7); c.stroke(); if (z.wait > 0 || z.shrink > 0) { c.strokeStyle = '#fff'; c.beginPath(); c.arc(...X({ x: z.nx, z: z.nz }), z.nr * X.s, 0, 7); c.stroke(); } }
     if (m.plane && m.plane.s < m.plane.to - 20) { const q = m.plane, a = X({ x: q.ox + q.dx * q.from, z: q.oz + q.dz * q.from }), b = X({ x: q.ox - q.dx * q.from, z: q.oz - q.dz * q.from }); c.strokeStyle = 'rgba(255,255,255,.6)'; c.setLineDash([7 * k, 6 * k]); c.beginPath(); c.moveTo(...a); c.lineTo(...b); c.stroke(); c.setLineDash([]); }

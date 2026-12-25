@@ -37,6 +37,8 @@ export function createRoam(town, start = town.towns[0]) {
   w.whereAt = (x, z) => { const X = x + w.ox, Z = z + w.oz, q = town.roadAt(X, Z), p = town.placeAt(X, Z), u = town.upazilaAt(X, Z); return { street: q && q.d < q.line.w / 2 + 6 ? q.name : null, place: p && p.bn, placeEn: p && p.name, upazila: u && u.bn, upazilaEn: u && u.en }; };
   return w.goTo(start);
 }
+/** two lines about where one is: the street or the place, then what it belongs to; no name twice */
+export function whereText(q, en) { const N = s => (s || '').normalize('NFC'), p = N(en ? q.placeEn : q.place), u = N(en ? q.upazilaEn : q.upazila), top = N(q.street) || p || u, rest = []; for (const s of [p, u]) if (s && !top.includes(s) && !s.startsWith(top) && !rest.some(r => s.startsWith(r) || r.includes(s))) rest.push(s); return [top, rest.join(', ')]; }
 /** moves 0, 0 to where the visitor is, once he is far out; returns how far everything drawn has to move */
 export function recentre(m) {
   const w = m.world, me = m.players[0]; if (Math.hypot(me.x, me.z) < FAR_OUT) return null; const dx = Math.round(me.x / CHUNK) * CHUNK, dz = Math.round(me.z / CHUNK) * CHUNK; w.ox += dx; w.oz += dz;

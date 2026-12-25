@@ -32,3 +32,15 @@ test('traffic brakes for somebody on the street and lets him take the car', () =
 });
 test('one minute of driving with traffic is quick to work out', () => { const { m } = visit(0, 12), me = m.players[0]; enter(m, me, m.cars.find(c => c.kind === 'super')); const t = performance.now(); run(m, 60, { mx: 0.02, mz: 1 }); const ms = (performance.now() - t) / 3600; assert.ok(ms < 1.2, ms.toFixed(2) + ' ms a step'); });
 test('it knows where one stands', () => { const { world } = visit(1), q = world.whereAt(0, 0); assert.ok(q.upazila && q.place); });
+test('the name of a place stands there once', async () => {
+  const { whereText } = await import('../src/sim/roam.js');
+  assert.deepEqual(whereText({ street: null, place: 'ময়মনসিংহ', upazila: 'ময়মনসিংহ সদর' }), ['ময়মনসিংহ', '']);
+  assert.deepEqual(whereText({ street: null, place: 'ফুলবাড়ীয়া'.normalize('NFC'), upazila: 'ফুলবাড়ীয়া'.replace('ড়', '\u09dc').replace('য়', '\u09df') }), ['ফুলবাড়ীয়া'.normalize('NFC'), '']);
+  assert.deepEqual(whereText({ street: 'Baghmara Road', place: 'ময়মনসিংহ', upazila: 'ময়মনসিংহ সদর' }), ['Baghmara Road', 'ময়মনসিংহ']);
+  assert.deepEqual(whereText({ street: null, place: 'ধানীখোলা', upazila: 'ত্রিশাল' }), ['ধানীখোলা', 'ত্রিশাল']);
+  assert.deepEqual(whereText({ street: null, place: null, upazila: 'ত্রিশাল' }), ['ত্রিশাল', '']);
+});
+test('houses do not stand on the streets', () => {
+  let on = 0, all = 0; for (const l of town.lines) { if (!/primary|secondary|tertiary|residential|unclassified|trunk/.test(l.kind)) continue; const [x, z] = l.pts; if (Math.hypot(x, z) > 9000) continue; for (let i = 0; i + 3 < l.pts.length; i += 2) { const dx = l.pts[i + 2] - l.pts[i], dz = l.pts[i + 3] - l.pts[i + 1], L = Math.hypot(dx, dz); for (let s = 0; s < L; s += 4) { all++; if (town.wall(l.pts[i] + (dx * s) / L, l.pts[i + 1] + (dz * s) / L, 1) <= 0.4) on++; } } }
+  console.log(on, all); assert.ok(on / all < 0.00005, `${on} of ${all}`);
+});
