@@ -55,7 +55,7 @@
   <div id="cross"><i></i><i></i><i></i><i></i><u></u></div><div id="hitmark"></div><div id="hurt"></div>
   <div id="scope"></div><div id="nums"></div>
   <div id="mini"><canvas id="minimap" width="280" height="280"></canvas></div><div id="zone"></div>
-  <div id="stats"><span><b id="alive">10</b><i>জীবিত</i></span><span><b id="kills">0</b><i>কিল</i></span></div><div id="feed" aria-live="polite"></div>
+  <div id="stats"><span><b id="alive">10</b><i>জীবিত</i></span><span><b id="kills">0</b><i>কিল</i></span></div><div id="feed" aria-live="polite"></div><div id="where"></div>
   <div id="team"></div><div id="tags"></div><div id="spect"></div>
   <div id="note"></div><div id="big"></div><button id="prompt" data-act="pickup"></button>
   <div id="me"><div id="heal"><span></span><em></em></div><div id="drive"><b></b><i>km/h</i><u><s></s></u></div><div id="life"><i>HP</i><em id="hpnum"></em><div><div class="ar"><span id="arbar"></span></div><div class="hp"><span id="hpbar"></span></div></div></div></div>
@@ -63,6 +63,7 @@
   <button class="act" id="b-heal" data-act="heal"><em></em></button>
   <button class="act" id="b-wall" data-act="wall"><em></em></button>
   <button class="act" id="b-skill" data-act="skill"><em></em></button>
+  <button class="act" id="b-call" data-act="call" aria-label="গাড়ি আনো"></button>
   <button class="act" id="b-exit" data-act="pickup" aria-label="নামো"></button>
   <div id="touch">
     <button class="act" id="b-brake" data-act="brake" aria-label="ব্রেক"></button>
@@ -78,6 +79,8 @@
   <button id="leave" class="ghost">বের হও</button>
 </div>
 <div id="map" hidden><canvas width="960" height="960"></canvas><p>ম্যাপে চাপ দিয়ে জায়গা চিহ্নিত করো</p><button class="ghost" id="closemap">বন্ধ</button></div>
+
+<div id="tmap" hidden><canvas></canvas><div id="tlist"></div><div id="tside"><button id="tclose" class="x" aria-label="বন্ধ"></button><button id="tplus">+</button><button id="tminus">−</button><button id="tme" aria-label="আমি কোথায়"></button></div><button id="tgo" class="go">এখানে যাও</button></div>
 
 <div id="result" hidden><div class="sheet"><p id="rsmall"></p><h1 id="rplace"></h1><div id="rstats"></div><p id="rgain"></p><div class="row"><button id="again">আবার খেলো</button><button id="tolobby" class="ghost">লবিতে যাও</button></div></div></div>
 <div id="settings" hidden><div class="sheet"><h2>সেটিংস</h2>

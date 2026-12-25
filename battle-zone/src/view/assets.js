@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CHARS, WEAPONS } from '../sim/config.js';
+import { readTown } from '../sim/town.js';
 import { readCars } from './cars.js';
 import { readRooms } from './rooms.js';
 import { loadGun } from './guns.js';
@@ -38,3 +39,6 @@ export async function loadAssets(onProgress) {
   for (const id of ids) people[id].rig = rig;
   return { tex, people, cars, rooms };
 }
+/** the district of the roaming mode; loaded when somebody goes there for the first time */
+let town = null;
+export function loadTown() { return (town ||= (async () => { const get = async n => { const r = await fetch(file(`town/${n}`)); if (!r.ok) throw new Error(n); return r; }; const [bin, js, walls] = await Promise.all([get('town.bin').then(r => r.arrayBuffer()), get('town.json').then(r => r.json()), new THREE.TextureLoader().loadAsync(file('town/walls.webp'))]); return { town: readTown(bin, js), walls: walls.image }; })().catch(e => { town = null; throw e; })); }

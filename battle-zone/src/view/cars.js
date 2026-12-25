@@ -66,6 +66,7 @@ export class Cars {
   constructor(scene, data) { this.scene = scene; this.data = data; this.list = new Map(); }
   /** `pose`: where a vehicle is on screen, between two steps of the rules */
   sync(m, pose, dt, fx, eye) {
+    if (this.list.size > m.cars.length) for (const [id, g] of this.list) if (!m.cars.some(c => c.id === id)) { this.scene.remove(g); this.list.delete(id); }
     for (const c of m.cars) {
       let g = this.list.get(c.id); if (!g) { g = makeCar(this.data, c.kind); this.scene.add(g); this.list.set(c.id, g); } const q = pose(c), u = g.userData; const away = eye ? Math.hypot(q.x - eye.x, q.z - eye.z) : 0; g.visible = away < 260; detail(g, away); u.time = (u.time || 0) + dt; const swim = (u.swim = (u.swim || 0) + ((c.swim ? 1 : 0) - (u.swim || 0)) * Math.min(1, dt * 3)), v = Math.abs(c.v), jig = Math.min(1, v / 6) * (c.dead ? 0 : 1);
       u.bank = (u.bank || 0) + ((c.kind === 'bike' ? -c.turn * Math.min(1, v / 7) * 1.5 + (v < 0.6 && c.seats[0] === null ? 0.16 : 0) : 0) - (u.bank || 0)) * Math.min(1, dt * 7);

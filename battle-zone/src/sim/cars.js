@@ -22,6 +22,8 @@ function settle(m, c) { // stand on the ground with all wheels, or float
 }
 function solid(m, c) { const k = specOf(c), t = k.hz * Math.abs(Math.sin(c.pitch)); c.obs = m.world.add({ type: 'box', x: c.x, z: c.z, hx: k.hx, hz: k.hz, y0: c.y - t, y1: c.y + k.top, rot: c.yaw, kind: 'car', car: c }); }
 export function putCar(m, x, z, yaw, kind = 'jeep') { const k = KINDS[kind], c = { id: m.nextId++, kind, x, z, y: m.world.height(x, z), yaw, pitch: 0, roll: 0, v: 0, turn: 0, hp: k.hp, seats: k.seats.map(() => null), inp: null, dead: false }; settle(m, c); solid(m, c); m.cars.push(c); return c; }
+/** a vehicle that was put somewhere stands there, solid and with whoever sits in it */
+export function rest(m, c) { m.world.remove(c.obs); settle(m, c); solid(m, c); seat(m, c); }
 const FLEET = ['jeep', 'bike', 'super', 'amphi', 'pickup'];
 /** all kinds wait beside the roads */
 export function placeCars(m) {
@@ -47,6 +49,7 @@ export function hurtCar(m, c, dmg, by) {
 }
 export function stepCars(m, dt) {
   for (const c of m.cars) {
+    if (c.ai) continue; // goes its own way: traffic.js
     if (c.dead || (!c.inp && Math.abs(c.v) < 0.05)) { c.v = 0; if (!c.dead) seat(m, c); continue; }
     const w = m.world, k = specOf(c), i = c.inp || { mx: 0, mz: 0, brake: false }, ocean = w.floor(c.x, c.z, c.y) < -0.3, top = ocean ? k.wet : w.roadDist(c.x, c.z) < 4 ? k.max : k.rough; w.remove(c.obs);
     const gas = i.brake ? 0 : i.mz; if (gas) c.v += gas * (gas * c.v < 0 ? 16 : k.gas * (ocean ? 0.6 : 1)) * dt; else c.v -= clamp(c.v, -2.5 * dt, 2.5 * dt); if (i.brake) c.v -= clamp(c.v, -17 * dt, 17 * dt);
@@ -57,6 +60,6 @@ export function stepCars(m, dt) {
     const P = Math.hypot(px, pz); if (P > 1e-4) { const head = -((px * fx + pz * fz) / P) * Math.sign(c.v), V = Math.abs(c.v); if (head > 0.25) { if (V > 5) { m.events.push({ t: 'crash', x: c.x, y: c.y + 0.6, z: c.z, v: V * head }); c.hurt = (V - 4) * 14 * head; } c.v *= head > 0.7 ? -0.12 : 1 - head * 0.8; } }
     settle(m, c); solid(m, c); seat(m, c); const driver = c.seats[0] === null ? null : m.players[c.seats[0]];
     if (Math.abs(c.v) > 4) for (const p of m.players) { if (!p.alive || p.state !== 'ground' || (driver && p.team === driver.team) || m.time - (p.ranT ?? -9) < 0.8 || Math.abs(p.y - c.y) > 1.5) continue; const dx = p.x - c.x, dz = p.z - c.z, r = dx * -fz + dz * fx, f = dx * fx + dz * fz; if (Math.abs(r) < k.hx + 0.3 && Math.abs(f) < k.hz + 0.35) { p.ranT = m.time; m.damage(p, Math.abs(c.v) * 11, driver, 'car', false, { x: p.x, y: p.y + 1, z: p.z }); c.v *= 0.82; } }
-    if (c.hurt) { const h = c.hurt; c.hurt = 0; hurtCar(m, c, h, null); }
+    if (c.hurt) { const h = c.hurt; c.hurt = 0; m.hurtCar(c, h, null); }
   }
 }

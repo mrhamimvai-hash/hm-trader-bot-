@@ -3,6 +3,7 @@ import { rng, clamp } from './rng.js';
 import { WEAPONS, CHARS, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
 import { botInput } from './bots.js';
 import { placeCars, putCar, stepCars, carNear, carOf, enter, leave, hurtCar } from './cars.js';
+import { startRoam } from './roam.js'; import { Traffic } from './traffic.js';
 import { stepDrops, callDrop, dropNear, openDrop } from './drops.js';
 
 export const NO_INPUT = Object.freeze({ mx: 0, mz: 0 });
@@ -39,11 +40,11 @@ export function aimPoint(m, a, b, part = 'chest') {
   return { yaw, pitch };
 }
 
-export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'neel', name = 'তুমি', squad = 1, world: had } = {}) {
+export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = 'neel', name = 'তুমি', squad = 1, traffic = 10, world: had } = {}) {
   const world = had?.clear() || createWorld(map), rnd = rng(seed + 101), m = { mode, seed, world, rnd, time: 0, players: [], loot: [], walls: [], cars: [], drops: [], dropN: 0, squad, events: [], phase: 'live', winner: null, nextId: 1000 };
   m.damage = (...a) => damage(m, ...a); m.hurtCar = (...a) => hurtCar(m, ...a);
   const ids = Object.keys(CHARS), names = [...BOT_NAMES].sort(() => rnd() - 0.5);
-  if (mode === 'training') bots = 8;
+  if (mode === 'training') bots = 8; if (mode === 'roam') { bots = 0; squad = 1; m.damage = m.hurtCar = () => {}; } // nobody fights there
   for (let i = 0; i <= bots; i++) m.players.push({
     id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, vault: null, ads: false, grounded: true,
@@ -64,7 +65,8 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
     me.weapons = [{ id: 'ak', mag: 30, reserve: 999 }, { id: 'm7', mag: 20, reserve: 999 }]; m.free = true;
     ['m4', 'm14', 'ump', 'mp5', 'skorp', 'mp40', 'm1887', 'm10', 'm590'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + (i % 5) * 1.7, f.z + 14 - Math.floor(i / 5) * 2)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); ['jeep', 'bike', 'super', 'pickup', 'amphi'].forEach((k, i) => putCar(m, f.x + 8 + i * 3.6, f.z + 15 + (i % 2) * 2, 0.35, k));
     m.players.slice(1).forEach((b, i) => { b.idle = true; b.name = `টার্গেট ${i + 1}`; b.home = { x: f.x - 10.5 + i * 3, z: f.z + (i % 2 ? -14 : -2) }; b.sway = i % 3 === 2; place(m, b, b.home.x, b.home.z); b.yaw = Math.PI; });
-  } else m.players.forEach((p, i) => place(m, p, i * 2, 0));
+  } else if (mode === 'roam') { m.traffic = new Traffic(world.town, traffic); startRoam(m); }
+  else m.players.forEach((p, i) => place(m, p, i * 2, 0));
   return m;
 }
 const place = (m, p, x, z) => { p.x = x; p.z = z; p.y = m.world.groundAt(x, z, m.world.height(x, z)); p.vx = p.vy = p.vz = 0; };
@@ -95,12 +97,13 @@ function follow(m, p) { p.x = m.plane.x; p.y = m.plane.y; p.z = m.plane.z; p.vx 
 export function step(m, dt, input = NO_INPUT) {
   m.events = []; m.time += dt;
   if (m.plane && m.plane.s < m.plane.to) movePlane(m, dt);
+  if (m.mode === 'roam') input = { ...input, fire: false, ads: false, wall: false, heal: false, skill: false, reload: false, slot: undefined };
   for (const p of m.players) {
     if (!p.alive) { if (m.mode === 'training' && (p.deadT -= dt) <= 0) revive(m, p); continue; }
     const inp = p.id === 0 ? input : p.idle ? swayInput(m, p) : botInput(m, p, dt);
     stepPlayer(m, p, inp, dt);
   }
-  stepCars(m, dt); stepDrops(m, dt);
+  stepCars(m, dt); m.traffic?.step(m, dt); stepDrops(m, dt);
   if (m.phase === 'plane' && m.players.every(p => p.state !== 'plane')) m.phase = 'live';
   if (m.phase !== 'over') stepZone(m, dt);
   for (const w of [...m.walls]) if ((w.life -= dt) <= 0 || w.obs.hp <= 0) breakWall(m, w);

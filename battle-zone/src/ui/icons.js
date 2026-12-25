@@ -17,6 +17,7 @@ export const ICONS = {
   'b-skill': svg('<path d="M36 4 11 37h16l-4 23 30-34H36z"/>'),
   'b-brake': svg('<path d="M20 6h24l14 14v24L44 58H20L6 44V20zm2 6L12 22v20l10 10h20l10-10V22L42 12z"/><path d="M19 28h26v8H19z"/>'),
   'b-exit': svg(`<path d="M6 5h26v54H6zm5 5v44h16V10z"/>${head(43, 13, 8)}${limb('M41 23 38 36', 9)}${limb('M39 38 48 43 46 55', 5.500)}${limb('M37 38 34 48 27 51', 5.500)}${limb('M42 23.500 49 31 56 28', 4.400)}`),
+  'b-call': svg('<path d="M10 40l5-13c1-3 3-4 6-4h22c3 0 5 1 6 4l5 13v14h-7v-5H17v5h-7zm9-12-3.500 9h33L45 28zM16 41.500a3 3 0 1 0 0 .1zM48 41.500a3 3 0 1 0 0 .1z"/><path d="M30.500 4h3v8h5L32 19l-6.500-7h5z" opacity=".75"/>'), tme: svg('<path d="M32 6 52 56 32 46 12 56z"/>'),
   eexit: svg('<path d="M26 8h30v48H26v-6h24V14H26zM24 18v9h18v10H24v9L8 32z"/>'), ereset: svg('<path d="M14 8v13a24 24 0 1 1-5 18l7-1a17 17 0 1 0 5-14h12v7H7V8z"/>'), esave: svg('<path d="M8 8h38l10 10v38H8zm6 6v36h5V34h26v16h5V21l-7-7h-2v13H19V14zm11 0v7h5v-7zm0 26v10h14V40z"/>')
 };
 export function drawIcons(root = document) { for (const id in ICONS) { const b = root.getElementById(id); if (b) b.insertAdjacentHTML('afterbegin', ICONS[id]); } }

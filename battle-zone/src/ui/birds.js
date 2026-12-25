@@ -3,6 +3,7 @@ const NEAR = 34, FULL = 7, FAR = 95; // a tree counts up to NEAR metres; FULL tr
 
 /** (x, z) => 0 in the open … 1 in a wood */
 export function groves(world) {
+  if (world.town) return (x, z) => { const T = world.town, X = x + world.ox, Z = z + world.oz, a = T.chunkOf(X - NEAR, Z - NEAR), b = T.chunkOf(X + NEAR, Z + NEAR); let n = 0; for (let i = a[0]; i <= b[0]; i++) for (let j = a[1]; j <= b[1]; j++) for (const o of T.treesIn(i, j)) { const d = Math.hypot(o.x - X, o.z - Z) / NEAR; if (d < 1) n += (1 - d * d) ** 2; } return 1 - Math.exp((-n * 2.2) / FULL); };
   const cells = new Map(), key = (i, j) => i * 4096 + j; for (const o of world.obstacles) if (o.kind === 'tree') { const k = key(Math.floor(o.x / NEAR), Math.floor(o.z / NEAR)); cells.has(k) ? cells.get(k).push(o) : cells.set(k, [o]); }
   return (x, z) => { let n = 0; const a = Math.floor(x / NEAR), b = Math.floor(z / NEAR); for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (const o of cells.get(key(i, j)) || []) { const d = Math.hypot(o.x - x, o.z - z) / NEAR; if (d < 1) n += (1 - d * d) ** 2; } return 1 - Math.exp((-n * 2.2) / FULL); };
 }
