@@ -10,7 +10,9 @@
 
 ## অনলাইন
 - `server/` : একাউন্ট, বন্ধু আর রুমের সার্ভার (Vercel Functions + Neon Postgres, লগইন Clerk দিয়ে)। Vercel প্রজেক্টের নাম `final-rush-game`; root directory `battle-zone/server`। ঠিকানাটা `package.json` এর `server` এ
-- লাগবে এই environment variable: `DATABASE_URL`, `DATABASE_URL_UNPOOLED` (Neon দেয়), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (Clerk দেয়)
+- এখন ডাটাবেসসহ পুরো সার্ভার একটা Vercel Sandbox এ চলে (`server/box/main.mjs`), নাম `final-rush-server`। প্রথম খেলোয়াড় এলে জাগে, কেউ না থাকলে ঘুমায়; `server/lib/gate.js` সব কল সেখানে পাঠায়। সব একাউন্ট ওখানেই থাকে, তাই ওটা মুছবে না। `lib` বা `box` এর কোড বদলালে `server/lib/box.js` এর `V` এক বাড়াও
+- নিজের Postgres দিলে (`DATABASE_URL`) Sandbox লাগে না। Gmail/Facebook লগইনের জন্য Clerk লাগবে
+- সব environment variable: `DATABASE_URL`, `DATABASE_URL_UNPOOLED` (Neon দেয়), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (Clerk দেয়)
 - নিজের কম্পিউটারে: `PG=postgres://... node server/dev.mjs 5600`, তারপর `FR_SERVER=http://127.0.0.1:5600 npm run dev`। এখানে লগইনের পাতাটা শুধু পরীক্ষার
 - টেস্ট: `cd server && PGTEST=postgres://... npm test`; দুই ব্রাউজারে পুরো খেলা: `test/online.mjs`
 - ম্যাচ চলে হোস্টের ফোনে (`src/net/host.js`), বাকিরা দেখে আর নিজের চলাফেরা পাঠায় (`src/net/guest.js`); হোস্ট চলে গেলে আরেকজন হোস্ট হয়
