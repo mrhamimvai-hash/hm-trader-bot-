@@ -1,0 +1,24 @@
+// Rickshaws, autos and people in the real streets of the roaming mode. T.live(id of the street, cast), then T.at(seconds, camera)
+import * as THREE from 'three'; import { along } from '../realtown/show.js'; import { readHuman, readRig, humanMaterial } from '../../src/view/humans.js'; import { Walker } from './walker.js'; import { readStreet, streetMaterial, makeStreet, moveStreet, drive, rideAlong, contact } from './street.js'; import { LOOKS } from './looks.js';
+const { town, view, scene, cam, r, sun, cars, makeCar } = T, tl = new THREE.TextureLoader(), base = '/samples/street/models/', get = u => fetch(u).then(q => q.arrayBuffer()), pic = u => tl.loadAsync(u).then(t => { t.anisotropy = 8; return t; }), kits = {}, kinds = {}, list = [];
+const glass = new THREE.MeshStandardMaterial({ color: 0xcfe0e4, transparent: true, opacity: 0.16, roughness: 0.04, metalness: 0, side: THREE.DoubleSide, depthWrite: false, envMap: scene.userData.round, envMapIntensity: 1.4 }), rig = readRig(await get('/humans/rig.bin'));
+await Promise.all(['rickshaw', 'auto'].map(async k => { const [b, t] = await Promise.all([get(base + k + '.bin'), pic(base + k + '.webp')]); kinds[k] = [readStreet(b), streetMaterial(t, scene.userData.round)]; }));
+await Promise.all(Object.keys(LOOKS).map(async n => { try { const [b, m, nm] = await Promise.all([get(base + n + '.bin'), pic(base + n + '.webp'), pic(base + n + '_n.webp')]); m.flipY = nm.flipY = false; m.colorSpace = 'srgb'; kits[n] = { mesh: readHuman(b), rig, material: humanMaterial(m, nm, false, { base: 0.72, sun: 0.3 }) }; } catch { console.log('not there yet: ' + n); } }));
+const person = n => { const k = kits[n] ? n : 'rahim'; return new Walker(kits[k], LOOKS[k]); };
+const smoothAt = (l, s, d, k) => { const a = along(l, s - 3 * d, d, k), b = along(l, s + 3 * d, d, k), m = along(l, s, d, k); return { x: (a.x + b.x + m.x) / 3, z: (a.z + b.z + m.z) / 3, y: m.y, yaw: Math.atan2(-(b.x - a.x), -(b.z - a.z)) }; };
+let L = null;
+/** cast: { kind, s, v, dir, side, riders } or { who, s, v, dir, side }; side 1 is the edge of the road on the left hand, more is beside it */
+T.live = (id, cast) => {
+  for (const o of list) scene.remove(o.g); list.length = 0; L = town.lines[id];
+  for (const c of cast) {
+    const o = { dir: 1, side: 0.5, v: 0, turn: 0, ...c }; if (o.who) { o.w = person(o.who); o.g = new THREE.Group(); o.g.add(o.w.root); o.dark = [contact(0.34, 0.42, 0.7), contact(0.34, 0.42, 0.7)]; o.g.add(...o.dark); o.w.phase = (o.s * 0.37) % 1; o.p0 = o.w.phase; o.w.t = o.s; } else if (kinds[o.kind]) { o.g = makeStreet(...kinds[o.kind], glass); o.riders = (o.riders || []).map(n => n && person(n)); } else { o.g = makeCar(cars, o.kind); o.car = true; } scene.add(o.g); list.push(o);
+  } return [L.name, L.w, L.len]; };
+/** camera: s along the street and `off` metres to the left of its middle at y, looking at [s, off, y]; `v` moves both */
+T.at = (t, { s, off = 0, y = 1.6, look, v = 0, fov = 45, far = 6, fog = 0.0021, fill = 900 }) => {
+  const place = (s_, o_, y_) => { const q = smoothAt(L, s_ + v * t, 1, o_ / (L.w / 2)); return new THREE.Vector3(q.x, y_, q.z); }; cam.position.copy(place(s, off, y)); cam.fov = fov; cam.updateProjectionMatrix(); cam.lookAt(place(...look));
+  for (const o of list) { const way = o.v * t, q = smoothAt(L, o.s + way * o.dir, o.dir, o.side), D = Math.hypot(q.x - cam.position.x, q.z - cam.position.z);
+    if (o.w) { const w = o.w, x = Math.abs(o.side) > 1 ? 0 : q.y; w.detail(D < 9 ? 0 : D < 28 ? 1 : 2); w.go = o.v ? 1 : 0; w.walk(q.x, x, q.z, q.yaw + o.turn, o.v, 0); w.phase = o.p0 + (o.v ? way / w.stride : 0); w.t = o.s + t; w.walk(q.x, x, q.z, q.yaw + o.turn, o.v, 0); ['L', 'R'].forEach((k, i) => { const p = new THREE.Vector3().setFromMatrixPosition(w.bones['Foot' + k].matrixWorld), h = p.y - x; o.dark[i].position.set(p.x - Math.sin(q.yaw + o.turn) * 0.05, x + 0.012, p.z - Math.cos(q.yaw + o.turn) * 0.05); o.dark[i].rotation.y = q.yaw + o.turn; o.dark[i].material.opacity = 0.75 * Math.max(0, 1 - Math.max(0, h - 0.09) / 0.1); }); continue; }
+    o.g.position.set(q.x, q.y - (o.car ? 0 : 0.0), q.z); o.g.rotation.set(0, q.yaw + o.turn, 0); if (o.car) { for (const w of o.g.userData.wheels) w.roll.rotation.x = -way / w.r; continue; }
+    o.g.userData.spin = -(o.s * 1.7); moveStreet(o.g, way, 0, D); o.g.updateMatrixWorld(true); o.riders.forEach((w, i) => { if (!w) return; w.t = o.s + t; w.detail(D < 9 ? 0 : D < 28 ? 1 : 2); if (i) rideAlong(w, o.g, i - 1, 0, 0.35 * Math.sin(o.s + i + t * 0.4)); else drive(w, o.g, 0, 0.15 * Math.sin(o.s + t * 0.5)); }); }
+  view.far = far; view.near = 1; scene.fog.density = fog; let n = 0; while (view.update(cam.position, 3 + t, 2) && n++ < fill); const f = new THREE.Vector3(); cam.getWorldDirection(f); sun.userData.follow({ x: cam.position.x + f.x * 14, y: 0, z: cam.position.z + f.z * 14 }, { x: f.x, z: f.z }); return T.draw(); };
+window.alive = true;

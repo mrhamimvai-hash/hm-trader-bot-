@@ -1,0 +1,5 @@
+# the hood: at its sides the side photograph's face does not belong, only its cloth, drawn a little wider
+y=FQ[:,1]; ph=P['side']; hood=(y<345)&(np.abs(FQ[:,0]-574)>85); q=ph.at(hitP); sf=ph.soft_[np.clip(q[:,1].astype(int),0,2047),np.clip(q[:,0].astype(int),0,1151)]; a_=hood*np.maximum(smooth(np.abs(hitN[:,0]),.3,.5),(col[:,2]<col[:,0]*2.2)*1.); j=np.where(a_>.01)[0]; q=q[j].astype(np.float32); x0_=min(np.quantile(q[:,0],.01),545); q[:,0]=np.where(q[:,0]<660,660-(660-q[:,0])*(660-554)/(660-x0_),q[:,0]); got=np.concatenate([cv2.remap(ph.rgb,z[:,:1],z[:,1:],cv2.INTER_LINEAR).reshape(-1,3) for z in np.array_split(q,len(q)//20000+1)]); col[j]=col[j]*(1-a_[j,None])+got*a_[j,None]
+mend((y<66)&(hitP[:,1]>MAN['h']-.08),(col[:,1]<140)|(col[:,2]<col[:,0]*2.5))
+# the flanks of the dress, where the arm hung before them: neither hand nor grey wall, but cloth
+rb=col[:,2]/np.maximum(col[:,0],1); mend((isarm(hitP,N=hitN)<=0)&(np.abs(hitN[:,0])>.2)&(y>700)&(y<1400),((rb>.62)&(rb<3.2)&(col.mean(1)>62)|(col.mean(1)<26))&(sf>.15))
