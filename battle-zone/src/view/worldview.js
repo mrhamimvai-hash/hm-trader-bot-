@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { rng, noise2, smooth, clamp } from '../sim/rng.js';
 import { box, cyl, tint, put, merge, softFoliage } from './geo.js';
-import { makeWater } from './env.js'; import { cityParts, cityGround } from './cityview.js';
+import { WHICH, PICK, wild, foot } from './crops.js'; import { up, cell, rainTree, mangoTree, palmTree, bambooClump, salTree, farTree } from './trees.js'; import { makeWater } from './env.js'; import { cityParts, cityGround } from './cityview.js';
 
 const M = 512;
 /** everything that never moves: ground, sea, houses, trees, rocks, grass */
@@ -46,17 +46,17 @@ function patch(world, x0, z0, n, cell, h, skip) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(pos.flatMap((_, k) => (k % 3 ? [] : [pos[k] / 3, pos[k + 2] / 3])), 2)); g.setIndex(idx); return g;
 }
 function terrain(scene, world, mask, tex, paint) {
-  const mat = new THREE.MeshStandardMaterial({ map: tex.grass, normalMap: tex.n_ground, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.95 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex.lawn, normalMap: tex.n_ground, normalScale: new THREE.Vector2(0.75, 0.75), roughness: 0.95 });
   mat.onBeforeCompile = s => {
     Object.assign(s.uniforms, { mk: { value: mask }, tD: { value: tex.dirt }, tS: { value: tex.sand }, tR: { value: tex.rock }, size: { value: world.half * 2 }, ...(paint && { pk: { value: paint }, tC: { value: tex.concrete } }) });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vP; uniform sampler2D mk, tD, tS, tR; uniform float size; float wetK, flatK = 0.;' + (paint ? '\nuniform sampler2D pk, tC; float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }' : ''))
       .replace('#include <map_fragment>', `
         vec2 q = vP.xz; vec4 k = texture2D(mk, q / size + .5);
-        vec3 g1 = texture2D(map, q / 3.1).rgb, g2 = texture2D(map, q.yx / 13.7).rgb, gr = g1 * (g2 / vec3(.10, .13, .035)) * .62; gr = mix(gr, g1, .4) * 1.5;
-        gr = mix(gr, gr * vec3(1.75, 1.35, .95), smoothstep(.42, .72, k.a) * .7);
+        vec3 g1 = texture2D(map, q / 3.1).rgb, g2 = texture2D(map, q.yx / 13.7).rgb, gr = g1 * mix(vec3(1.), g2 / vec3(.064, .221, .017), .45) * vec3(2.05, 1.06, 1.9);
+        gr = mix(gr, gr * vec3(1.7, 1.08, 1.1), smoothstep(.45, .78, k.a) * .5);
         vec3 di = texture2D(tD, q / 3.7).rgb * (.65 + .7 * texture2D(tD, q.yx / 17.).g * 3.2), sa = texture2D(tS, q / 4.3).rgb * (.7 + .5 * texture2D(tS, q / 19.).g), ro = texture2D(tR, vec2(q.x + q.y, vP.y * 1.4) / 5.).rgb;
-        float bl = dot(g1, vec3(3.2)); float kd = smoothstep(.25, .75, k.r + (bl - .45) * -.28), wet = smoothstep(.7, 1., k.r) * smoothstep(.45, .3, texture2D(tS, q / 47.).g * 1.25) * .6;
+        float bl = dot(g1, vec3(1.6)); float kd = smoothstep(.25, .75, k.r + (bl - .45) * -.28), wet = smoothstep(.7, 1., k.r) * smoothstep(.45, .3, texture2D(tS, q / 47.).g * 1.25) * .6;
         vec3 col = mix(gr, di, kd); col = mix(col, ro, k.b); col = mix(col, sa, k.g); col *= mix(1., .52, smoothstep(.5, .02, vP.y)); col *= 1. - wet * .45;
         ${paint ? PAVE : ''} wetK = max(wet, smoothstep(.45, .1, vP.y));
         diffuseColor.rgb = col;`)
@@ -133,68 +133,30 @@ function props(scene, world, tex, rnd, lod) {
   const rock = new THREE.IcosahedronGeometry(1, 4), p = rock.attributes.position, nz = noise2(9), u = rock.attributes.uv; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.72 + nz(x * 1.3 + 4, z * 1.3 + y * 1.7, 4) * 0.62; p.setXYZ(i, x * k, Math.min(y * k, 0.82 + x * 0.08), z * k); u.setXY(i, x + y * 0.6, z + y * 0.6); }
   const rg = smoothNormals(rock); instanced(scene, tint(rg), std({ map: tex.rock, normalMap: tex.n_rock, normalScale: new THREE.Vector2(1.1, 1.1) }), of('rock'), (d, o) => { d.position.set(o.x, o.y1 - o.r * 0.95, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.r * 1.12); });
   // tea bushes
-  const cards = []; const r = rng(3); for (let i = 0; i < 46; i++) { const side = r(), x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 5.5, top = side < 0.55; const q = top ? put(new THREE.PlaneGeometry(1, 1), x, 0.8 + r() * 0.12, z, -Math.PI / 2 + (r() - 0.5) * 0.9, 0, r() * 6) : put(new THREE.PlaneGeometry(1, 0.95), r() < 0.5 ? -0.55 : 0.55, 0.42, z, 0, Math.PI / 2 + (r() - 0.5), r() * 6); up(q, 0, -0.4, 0, 0.5); cards.push(tint(q)); }
-  const tea = std({ map: tex.leaves, alphaTest: 0.45, side: THREE.DoubleSide, color: 0xb8cf9a }); instanced(scene, merge(cards), softFoliage(tea, '0.0'), of('tea'), (d, o) => d.position.set(o.x, o.y1 - 0.85, o.z)); instanced(scene, box(0.95, 1.2, 5.6, 1, 0x1c2a10), std({}), of('tea'), (d, o) => d.position.set(o.x, o.y1 - 0.75, o.z));
+  const cards = []; const r = rng(3); for (let i = 0; i < 46; i++) { const side = r(), x = (r() - 0.5) * 1.05, z = (r() - 0.5) * 5.5, top = side < 0.55; const q = top ? put(new THREE.PlaneGeometry(1, 1), x, 0.8 + r() * 0.12, z, -Math.PI / 2 + (r() - 0.5) * 0.9, 0, r() * 6) : put(new THREE.PlaneGeometry(1, 0.95), r() < 0.5 ? -0.55 : 0.55, 0.42, z, 0, Math.PI / 2 + (r() - 0.5), r() * 6); up(q, 0, -0.4, 0, 0.5); cards.push(tint(cell(q, 'plants', 4))); }
+  const tea = std({ map: tex.plants, alphaTest: 0.45, side: THREE.DoubleSide, color: 0xc8d8b0 }); instanced(scene, merge(cards), softFoliage(tea, '0.0'), of('tea'), (d, o) => d.position.set(o.x, o.y1 - 0.85, o.z)); instanced(scene, box(0.95, 1.2, 5.6, 1, 0x1c2a10), std({}), of('tea'), (d, o) => d.position.set(o.x, o.y1 - 0.75, o.z));
 }
 function smoothNormals(g) { // average normals of points that share a position
   g.computeVertexNormals(); const p = g.attributes.position, n = g.attributes.normal, m = new Map(), key = i => `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`;
   for (let i = 0; i < p.count; i++) { const k = key(i), v = m.get(k) || new THREE.Vector3(); v.x += n.getX(i); v.y += n.getY(i); v.z += n.getZ(i); m.set(k, v); } for (const v of m.values()) v.normalize(); for (let i = 0; i < p.count; i++) { const v = m.get(key(i)); n.setXYZ(i, v.x, v.y, v.z); } return g;
 }
-/** make card normals point away from a centre, so a crown is shaded like one round volume */
-export function up(g, cx, cy, cz, lift = 0) { const p = g.attributes.position, n = g.attributes.normal, v = new THREE.Vector3(); for (let i = 0; i < p.count; i++) { v.set(p.getX(i) - cx, p.getY(i) - cy, p.getZ(i) - cz).normalize(); v.y += lift; v.normalize(); n.setXYZ(i, v.x, v.y, v.z); } return g; }
-
-export function limb(points, r0, r1, seg = 8) { // tapered tube along a curve
-  const c = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), n = points.length * 3, g = new THREE.TubeGeometry(c, n, 1, seg), p = g.attributes.position, uv = g.attributes.uv, L = c.getLength();
-  for (let i = 0; i <= n; i++) { const o = c.getPointAt(i / n), k = r0 + (r1 - r0) * (i / n); for (let j = 0; j <= seg; j++) { const q = i * (seg + 1) + j; p.setXYZ(q, o.x + (p.getX(q) - o.x) * k, o.y + (p.getY(q) - o.y) * k, o.z + (p.getZ(q) - o.z) * k); uv.setXY(q, (j / seg) * 2, (i / n) * L * 0.6); } } return tint(g);
-}
-export function mangoTree(seed) {
-  const r = rng(seed), wood = [limb([[0, -0.8, 0], [0.05, 1, 0.03], [-0.05, 2.2, 0.05], [0.05, 3.4, 0]], 0.42, 0.24, 10)], leaf = [], blobs = [[0, 5.6, 0, 1.7]];
-  wood[0].attributes.position.setY(0, wood[0].attributes.position.getY(0));
-  for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + r() * 0.6, d = 1.7 + r() * 0.7, h = 4 + r() * 1.3; wood.push(limb([[0, 2.2 + r() * 0.8, 0], [Math.cos(a) * d * 0.5, h - 0.9, Math.sin(a) * d * 0.5], [Math.cos(a) * d, h, Math.sin(a) * d]], 0.16, 0.05, 6)); blobs.push([Math.cos(a) * d, h + 0.2, Math.sin(a) * d, 1.15 + r() * 0.4]); }
-  for (const [x, y, z, s] of blobs) for (let i = 0; i < 15; i++) { const a = r() * 6.28, b = Math.acos(1 - 1.75 * r()), q = put(new THREE.PlaneGeometry(1.75, 1.75), x + Math.cos(a) * Math.sin(b) * s * 0.8, y + Math.cos(b) * s * 0.7, z + Math.sin(a) * Math.sin(b) * s * 0.8, r() * 6, r() * 6, r() * 6); up(q, 0, 3.4, 0, 0.15); const k = 0.62 + 0.38 * clamp((y + Math.cos(b) * s - 3.4) / 3, 0, 1); leaf.push(tint(q, new THREE.Color(k, k, k * 0.95))); }
-  return [merge(wood), merge(leaf)];
-}
-export function palmTree() {
-  const r = rng(12), wood = [limb([[0, -0.8, 0], [0.02, 1.8, 0], [0.12, 4.4, 0.04], [0.42, 7, 0.1]], 0.23, 0.13, 8)], leaf = []; const top = [0.42, 7, 0.1];
-  for (let i = 0; i < 15; i++) {
-    const a = i * 2.4, L = 3.1 + r() * 0.5, rise = 0.9 - (i / 15) * 1.25, g = new THREE.PlaneGeometry(L, 0.95, 7, 2), p = g.attributes.position;
-    for (let k = 0; k < p.count; k++) { const t = p.getX(k) / L + 0.5, s = p.getY(k); p.setXYZ(k, Math.sin(t * 1.35) * L * 0.75 + 0.08, rise * t * 1.7 - t * t * 2.3 - Math.abs(s) * 0.55 * t, s * (1 - t * 0.2)); }
-    put(g, ...top, 0, a, 0); up(g, top[0], 5.6, top[2], 0.3); leaf.push(tint(g));
-  }
-  for (let i = 0; i < 5; i++) wood.push(put(tint(new THREE.SphereGeometry(0.15, 8, 6), 0x9aa050), top[0] + Math.cos(i * 1.3) * 0.24, 6.82, top[2] + Math.sin(i * 1.3) * 0.24)); return [merge(wood), merge(leaf)];
-}
-export function bambooClump() {
-  const r = rng(21), wood = [], leaf = []; for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = r() * 0.55, x = Math.cos(a) * d, z = Math.sin(a) * d, ox = x * 2.6 + (r() - 0.5), oz = z * 2.6 + (r() - 0.5), h = 5.5 + r() * 2.5; wood.push(limb([[x, -0.6, z], [x * 1.2, h * 0.5, z * 1.2], [x + ox, h, z + oz]], 0.055, 0.02, 5)); for (let k = 0; k < 6; k++) { const t = 0.45 + r() * 0.55; const q = put(new THREE.PlaneGeometry(1.5, 1.5), x + ox * t * t + (r() - 0.5) * 0.9, h * t, z + oz * t * t + (r() - 0.5) * 0.9, r() * 6, r() * 6, r() * 6); up(q, 0, 3, 0, 0.3); leaf.push(tint(q)); } } return [merge(wood), merge(leaf)];
-}
-/** a tall straight sal tree with its leaves high up */
-function salTree() {
-  const r = rng(31), wood = [limb([[0, -0.8, 0], [0.04, 2.5, 0.02], [-0.05, 5.5, 0.04], [0.06, 8.6, 0]], 0.3, 0.12, 8)], leaf = [], blobs = [[0, 9.2, 0, 1.2]]; for (let i = 0; i < 7; i++) { const a = i * 2.4, h = 5 + i * 0.55, d = 1.55 - i * 0.12; wood.push(limb([[0, h - 0.7, 0], [Math.cos(a) * d, h + 0.2, Math.sin(a) * d]], 0.09, 0.035, 5)); blobs.push([Math.cos(a) * d, h + 0.35, Math.sin(a) * d, 0.95]); }
-  for (const [x, y, z, s] of blobs) for (let i = 0; i < 9; i++) { const a = r() * 6.28, b = Math.acos(1 - 1.8 * r()), q = put(new THREE.PlaneGeometry(1.6, 1.6), x + Math.cos(a) * Math.sin(b) * s * 0.8, y + Math.cos(b) * s * 0.8, z + Math.sin(a) * Math.sin(b) * s * 0.8, r() * 6, r() * 6, r() * 6); up(q, 0, y - 1.2, 0, 0.15); const k = 0.6 + 0.4 * clamp((y - 4.5) / 4.5, 0, 1); leaf.push(tint(q, new THREE.Color(k * 0.92, k, k * 0.85))); } return [merge(wood), merge(leaf)];
-}
-/** a spot of a leaf picture that is not see-through, so that a trunk can be drawn with the leaves in one go */
-function solidSpot(tex) { const im = tex.image, n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(im, 0, 0, n, n); const a = x.getImageData(0, 0, n, n).data; let best = [0.5, 0.5], s = -1; for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) { let m = 0; for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) m += a[((j + q) * n + i + r) * 4 + 3]; if (m > s) { s = m; best = [(i + 0.5) / n, tex.flipY ? 1 - (j + 0.5) / n : (j + 0.5) / n]; } } return best; }
-/** the same trees from far away: a stick and a few big cards in one piece */
-export function farTree(kind, tex) {
-  const r = rng(5), leaf = [], C = { mango: [5, 2.5, 1.7, 3.4, 11], sal: [7.4, 1.5, 2.9, 3.1, 10], bamboo: [5, 1.5, 2.4, 2.9, 8] }[kind], [cy, rx, ry, w, n] = C; for (let i = 0; i < n; i++) { const a = i * 2.4, t = (i + 0.5) / n, y = 1 - 2 * t, q = Math.sqrt(1 - y * y), g = put(new THREE.PlaneGeometry(w, w), Math.cos(a) * q * rx * 0.75, cy + y * ry * 0.75, Math.sin(a) * q * rx * 0.75, r() * 6, r() * 6, r() * 6); up(g, 0, cy - 1.6, 0, 0.2); const k = 0.62 + 0.38 * clamp(0.5 + y * 0.6, 0, 1); leaf.push(tint(g, new THREE.Color(k, k, k * 0.95))); }
-  const w0 = put(cyl(kind === 'sal' ? 0.2 : 0.28, kind === 'sal' ? 0.34 : 0.42, cy + 0.8, 5, 0xc08a68), 0, cy / 2 - 0.4, 0), [su, sv] = solidSpot(tex), uv = w0.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, su, sv); return merge([...leaf, w0]);
-}
 function trees(scene, world, tex, lods, quality) {
   const city = world.kind === 'city', all = world.obstacles.filter(o => o.kind === 'tree'), of = (s, f = () => true) => all.filter((o, i) => o.species === s && f(i)), out = [], near = { list: lods, to: quality.near * 2.6 + 34 }, far = { list: lods, from: near.to, flat: true }, wide = { list: lods, flat: true, size: 200 };
   const bark = std({ map: tex.bark, normalMap: tex.n_bark, normalScale: new THREE.Vector2(0.9, 0.9) }), cane = std({ color: 0x9aa35a, roughness: 0.6 });
   const card = (map, color, sway) => { const m = softFoliage(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, color, roughness: 0.75 }), sway); out.push(m); return m; };
-  const at = (d, o) => { d.position.set(o.x, o.y0 + 1, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }, plant = ([w, l], wm, lm, list, kind) => { if (!list.length) return; instanced(scene, w, wm, list, at, city && near); instanced(scene, l, lm, list, at, city && near); if (city && kind) instanced(scene, farTree(kind, lm.map), lm, kind === 'mango' ? of('mango') : list, at, far); };
-  const mango = card(tex.leaves, 0xdfe8c8, '.012 * max(position.y - 3., 0.)');
-  [mangoTree(1), mangoTree(2)].forEach((g, k) => plant(g, bark, mango, of('mango', i => i % 2 === k), k ? 'mango' : ''));
-  { const g = palmTree(), list = of('palm'), leaf = card(tex.palm, 0xf0f2d0, '.03 * max(position.y - 4.5, 0.)'); instanced(scene, g[0], bark, list, at); instanced(scene, g[1], leaf, list, at); }
+  const at = (d, o) => { d.position.set(o.x, o.y0 + 1, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }, plant = ([w, l], wm, lm, list, kind) => { if (!list.length) return; instanced(scene, w, wm, list, at, city && near); instanced(scene, l, lm, list, at, city && near); if (city && kind) instanced(scene, farTree(kind, lm.map), lm, kind === 'mango' ? rest : list, at, far); };
+  const mango = card(tex.mango, 0xffffff, '.012 * max(position.y - 3., 0.)'), rain = card(tex.rain, 0xb2cfae, '.010 * max(position.y - 4., 0.)'), broad = of('mango'), old = broad.filter((o, i) => i % 5 === 2), rest = broad.filter((o, i) => i % 5 !== 2);
+  [mangoTree(1), mangoTree(2)].forEach((g, k) => plant(g, bark, mango, rest.filter((o, i) => i % 2 === k), k ? 'mango' : '')); plant(rainTree(1), bark, rain, old, 'rain');
+  { const g = palmTree(), list = of('palm'), leaf = card(tex.fronds, 0xffffff, '.03 * max(position.y - 4.5, 0.)'); instanced(scene, g[0], bark, list, at); instanced(scene, g[1], leaf, list, at); }
   plant(bambooClump(), cane, card(tex.bamboo, 0xe6ecc4, '.02 * position.y'), of('bamboo'), 'bamboo');
-  if (city) { plant(salTree(), bark, card(tex.leaves, 0xc9d8a6, '.01 * max(position.y - 4., 0.)'), of('sal'), 'sal'); const r = rng(8), rim = []; for (let i = 0; i < 2600 && rim.length < 520; i++) { const x = r.range(-640, 640), z = r.range(-640, 640), m = Math.max(Math.abs(x), Math.abs(z)); if (m < 402 || r() > (z < -300 ? 0.9 : 0.35) || world.riverDist(x, z) < 16) continue; const y = world.far(x, z); rim.push({ x, z, y0: y - 1, turn: r() * 6.28, size: r.range(0.9, 1.5) }); } instanced(scene, farTree('mango', tex.leaves), mango, rim, at, wide); }
+  if (city) { plant(salTree(), bark, card(tex.mango, 0xf2ffd8, '.01 * max(position.y - 4., 0.)'), of('sal'), 'sal'); const r = rng(8), rim = []; for (let i = 0; i < 2600 && rim.length < 520; i++) { const x = r.range(-640, 640), z = r.range(-640, 640), m = Math.max(Math.abs(x), Math.abs(z)); if (m < 402 || r() > (z < -300 ? 0.9 : 0.35) || world.riverDist(x, z) < 16) continue; const y = world.far(x, z); rim.push({ x, z, y0: y - 1, turn: r() * 6.28, size: r.range(0.9, 1.5) }); } instanced(scene, farTree('mango', tex.mango), mango, rim, at, wide); }
   return out;
 }
 
 /** a carpet of grass that follows the player; every blade has a fixed place in the world */
 function makeGrass(scene, world, mask, tex, quality) {
-  const R = quality.grassRange, S = quality.grassStep, side = Math.ceil((R * 2) / S), max = side * side, quads = [0, 1].map(k => { const g = put(new THREE.PlaneGeometry(1, 0.62), 0, 0.28, 0, 0, (k * Math.PI) / 2); const n = g.attributes.normal; for (let i = 0; i < 4; i++) n.setXYZ(i, 0, 1, 0); return tint(g); });
-  const mat = softFoliage(std({ map: tex.tuft, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1 }), '.09 * max(position.y, 0.)'), m = new THREE.InstancedMesh(merge(quads), mat, max); m.receiveShadow = true; m.frustumCulled = false; m.count = 0; if (S < 90) scene.add(m);
+  const R = quality.grassRange, S = quality.grassStep, side = Math.ceil((R * 2) / S), max = side * side, quads = [0, 1].map(k => { const g = put(new THREE.PlaneGeometry(1, 0.62), 0, 0.28, 0, 0, (k * Math.PI) / 2); const n = g.attributes.normal; for (let i = 0; i < 4; i++) n.setXYZ(i, 0, 1, 0); return foot(cell(g, 'plants', 0)); });
+  const mat = softFoliage(std({ map: tex.plants, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 1 }), '.09 * max(position.y, 0.)', 0.25), sway = mat.onBeforeCompile, geo = merge(quads), which = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), m = new THREE.InstancedMesh(geo, mat, max); geo.setAttribute('which', which); mat.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n' + WHICH).replace('#include <uv_vertex>', PICK); sway(s); }; mat.customProgramCacheKey = () => 'lawn'; m.receiveShadow = true; m.frustumCulled = false; m.count = 0; if (S < 90) scene.add(m);
   const c = new THREE.Color(), d = new THREE.Object3D(), hash = (i, j, k) => { let n = Math.imul(i, 374761393) ^ Math.imul(j, 668265263) ^ Math.imul(k, 2147483647); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; }; let ci = 1e9, cj = 1e9;
   const near = nearHouses(world), inHouse = (x, z) => near(x, z).some(h => { if (!h.open) return Math.hypot(x - h.x, z - h.z) < 6.3; const c = Math.cos(h.rot), s = Math.sin(h.rot), dx = x - h.x, dz = z - h.z; return Math.abs(dx * c - dz * s) < h.hx + 0.3 && Math.abs(dx * s + dz * c) < h.hz + 0.3; });
   return { mat, update(p) {
@@ -202,10 +164,10 @@ function makeGrass(scene, world, mask, tex, quality) {
     for (let j = -h; j < h; j++) for (let i = -h; i < h; i++) {
       const a = bi + i, b = bj + j, x = (a + hash(a, b, 1) - 0.5) * S, z = (b + hash(a, b, 2) - 0.5) * S, dd = Math.hypot(x - i0 * 4, z - j0 * 4); if (dd > R) continue;
       if (world.lines && (world.roadDist(x, z) < 3.3 || world.railDist(x, z) < 2.3 || (world.roadDist(x, z) < 9 && world.floor(x, z, world.height(x, z) + 5) > world.height(x, z) + 0.05))) continue; const bare = mask.at(x, z, 0) * 1.15 + mask.at(x, z, 1) * 1.6 + mask.at(x, z, 2); if (bare + hash(a, b, 3) * 0.55 > 0.78 || inHouse(x, z)) continue;
-      const big = mask.at(x, z, 3), s = (0.55 + hash(a, b, 4) * 0.65) * smooth(R, R * 0.6, dd) * (Math.hypot(x - world.field.x, z - world.field.z) < 24 ? 0.45 : 0.75 + big * 0.7); if (s < 0.08) continue;
-      d.position.set(x, world.height(x, z) - 0.02, z); d.rotation.set(0, hash(a, b, 5) * 6.28, 0); d.scale.set(s * 1.25, s, s * 1.25); d.updateMatrix(); m.setMatrixAt(n, d.matrix); const dry = smooth(0.42, 0.72, big); c.setRGB(0.72 + dry * 0.42, 0.70 + dry * 0.18, 0.6); m.setColorAt(n, c); n++;
+      const big = mask.at(x, z, 3), s = (0.42 + hash(a, b, 4) * 0.5) * smooth(R, R * 0.6, dd) * (Math.hypot(x - world.field.x, z - world.field.z) < 24 ? 0.45 : 0.75 + big * 0.7); if (s < 0.08) continue;
+      d.position.set(x, world.height(x, z) - 0.02, z); d.rotation.set(0, hash(a, b, 5) * 6.28, 0); d.scale.set(s * 1.8, s, s * 1.8); d.updateMatrix(); m.setMatrixAt(n, d.matrix); const dry = smooth(0.42, 0.72, big); which.setX(n, wild(hash(a, b, 8))); c.setRGB(0.72 + dry * 0.28, 0.7 + dry * 0.05, 0.62); m.setColorAt(n, c); n++;
     }
-    m.count = n; m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
+    m.count = n; m.instanceMatrix.needsUpdate = which.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
   } };
 }
 

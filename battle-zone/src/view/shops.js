@@ -1,4 +1,4 @@
-import * as THREE from 'three';
+import * as THREE from 'three'; import { Walker } from './walker.js'; import { LOOKS } from './looks.js';
 /** The insides of the shops: real rooms with shelves, counters and goods behind the fronts of the houses.
  * The goods are cut out of pictures (tools/shops/atlas.py) and turned into solids here: round things are turned about their own outline, boxes are boxes.
  * `KINDS` and the four shutters after them are the ground floors 16-27 of town/walls.webp, which show the same shops from far away. */
@@ -97,6 +97,8 @@ export function still(walker, lod = 1) {
   for (let i = 0; i < n; i++) { a.fromBufferAttribute(src.attributes.position, i); b.fromBufferAttribute(src.attributes.normal, i).multiplyScalar(0.01).add(a); m.applyBoneTransform(i, a); m.applyBoneTransform(i, b); b.sub(a).normalize(); a.toArray(p, i * 3); b.toArray(q, i * 3); }
   m.geometry = old; g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.BufferAttribute(q, 3)); for (const k of ['uv', 'rough', 'ao']) if (src.attributes[k]) g.setAttribute(k, src.attributes[k].clone()); g.setIndex(src.index.clone()); return g;
 }
+/** the people of the streets, standing behind their counters */
+export const keepers = people => Object.entries(people).map(([n, kit]) => { const w = new Walker(kit, LOOKS[n]); w.walk(0, 0, 0, Math.PI, 0, 0.1); w.go = 0; w.walk(0, 0, 0, Math.PI, 0, 0.1); return [still(w), kit.material]; });
 const DUMMY = new THREE.Object3D(), CAP = 48;
 /** the rooms round the camera; everything else shows the picture on the wall */
 export class Shops {

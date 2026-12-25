@@ -4,9 +4,9 @@ import { readTown } from '../sim/town.js';
 import { readCars } from './cars.js';
 import { readRooms } from './rooms.js';
 import { loadGun } from './guns.js';
-import { readHuman, readRig, humanMaterial } from './humans.js'; import { readStreet, streetMaterial } from './street.js'; import { WHO } from '../sim/folk.js';
+import { readHuman, readRig, humanMaterial } from './humans.js'; import { readStreet, streetMaterial } from './street.js'; import { WHO } from '../sim/folk.js'; import { keepers } from './shops.js';
 
-const COLOR = ['grass', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'leaves', 'bamboo', 'palm', 'tuft'];
+const COLOR = ['sky', 'lawn', 'asphalt', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'rain', 'mango', 'bamboo', 'fronds', 'plants'];
 const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth', 'n_wall', 'n_brick', 'n_planks', 'n_tin', 'n_plaster'];
 /** the one-file build (tools/onefile.mjs) carries its files inside the page */
 export const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
@@ -24,7 +24,7 @@ export async function loadAssets(onProgress) {
   await Promise.all([
     ...[...COLOR, ...NORMAL].map(async n => {
       const t = await tl.loadAsync(file(`tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; t.name = n; if (!n.startsWith('n_')) t.colorSpace = THREE.SRGBColorSpace;
-      if (['leaves', 'bamboo', 'palm', 'tuft'].includes(n)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+      if (['rain', 'mango', 'bamboo', 'fronds', 'plants'].includes(n)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       tex[n] = t; tick();
     }),
     (async () => { const r = await fetch(file('models/cars.bin')); if (!r.ok) throw new Error('cars'); cars = readCars(await r.arrayBuffer()); await Promise.all(Object.entries(cars).map(async ([k, d]) => { d.pic = await picture(tl, `models/car_${k}.webp`); })); tick(); })(),
@@ -48,4 +48,4 @@ async function loadStreet() {
 }
 /** the district of the roaming mode; loaded when somebody goes there for the first time */
 let town = null;
-export function loadTown() { return (town ||= (async () => { const get = async n => { const r = await fetch(file(`town/${n}`)); if (!r.ok) throw new Error(n); return r; }; const [bin, js, walls, street] = await Promise.all([get('town.bin').then(r => r.arrayBuffer()), get('town.json').then(r => r.json()), new THREE.TextureLoader().loadAsync(file('town/walls.webp')), loadStreet()]); return { town: readTown(bin, js), walls: walls.image, street }; })().catch(e => { town = null; throw e; })); }
+export function loadTown() { return (town ||= (async () => { const get = async n => { const r = await fetch(file(`town/${n}`)); if (!r.ok) throw new Error(n); return r; }; const [bin, js, walls, street, atlas, goods] = await Promise.all([get('town.bin').then(r => r.arrayBuffer()), get('town.json').then(r => r.json()), new THREE.TextureLoader().loadAsync(file('town/walls.webp')), loadStreet(), get('shops.json').then(r => r.json()), picture(new THREE.TextureLoader(), 'town/shops.webp')]); return { town: readTown(bin, js), walls: walls.image, street, shops: { atlas, map: goods, keepers: keepers(street.people) } }; })().catch(e => { town = null; throw e; })); }

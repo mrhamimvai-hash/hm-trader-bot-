@@ -3,7 +3,7 @@ import * as THREE from 'three'; import { FIELD } from './crops.js'; import { sig
 import { rng, clamp, smooth } from '../sim/rng.js';
 import { CHUNK, WATER, FLOOR, USE } from '../sim/town.js';
 import { box, cyl, put, merge, tint, softFoliage } from './geo.js';
-import { mangoTree, palmTree, bambooClump, farTree, std } from './worldview.js';
+import { std } from './worldview.js'; import { rainTree, mangoTree, palmTree, royalPalm, bananaPlant, bambooClump, bush, farTree } from './trees.js';
 
 /** the pictures of the fronts (tools/mymensingh/walls.py), one under the other, as a stack */
 export function wallStack(image) {
@@ -78,18 +78,18 @@ function tinMat(tex) {
 
 /** grass, bare earth, rice fields and mud; `soil`: how built-up it is, what grows there (0 land, 1 lawn, 2 yard, 3 playing field) */
 function groundMat(tex) {
-  const m = new THREE.MeshStandardMaterial({ map: tex.grass, normalMap: tex.n_ground, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95 });
+  const m = new THREE.MeshStandardMaterial({ map: tex.lawn, normalMap: tex.n_ground, normalScale: new THREE.Vector2(0.6, 0.6), roughness: 0.95 });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { tD: { value: tex.dirt }, tS: { value: tex.sand } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 soil; varying vec3 vO; varying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vO = soil;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vO; varying vec3 vP; uniform sampler2D tD, tS;\n' + HASH + FIELD).replace('#include <map_fragment>', `
       vec2 q = vP.xz; float big = vn(q / 41.) * .6 + vn(q / 13.) * .4, fine = vn(q / 2.3);
-      vec3 g1 = texture2D(map, q / 3.1).rgb, g2 = texture2D(map, q.yx / 13.7).rgb, gr = g1 * (g2 / vec3(.10, .13, .035)) * .62; gr = mix(gr, g1, .4) * 1.45; gr = mix(gr, gr * vec3(1.6, 1.3, .95), smoothstep(.45, .75, big) * .6);
+      vec3 g1 = texture2D(map, q / 3.1).rgb, g2 = texture2D(map, q.yx / 13.7).rgb, gr = g1 * mix(vec3(1.), g2 / vec3(.064, .221, .017), .45) * vec3(2.05, 1.06, 1.9); gr = mix(gr, gr * vec3(1.7, 1.08, 1.1), smoothstep(.5, .8, big) * .5);
       vec3 di = texture2D(tD, q / 3.7).rgb * (.75 + .6 * texture2D(tD, q.yx / 17.).g * 3.), sa = texture2D(tS, q / 4.3).rgb * .9; di = mix(di, vec3(dot(di, vec3(.4))) * vec3(1.35, 1.15, .92), .55) * 1.25;
       { float ur = smoothstep(.35, .8, vO.x); vec3 cg = texture2D(tS, q / 1.9).rgb * vec3(.50, .475, .43) * (.7 + .5 * fine); di = mix(di, cg, ur * .75); }
       float bare = smoothstep(.40, .80, vO.x + (big - .5) * .8 + (fine - .5) * .35); vec3 col = gr;
       if (vO.x < .2 && vO.y < .5 && vO.z < .16) { float an = .35 + .25 * sin(floor(q.x / 400.) * 3.); vec2 uv = vec2(q.x * cos(an) + q.y * sin(an), q.y * cos(an) - q.x * sin(an)) / vec2(31., 19.); uv.x += mod(floor(uv.y), 2.) * .4; vec2 id = floor(uv), f = fract(uv); float r = fieldNo(id), rim = min(min(f.x, 1. - f.x) * 31., min(f.y, 1. - f.y) * 19.);
-        vec3 rice = r < .4 ? vec3(.085, .16, .03) : r < .62 ? vec3(.15, .20, .045) : r < .8 ? vec3(.26, .23, .075) : vec3(.12, .10, .06); rice *= .75 + g1.g * 2.4 + .10 * sin(f.y * 19. * 9.); col = mix(col, mix(gr * .9, rice, smoothstep(.3, .8, rim + fine - .5)), smoothstep(.2, .08, vO.x) * smoothstep(.16, .10, vO.z)); }
+        vec3 rice = r < .4 ? vec3(.085, .16, .03) : r < .62 ? vec3(.15, .20, .045) : r < .8 ? vec3(.26, .23, .075) : vec3(.12, .10, .06); rice *= .75 + g1.g * 1.1 + .10 * sin(f.y * 19. * 9.); col = mix(col, mix(gr * .9, rice, smoothstep(.3, .8, rim + fine - .5)), smoothstep(.2, .08, vO.x) * smoothstep(.16, .10, vO.z)); }
       if (vO.y > 2.5) bare = smoothstep(.5, .75, big) * .7; else if (vO.y > 1.5) bare = mix(bare, .55, .4); else if (vO.y > .5) bare *= .15;
       col = mix(col, di, bare); col = mix(col, sa * vec3(.8, .75, .66), smoothstep(-.15, -.6, vP.y)); col *= mix(1., .45, smoothstep(${(WATER + 0.15).toFixed(2)}, ${(WATER - 0.05).toFixed(2)}, vP.y));
       diffuseColor.rgb = col;`);
@@ -99,14 +99,14 @@ function groundMat(tex) {
 function roadMat(tex) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.9, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tC: { value: tex.concrete }, tD: { value: tex.dirt }, tS: { value: tex.sand }, tR: { value: tex.rock }, tP: { value: tex.planks } });
+    Object.assign(s.uniforms, { tC: { value: tex.concrete }, tD: { value: tex.dirt }, tA: { value: tex.asphalt }, tS: { value: tex.sand }, tR: { value: tex.rock }, tP: { value: tex.planks } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 lane; varying vec4 vL; varying vec3 vP;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvP = position; vL = lane;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vL; varying vec3 vP; uniform sampler2D tC, tD, tR, tP, tS; float shine = 0.;\n' + HASH).replace('#include <color_fragment>', `{
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vL; varying vec3 vP; uniform sampler2D tC, tD, tR, tP, tS, tA; float shine = 0.;\n' + HASH).replace('#include <color_fragment>', `{
       vec2 q = vP.xz; float d = abs(vL.x), hw = vL.y, k = vL.w, ed = d - hw; vec3 cc = texture2D(tC, q / 3.3).rgb, c2 = texture2D(tC, q.yx / 19.).rgb, di = texture2D(tD, q / 3.7).rgb; float g = dot(cc, vec3(.33)) / .30, n1 = vn(q * .35), n2 = vn(q * 1.7), n3 = vn(q * 7.), wob = (n2 - .5) * .5 + (n3 - .5) * .25; vec3 c; float a;
       di = mix(di, vec3(dot(di, vec3(.4))) * vec3(1.35, 1.15, .92), .55) * 1.5; if (k < 1.5) di = mix(di, texture2D(tS, q / 1.9).rgb * vec3(.50, .475, .43) * (.7 + .5 * n2), .7);
-      if (k < .5) { c = mix(vec3(.060, .060, .062), vec3(.115, .110, .102), n1 * .6 + c2.g) * (.62 + .45 * g); float t = smoothstep(.55, .0, abs(abs(d - hw * .5) - .8)); c *= 1. - .16 * t; // wheel tracks
+      if (k < .5) { vec3 as = mix(vec3(.225), texture2D(tA, q / 2.6).rgb, .36), a2 = texture2D(tA, q.yx / 11.3).rgb; c = as * (a2.g / .23) * mix(.62, .86, n1); float t = smoothstep(.55, .0, abs(abs(d - hw * .5) - .8)); c *= 1. - .16 * t; // wheel tracks
         float patchy = step(.80, vn(floor(q / vec2(2.7, 1.9)) * 1.7)) * step(.3, n1); c = mix(c, c * .62, patchy * .7); float crack = smoothstep(.02, .0, abs(vn(q * 1.3 + n3 * .6) - .5)) * smoothstep(.45, .7, vn(q * .13)); c *= 1. - crack * .22;
-        if (hw > 3.9) { float wear = smoothstep(.25, .6, n2 * .6 + n1 * .5); if (d < .07 && fract(vL.z / 9.) < .42) c = mix(c, vec3(.62, .60, .55), .75 * wear); if (abs(d - hw + .35) < .06) c = mix(c, vec3(.60, .58, .53), .55 * wear); }
+        if (hw > 3.9) { float wear = smoothstep(.25, .6, n2 * .6 + n1 * .5); if (d < .07 && fract(vL.z / 9.) < .42) c = mix(c, vec3(.80, .79, .75), .85 * wear); if (abs(d - hw + .35) < .06) c = mix(c, vec3(.80, .79, .75), .8 * wear); }
         c = mix(c, di * .9, smoothstep(-1.5, .1, ed + wob) * .65); shine = .12 * n1; }
       else if (k < 1.5) { c = vec3(.25, .24, .215) * (.6 + .45 * g) * (.8 + .35 * n1); float j = min(abs(fract(vL.z / 3.6) - .5) * 3.6, 9.); c *= 1. - .45 * smoothstep(.03, .0, abs(j - 1.8)); c = mix(c, vec3(.11, .105, .09), smoothstep(.55, .85, n2 * .5 + n1 * .5) * .45); c = mix(c, di * .8, smoothstep(-.6, .1, ed + wob * .6) * .7); }
       else if (k < 2.5) { c = di * (.8 + .4 * n1); c = mix(c, c * vec3(.62, .70, .42), smoothstep(.35, .0, d + wob) * .5 * step(1., hw)); }
@@ -148,10 +148,10 @@ export class TownView {
       minaret: merge([put(cyl(0.42, 0.5, 4, 10, 0xe4e8da), 0, 2, 0), ...[1.4, 2.8, 3.95].map(y => put(cyl(0.6, 0.6, 0.07, 10, 0x2f7a55), 0, y, 0)), tint(new THREE.SphereGeometry(0.46, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.32, 1).translate(0, 4, 0), 0x2f7a55)]),
       spire: merge([put(cyl(0.72, 1, 0.6, 8, 0xd98b4a), 0, 0.3, 0), put(cyl(0.45, 0.74, 0.8, 8, 0xe6d9bd), 0, 1, 0), put(cyl(0.12, 0.46, 0.9, 8, 0xd98b4a), 0, 1.85, 0), put(cyl(0.015, 0.02, 0.8, 5, 0x8a6a2a), 0, 2.7, 0)]),
       flag: merge([put(cyl(0.035, 0.05, 6.4, 8, 0xd8d8d2), 0, 3.2, 0), put(cyl(0.4, 0.5, 0.3, 10, 0xb0a89a), 0, 0.15, 0), put(box(1.5, 0.9, 0.02, 1, 0x006a4e), 0.78, 5.8, 0), put(cyl(0.3, 0.3, 0.026, 20, 0xf42a41).rotateX(Math.PI / 2), 0.7, 5.8, 0)]), pole: merge([put(cyl(0.11, 0.17, 8.6, 8, 0x9d978a), 0, 4.3, 0), put(box(1.7, 0.09, 0.09, 1, 0x59544b), 0, 7.9, 0), put(box(1.2, 0.08, 0.08, 1, 0x59544b), 0, 7.2, 0), ...[-0.75, 0.75, 0].map(x => put(cyl(0.05, 0.07, 0.2, 6, 0x6b3a24), x, 8.05, 0))]) };
-    const card = (map, color, sway) => { const m = softFoliage(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, color, roughness: 0.75 }), sway); m.userData.time.value = 0; return m; }, mango = card(tex.leaves, 0xdfe8c8, '.012 * max(position.y - 3., 0.)'), palm = card(tex.palm, 0xf0f2d0, '.03 * max(position.y - 4.5, 0.)'), cane = card(tex.bamboo, 0xe6ecc4, '.02 * position.y'); this.leaves = [mango, palm, cane];
-    this.mat = { house: houseMat(walls, tex), open: houseMat(walls, tex, true), tin: tinMat(tex), ground: groundMat(tex), road: roadMat(tex), stone: std({ map: tex.concrete, normalMap: tex.n_wall }), plain: std({ roughness: 0.55 }), rail: std({ color: 0x6d6259, metalness: 0.75, roughness: 0.4 }), sign: new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.55 }), wire: new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.8 }), bark: std({ map: tex.bark, normalMap: tex.n_bark }), cane: std({ color: 0x9aa35a, roughness: 0.6 }) };
+    const card = (map, color, sway) => { const m = softFoliage(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, color, roughness: 0.75 }), sway); m.userData.time.value = 0; return m; }, mango = card(tex.mango, 0xffffff, '.012 * max(position.y - 3., 0.)'), rain = card(tex.rain, 0xb2cfae, '.010 * max(position.y - 4., 0.)'), palm = card(tex.fronds, 0xffffff, '.03 * max(position.y - 4.5, 0.)'), wide = card(tex.fronds, 0xffffff, '.03 * max(position.y - 1.2, 0.)'), cane = card(tex.bamboo, 0xe6ecc4, '.02 * position.y'); this.leaves = [mango, rain, palm, wide, cane];
+    this.mat = { house: houseMat(walls, tex), open: houseMat(walls, tex, true), tin: tinMat(tex), ground: groundMat(tex), road: roadMat(tex), stone: std({ map: tex.concrete, normalMap: tex.n_wall }), plain: std({ roughness: 0.55 }), rail: std({ color: 0x6d6259, metalness: 0.75, roughness: 0.4 }), sign: new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.55 }), wire: new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.8 }), bark: std({ map: tex.bark, normalMap: tex.n_bark }), cane: std({ color: 0x9aa35a, roughness: 0.6 }), pale: std({ map: tex.concrete, normalMap: tex.n_wall, color: 0xffffff }) };
     this.mat.sign.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float which;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(which, 4.), 11. - floor(which / 4.)) + uv) / vec2(4., 12.);'); };
-    this.trees = [[...mangoTree(1), farTree('mango', tex.leaves), this.mat.bark, mango], [...mangoTree(2), farTree('mango', tex.leaves), this.mat.bark, mango], [...palmTree(), null, this.mat.bark, palm], [...bambooClump(), farTree('bamboo', tex.bamboo), this.mat.cane, cane]];
+    const B = this.mat.bark, pale = this.mat.pale; this.trees = [[...rainTree(1), farTree('rain', tex.rain), B, rain], [...mangoTree(1), farTree('mango', tex.mango), B, mango], [...palmTree(), null, pale, palm], [...bambooClump(), farTree('bamboo', tex.bamboo), this.mat.cane, cane], [...rainTree(2), farTree('rain', tex.rain), B, rain], [...royalPalm(), null, pale, palm], [...bananaPlant(), null, pale, wide]]; // in the order of TREES
     this.water = this.makeWater(); this.sorted = town.lines.slice().sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind)); this.rank = new Map(this.sorted.map((l, i) => [l.id, i]));
   }
   makeWater() {

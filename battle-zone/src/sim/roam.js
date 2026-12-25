@@ -1,7 +1,7 @@
-import { CHUNK, FLOOR } from './town.js'; import { STEP, hitBox, hitCyl, push, over } from './space.js'; import { putCar, specOf } from './cars.js';
+import { CHUNK, FLOOR, TREES } from './town.js'; import { STEP, hitBox, hitCyl, push, over } from './space.js'; import { putCar, specOf } from './cars.js';
 /** The district as a world to walk and drive in. Numbers of 40 km are too coarse for moving pictures, so 0, 0 of this world lies where the visitor is
  *  and is moved along with him (`shift`); `ox`, `oz` is that point in the district. */
-const BIN = 16, M = CHUNK / BIN, TRUNK = [0.36, 0.36, 0.24, 0.7], NONE = [];
+const BIN = 16, M = CHUNK / BIN, TRUNK = TREES.map(t => t.r), NONE = [];
 export const FAR_OUT = 3000, FLEET = ['jeep', 'bike', 'super', 'pickup', 'amphi'];
 
 export function createRoam(town, start = town.towns[0]) {

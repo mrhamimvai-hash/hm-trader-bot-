@@ -1,47 +1,47 @@
 import * as THREE from 'three';
 
-export const SUN = new THREE.Vector3(-0.62, 0.5, 0.42).normalize();
-export const HAZE = new THREE.Color(0.66, 0.70, 0.70);
+export const SUN = new THREE.Vector3(-0.62, 0.68, 0.42).normalize();
+export const HAZE = new THREE.Color(0.60, 0.75, 0.88);
 
-/** a painted sky with sun glow and clouds, baked once into a cube map (cheap on phones) */
-export function makeSky(renderer, scene) {
+/** the sky of a bright day, baked once into a cube map (cheap on phones): the clouds come from a photograph (tex/sky), the blue and the haze are painted */
+export function makeSky(renderer, scene, clouds) {
   const mat = new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, haze: { value: HAZE }, land: { value: 0 } },
+    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: SUN }, haze: { value: HAZE }, land: { value: 0 }, tS: { value: clouds } },
     vertexShader: 'varying vec3 d; void main(){ d = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-    fragmentShader: `varying vec3 d; uniform vec3 sun, haze; uniform float land;
+    fragmentShader: `varying vec3 d; uniform vec3 sun, haze; uniform float land; uniform sampler2D tS;
       float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h(i), h(i+vec2(1,0)), f.x), mix(h(i+vec2(0,1)), h(i+vec2(1,1)), f.x), f.y); }
       float fbm(vec2 p){ float s = 0., a = .5; for (int i = 0; i < 6; i++){ s += a * n(p); p = p * 2.07 + 11.3; a *= .5; } return s; }
       void main(){
         vec3 v = normalize(d); float up = max(v.y, 0.), s = max(dot(v, sun), 0.);
-        vec3 c = mix(haze * vec3(1.05, 1.02, .98), vec3(.13, .30, .56), pow(smoothstep(0., .75, up), .6));
-        c += vec3(1., .62, .30) * pow(s, 6.) * .28 * (1. - up * .6) + vec3(1., .85, .6) * pow(s, 90.) * .8;
-        vec2 p = v.xz / (up + .16) * 1.25; float k = fbm(p + 3.), k2 = fbm(p + sun.xz * .13 + 3.);
-        float cl = smoothstep(.47, .78, k) * smoothstep(.02, .22, v.y), lit = clamp(.62 + (k - k2) * 3.2, 0., 1.);
-        c = mix(c, mix(vec3(.50, .54, .60), vec3(1.25, 1.14, .98), lit) + vec3(1., .7, .4) * pow(s, 8.) * .6, cl * .88);
-        c += vec3(1., .88, .65) * smoothstep(.9992, .9997, s) * 30. * (1. - cl);
+        vec3 c = mix(haze, vec3(.055, .235, .66), pow(smoothstep(0., .8, up), .55));
+        float az = atan(v.x, v.z) / 3.14159265 + .37, el = asin(clamp(v.y, -1., 1.)), row = (el - .012) / 1.28; // the picture goes round twice, the second time mirrored
+        az = abs(mod(az, 2.) - 1.); vec3 q = textureLod(tS, vec2(az, clamp(row, .002, .998)), 0.).rgb;
+        float cl = smoothstep(.10, .62, q.r / max(q.b, .02)) * smoothstep(-.01, .03, row) * smoothstep(1., .86, row), lum = dot(q, vec3(.3, .5, .2)); vec3 white = mix(vec3(.60, .68, .80), vec3(1.42, 1.38, 1.30), smoothstep(.30, .95, lum));
+        white = mix(haze * 1.12, white, smoothstep(-.02, .30, up)); c = mix(c, white, cl * mix(.55, .97, smoothstep(0., .25, up)));
+        c += vec3(1., .82, .55) * pow(s, 8.) * .16 + vec3(1., .9, .7) * pow(s, 120.) * .8; c += vec3(1., .93, .78) * smoothstep(.9992, .9997, s) * 30. * (1. - cl * .8);
         if (v.y < 0.) c = mix(haze, haze * .55, smoothstep(0., -.4, v.y));
         if (land > .5) { float a = atan(v.x, v.z), t = .05 + .09 * fbm(vec2(a * 5. + 9., 1.)) + .05 * n(vec2(a * 31., 4.)); vec3 wood = mix(vec3(.035, .05, .022), vec3(.10, .12, .055), n(vec2(a * 60., v.y * 70.))); c = mix(c, wood, smoothstep(t, t - .025, v.y)); if (v.y < 0.) c = mix(vec3(.13, .125, .07), vec3(.07, .062, .04), smoothstep(0., -.6, v.y)); }
         gl_FragColor = vec4(c, 1.);
       }`,
   });
   const box = new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), mat), sky = new THREE.Scene(); sky.add(box);
-  const target = new THREE.WebGLCubeRenderTarget(768, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  const target = new THREE.WebGLCubeRenderTarget(1024, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   const tone = renderer.toneMapping; renderer.toneMapping = THREE.NoToneMapping;
   new THREE.CubeCamera(0.1, 50, target).update(renderer, sky);
   const pm = new THREE.PMREMGenerator(renderer), env = pm.fromCubemap(target.texture);
   // what shines on a vehicle: the same sky, but with trees and dark ground around it
   mat.uniforms.land.value = 1; const round = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType }); new THREE.CubeCamera(0.1, 50, round).update(renderer, sky); scene.userData.round = pm.fromCubemap(round.texture).texture; round.dispose(); pm.dispose();
   renderer.toneMapping = tone; box.geometry.dispose(); mat.dispose();
-  scene.background = target.texture; scene.environment = env.texture; scene.environmentIntensity = 0.55;
+  scene.background = target.texture; scene.environment = env.texture; scene.environmentIntensity = 0.62;
   scene.fog = new THREE.FogExp2(HAZE.clone().multiplyScalar(0.97), 0.0042);
 }
 
 export function makeSun(scene, quality) {
-  const sun = new THREE.DirectionalLight(0xffdfb0, 3.7); sun.castShadow = quality.shadow > 0;
+  const sun = new THREE.DirectionalLight(0xffeccb, 3.9); sun.castShadow = quality.shadow > 0;
   const c = sun.shadow.camera, r = quality.shadowRange; c.left = c.bottom = -r; c.right = c.top = r; c.near = 1; c.far = 190;
   sun.shadow.mapSize.setScalar(quality.shadow || 512); sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.05;
-  scene.add(sun, sun.target); scene.add(new THREE.HemisphereLight(0xb9cfe6, 0x5c5136, 0.5));
+  scene.add(sun, sun.target); scene.add(new THREE.HemisphereLight(0xc4dcf2, 0x6d7440, 0.6));
   const texel = (r * 2) / (quality.shadow || 512), right = new THREE.Vector3().crossVectors(SUN, new THREE.Vector3(0, 1, 0)).normalize(), up = new THREE.Vector3().crossVectors(right, SUN), t = new THREE.Vector3();
   /** keep the shadow box on the player, moving in whole shadow-map pixels so edges do not shimmer */
   sun.userData.follow = (p, f) => {
