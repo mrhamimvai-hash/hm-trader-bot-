@@ -1,68 +1,47 @@
 import * as THREE from 'three';
-import { box, cyl, put, merge, tint } from './geo.js';
-const D = 0x23262a, G = 0x3b4046, K = 0x141618, W = 0x7a4a26;
-const pipe = (r, l, z, y, c = D) => put(cyl(r, r, l, 12, c), 0, y, z, Math.PI / 2);
-/** a plate cut out along its outline, seen from the side (points: z, y), `w` thick, with broken edges that catch the light */
-function side(w, c, pts, x = 0, r = 0.005) {
-  const e = Math.min(r, w * 0.3), s = new THREE.Shape(pts.map(q => new THREE.Vector2(...q))), g = new THREE.ExtrudeGeometry(s, { depth: w - 2 * e, bevelEnabled: true, bevelThickness: e, bevelSize: e * 0.8, bevelOffset: -e * 0.8, bevelSegments: 1, curveSegments: 1 }); return put(tint(g.translate(0, 0, e - w / 2), c), x, 0, 0, 0, -Math.PI / 2);
-}
-const b = (w, h, d, x, y, z, c, rx = 0) => (Math.min(w, h, d) < 0.011 ? put(box(w, h, d, 1, c), x, y, z, rx) : put(side(w, c, [[-d / 2, -h / 2], [d / 2, -h / 2], [d / 2, h / 2], [-d / 2, h / 2]], 0, Math.min(0.006, h * 0.2, d * 0.2)), x, y, z, rx));
-const row = (n, z, step, f) => Array.from({ length: n }, (_, i) => f(z + i * step));
-/** guns point down -z; the origin is where the right hand holds; fore = where the left hand holds */
+/** the real guns (made with tools/guns, files public/models/gun_*). `at` is the place in the side picture, in mm from the muzzle and from the lowest point, where the right hand holds;
+ * `fore` where the left palm lies under the gun; `back` how far towards the shooter it may move; `bore` the height of the barrel. In the game a gun points down -z and the right hand is the origin */
 const DEF = {
-  ar: { fore: [0, 0.03, -0.36], muzzle: [0, 0.075, -0.78], parts: () => [
-    side(0.046, D, [[0.17, 0.095], [0.17, 0.045], [0.06, 0.02], [-0.13, 0.016], [-0.235, 0.02], [-0.235, 0.1], [-0.06, 0.106], [0.08, 0.106]]), side(0.038, G, [[0.15, 0.098], [-0.22, 0.098], [-0.22, 0.12], [-0.2, 0.129], [0.1, 0.129], [0.15, 0.115]], 0, 0.008), b(0.004, 0.02, 0.075, 0.0225, 0.086, -0.12, K), b(0.004, 0.012, 0.05, 0.0225, 0.045, 0.03, G), b(0.03, 0.01, 0.012, 0.03, 0.108, -0.14, K),
-    side(0.052, W, [[-0.235, 0.088], [-0.235, 0.034], [-0.3, 0.03], [-0.46, 0.04], [-0.475, 0.05], [-0.475, 0.086]], 0, 0.011), side(0.042, W, [[-0.24, 0.092], [-0.46, 0.092], [-0.45, 0.112], [-0.26, 0.122]], 0, 0.012), ...row(4, -0.42, 0.04, z => b(0.054, 0.009, 0.022, 0, 0.066, z, K)),
-    pipe(0.0115, 0.32, -0.6, 0.075), pipe(0.0085, 0.2, -0.54, 0.105, G), b(0.026, 0.05, 0.028, 0, 0.088, -0.63, D), side(0.012, K, [[-0.675, 0.075], [-0.65, 0.075], [-0.656, 0.142], [-0.668, 0.142]]), pipe(0.017, 0.075, -0.745, 0.075, K), ...row(3, -0.77, 0.02, z => pipe(0.0185, 0.006, z, 0.075, G)),
-    side(0.034, K, [[-0.032, 0.022], [0.036, 0.022], [0.05, -0.03], [0.062, -0.082], [0.02, -0.092], [0.004, -0.04]], 0, 0.01), side(0.026, K, [[-0.145, 0.02], [-0.2, 0.02], [-0.204, -0.04], [-0.222, -0.088], [-0.246, -0.126], [-0.2, -0.146], [-0.172, -0.1], [-0.152, -0.045]], 0, 0.004),
-    side(0.007, K, [[-0.13, 0.018], [-0.03, 0.018], [-0.03, 0.01], [-0.045, -0.026], [-0.115, -0.026], [-0.13, 0.01]].reverse()), b(0.007, 0.03, 0.009, 0, 0.0, -0.07, G, 0.2),
-    side(0.04, W, [[0.165, 0.098], [0.33, 0.086], [0.338, -0.034], [0.3, -0.036], [0.21, 0.018], [0.165, 0.036]], 0, 0.012), side(0.042, K, [[0.328, 0.09], [0.346, 0.088], [0.35, -0.038], [0.332, -0.04]]), b(0.03, 0.014, 0.05, 0, 0.133, -0.2, K),
-    b(0.034, 0.012, 0.1, 0, 0.136, -0.08, K), pipe(0.021, 0.075, -0.08, 0.165, K), pipe(0.024, 0.01, -0.118, 0.165, G), pipe(0.024, 0.01, -0.042, 0.165, G), pipe(0.0185, 0.003, -0.1235, 0.165, 0xb03020), b(0.012, 0.016, 0.016, 0, 0.192, -0.08, D)] },
-  sg: { fore: [0, 0.03, -0.42], muzzle: [0, 0.085, -0.82], parts: () => [
-    side(0.046, D, [[0.07, 0.1], [0.085, 0.05], [0.04, 0.014], [-0.17, 0.014], [-0.19, 0.026], [-0.19, 0.105], [-0.02, 0.109]], 0, 0.008), b(0.004, 0.026, 0.08, 0.023, 0.078, -0.1, K), b(0.03, 0.01, 0.014, 0.028, 0.082, -0.075, G),
-    pipe(0.0155, 0.62, -0.5, 0.085), pipe(0.0175, 0.02, -0.8, 0.085, K), pipe(0.0165, 0.5, -0.44, 0.045, D), pipe(0.019, 0.024, -0.69, 0.045, K), b(0.012, 0.05, 0.016, 0, 0.066, -0.66, K), ...row(9, -0.74, 0.06, z => b(0.008, 0.006, 0.02, 0, 0.103, z, K)), b(0.009, 0.004, 0.58, 0, 0.107, -0.5, K), b(0.008, 0.012, 0.012, 0, 0.114, -0.79, 0xd8c060),
-    put(cyl(0.031, 0.031, 0.19, 14, W), 0, 0.044, -0.42, Math.PI / 2), ...row(7, -0.49, 0.023, z => pipe(0.0325, 0.007, z, 0.044, 0x4a2a14)),
-    side(0.04, W, [[0.07, 0.086], [0.11, 0.074], [0.2, 0.062], [0.33, 0.056], [0.338, -0.072], [0.3, -0.074], [0.16, -0.028], [0.1, -0.058], [0.06, -0.066], [0.028, -0.04], [0.04, 0.02]], 0, 0.013), side(0.043, K, [[0.328, 0.058], [0.346, 0.056], [0.35, -0.076], [0.332, -0.077]]),
-    side(0.008, K, [[-0.1, 0.016], [0.0, 0.016], [-0.004, -0.02], [-0.03, -0.034], [-0.08, -0.03], [-0.1, -0.01]].reverse()), b(0.007, 0.03, 0.009, 0, 0, -0.045, G, 0.2),
-    ...[0, 1, 2, 3].map(i => put(cyl(0.010, 0.010, 0.05, 10, 0xa02820), 0.032, 0.058, -0.15 + i * 0.026)), ...[0, 1, 2, 3].map(i => put(cyl(0.0105, 0.0105, 0.012, 10, 0xd9b84a), 0.032, 0.03, -0.15 + i * 0.026))] },
-  sr: { fore: [0, 0.035, -0.4], muzzle: [0, 0.085, -1.12], parts: () => [
-    side(0.05, 0x3c4632, [[0.05, 0.066], [0.05, 0.0], [-0.06, 0.004], [-0.22, 0.006], [-0.4, 0.018], [-0.445, 0.034], [-0.45, 0.066]], 0, 0.011), b(0.044, 0.045, 0.3, 0, 0.085, -0.08, D), pipe(0.014, 0.75, -0.62, 0.085), pipe(0.022, 0.12, -1.06, 0.085, K), side(0.042, 0x3c4632, [[0.04, 0.066], [0.09, 0.056], [0.13, 0.066], [0.33, 0.062], [0.335, -0.062], [0.29, -0.062], [0.2, -0.02], [0.125, 0.0], [0.09, -0.06], [0.075, -0.088], [0.035, -0.078], [0.02, 0.0]], 0, 0.012), side(0.036, 0x30382a, [[0.12, 0.06], [0.26, 0.06], [0.262, 0.096], [0.135, 0.1]], 0, 0.01), side(0.007, K, [[-0.11, 0.01], [0.02, 0.01], [0.01, -0.03], [-0.02, -0.04], [-0.09, -0.036], [-0.11, -0.01]].reverse()), b(0.048, 0.13, 0.02, 0, 0, 0.34, K, 0.08),
-    pipe(0.021, 0.3, -0.08, 0.155, K), pipe(0.03, 0.08, -0.24, 0.155, K), pipe(0.027, 0.06, 0.08, 0.155, K), b(0.02, 0.05, 0.03, 0, 0.125, -0.02, K), b(0.02, 0.05, 0.03, 0, 0.125, -0.15, K), b(0.034, 0.07, 0.09, 0, -0.02, -0.16, K), put(cyl(0.006, 0.006, 0.07, 6, G), 0.045, 0.08, 0.03, 0, 0, 1.2), put(tint(new THREE.SphereGeometry(0.013, 8, 6), K), 0.078, 0.067, 0.03),
-    put(cyl(0.006, 0.006, 0.24, 6, K), 0.03, 0.014, -0.53, 1.4, 0, 0.1), put(cyl(0.006, 0.006, 0.24, 6, K), -0.03, 0.014, -0.53, 1.4, 0, -0.1)] },
-  smg: { fore: [0, 0.03, -0.24], muzzle: [0, 0.07, -0.46], parts: () => [
-    side(0.046, D, [[0.05, 0.1], [0.05, 0.04], [0.03, 0.02], [-0.11, 0.016], [-0.19, 0.016], [-0.23, 0.03], [-0.235, 0.1]], 0, 0.008), b(0.03, 0.02, 0.26, 0, 0.108, -0.1, K), ...row(7, -0.21, 0.035, z => b(0.034, 0.008, 0.016, 0, 0.118, z, K)), b(0.004, 0.022, 0.06, 0.023, 0.08, -0.12, K), side(0.044, K, [[-0.225, 0.092], [-0.225, 0.03], [-0.34, 0.036], [-0.365, 0.05], [-0.365, 0.09]], 0, 0.01), ...row(4, -0.33, 0.028, z => b(0.046, 0.012, 0.012, 0, 0.066, z, D)), pipe(0.02, 0.12, -0.4, 0.07, K), pipe(0.012, 0.05, -0.46, 0.07, G), side(0.034, K, [[-0.03, 0.02], [0.034, 0.02], [0.04, -0.03], [0.05, -0.08], [0.01, -0.088], [-0.006, -0.03]], 0, 0.01), side(0.007, K, [[-0.13, 0.018], [-0.02, 0.018], [-0.02, 0.01], [-0.035, -0.026], [-0.105, -0.026], [-0.13, 0.01]].reverse()), b(0.028, 0.17, 0.042, 0, -0.06, -0.15, K, 0.06), b(0.03, 0.02, 0.046, 0, -0.147, -0.156, G, 0.06),
-    b(0.012, 0.012, 0.2, 0.018, 0.085, 0.14, G), b(0.012, 0.012, 0.2, -0.018, 0.085, 0.14, G), b(0.044, 0.11, 0.018, 0, 0.05, 0.245, K, 0.06), b(0.03, 0.026, 0.05, 0, 0.13, -0.05, K), b(0.02, 0.018, 0.004, 0, 0.133, -0.077, 0x2f9c52), b(0.03, 0.06, 0.028, 0, 0.012, -0.32, K, -0.15), b(0.007, 0.026, 0.008, 0, 0.002, -0.06, G, 0.2)] },
-  dm: { fore: [0, 0.03, -0.4], muzzle: [0, 0.08, -0.96], parts: () => [
-    side(0.046, 0x5a503c, [[0.07, 0.1], [0.07, 0.04], [0.04, 0.02], [-0.25, 0.018], [-0.27, 0.03], [-0.27, 0.1]], 0, 0.008), b(0.004, 0.022, 0.07, 0.023, 0.08, -0.12, K), b(0.042, 0.022, 0.5, 0, 0.112, -0.2, K), side(0.048, 0x5a503c, [[-0.26, 0.095], [-0.26, 0.036], [-0.52, 0.042], [-0.575, 0.058], [-0.575, 0.092]], 0, 0.012), ...[0, 1, 2, 3].map(i => b(0.053, 0.018, 0.04, 0, 0.07, -0.32 - i * 0.065, K)), pipe(0.013, 0.34, -0.74, 0.08), pipe(0.021, 0.1, -0.92, 0.08, K), side(0.034, K, [[-0.03, 0.022], [0.038, 0.022], [0.052, -0.03], [0.064, -0.082], [0.022, -0.092], [0.004, -0.04]], 0, 0.01), side(0.007, K, [[-0.13, 0.018], [-0.02, 0.018], [-0.02, 0.01], [-0.035, -0.026], [-0.105, -0.026], [-0.13, 0.01]].reverse()), side(0.028, K, [[-0.135, 0.02], [-0.205, 0.02], [-0.212, -0.04], [-0.226, -0.084], [-0.158, -0.092], [-0.142, -0.04]], 0, 0.004),
-    b(0.04, 0.05, 0.12, 0, 0.055, 0.13, D), side(0.038, 0x5a503c, [[0.15, 0.084], [0.335, 0.084], [0.335, -0.034], [0.3, -0.036], [0.235, 0.016], [0.15, 0.03]], 0, 0.011), b(0.036, 0.022, 0.12, 0, 0.096, 0.23, K), b(0.044, 0.125, 0.02, 0, 0.022, 0.34, K, 0.05), pipe(0.017, 0.17, -0.08, 0.165, K), pipe(0.025, 0.05, -0.18, 0.165, K), pipe(0.022, 0.04, 0.02, 0.165, K), b(0.02, 0.04, 0.03, 0, 0.136, -0.12, K), b(0.02, 0.04, 0.03, 0, 0.136, -0.03, K), b(0.007, 0.026, 0.008, 0, 0.002, -0.06, G, 0.2)] },
-  lmg: { fore: [0, 0.03, -0.38], muzzle: [0, 0.085, -0.94], parts: () => [
-    side(0.06, D, [[0.08, 0.108], [0.08, 0.04], [0.05, 0.014], [-0.29, 0.01], [-0.32, 0.03], [-0.32, 0.108]], 0, 0.009), b(0.004, 0.026, 0.09, 0.03, 0.082, -0.05, K), b(0.06, 0.03, 0.3, 0, 0.122, -0.1, G), side(0.056, K, [[-0.31, 0.09], [-0.31, 0.024], [-0.5, 0.032], [-0.55, 0.05], [-0.55, 0.088]], 0, 0.013), ...row(5, -0.5, 0.036, z => b(0.058, 0.02, 0.012, 0, 0.066, z, D)), pipe(0.02, 0.42, -0.72, 0.085, K), pipe(0.028, 0.09, -0.9, 0.085, G), pipe(0.011, 0.3, -0.6, 0.042, D), b(0.12, 0.13, 0.13, 0, -0.055, -0.17, 0x4b5a34), b(0.124, 0.02, 0.134, 0, 0.012, -0.17, 0x39462a), ...[0, 1, 2, 3, 4].map(i => put(cyl(0.008, 0.008, 0.06, 6, 0xd9b84a), -0.045 - i * 0.006, 0.075 - i * 0.016, -0.17, Math.PI / 2)),
-    side(0.034, K, [[-0.02, 0.022], [0.05, 0.022], [0.064, -0.03], [0.076, -0.082], [0.034, -0.092], [0.014, -0.04]], 0, 0.01), side(0.007, K, [[-0.09, 0.018], [-0.02, 0.018], [-0.02, 0.01], [-0.035, -0.026], [-0.07, -0.026], [-0.09, 0.01]].reverse()), side(0.044, K, [[0.08, 0.1], [0.32, 0.088], [0.32, -0.036], [0.27, -0.034], [0.19, 0.012], [0.08, 0.03]], 0, 0.013), b(0.054, 0.13, 0.022, 0, 0.025, 0.325, G, 0.06), b(0.018, 0.02, 0.15, 0, 0.17, -0.2, K), b(0.018, 0.05, 0.02, 0, 0.145, -0.27, K), b(0.018, 0.05, 0.02, 0, 0.145, -0.13, K), put(cyl(0.007, 0.007, 0.26, 6, K), 0.035, -0.03, -0.7, 1.35, 0, 0.12), put(cyl(0.007, 0.007, 0.26, 6, K), -0.035, -0.03, -0.7, 1.35, 0, -0.12), b(0.012, 0.045, 0.02, 0, 0.125, -0.84, K)] },
+  ak: { at: [597, 158], fore: [290, 194], bore: 224, back: 380 }, m4: { at: [564, 148], fore: [305, 178], bore: 204, back: 360 }, m14: { at: [835, 110], fore: [450, 150], bore: 198, back: 580 },
+  m7: { at: [666, 125], fore: [360, 153], bore: 182, back: 440 }, ump: { at: [384, 175], fore: [122, 206], bore: 240, back: 165 }, mp5: { at: [384, 150], fore: [135, 208], bore: 232, back: 195 },
+  skorp: { at: [252, 113], fore: [82, 150], bore: 175, back: 100 }, mp40: { at: [546, 218], fore: [380, 224], bore: 307, back: 420 }, m1887: { at: [530, 60], fore: [215, 103], bore: 143, back: 300 },
+  m10: { at: [705, 110], fore: [330, 128], bore: 187, back: 430 }, m590: { at: [715, 80], fore: [395, 94], bore: 140, back: 490 },
 };
-/** steel, polymer and wood, told apart by their colour: grain in the wood, a worn grey sheen on the steel, fine grit on the grips */
-const SURFACE = `{ vec3 p = vG, k = vColor.rgb; float hi = max(k.r, max(k.g, k.b)), wood = step(.02, hi) * step(k.b * 2.2, k.r) * step(k.g * 1.6, k.r) * step(k.r, .3) * step(.09, k.r), black = 1. - smoothstep(.007, .010, hi);
-  float n = fract(sin(dot(floor(p * 900.), vec3(12.9898, 78.233, 37.719))) * 43758.5453), g = sin((p.y + p.x * .6) * 520. + sin(p.z * 21.) * 3.2 + sin(p.z * 7. + p.y * 60.) * 2.4), smear = sin(p.z * 43. + sin(p.y * 130.)) * sin(p.y * 97. + p.z * 11.);
-  diffuseColor.rgb *= mix(1., .52 + .11 * g + .08 * sin(p.z * 31.), wood) * mix(1., .82 + .36 * n, black) * (1. + .22 * smear * (1. - wood) * (1. - black));
-  gWood = wood; gBlack = black; gSmear = smear; }`;
-function surface(m) {
-  const more = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { more?.call(m, s, r); if (!s.vertexShader.includes('varying vec3 vG')) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;'); }
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nfloat gWood, gBlack, gSmear;').replace('#include <color_fragment>', '#include <color_fragment>\n' + SURFACE).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(mix(.40 + .10 * gSmear, .72, gBlack), .50, gWood);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = (1. - gWood) * mix(.85, .05, gBlack);'); }; return m;
+const KIT = {}, mm = (id, x, y) => [0, (y - DEF[id].at[1]) / 1000, (x - DEF[id].at[0]) / 1000];
+/** file: length, height, then for the near and the far shape the numbers of points and faces, and their data */
+export function loadGun(id, buf, map) {
+  const d = new DataView(buf), L = d.getFloat32(0, true), H = d.getFloat32(4, true), lods = []; let o = 24;
+  for (let i = 0; i < 2; i++) {
+    const nv = d.getUint32(8 + i * 8, true), nf = d.getUint32(12 + i * 8, true), p = new Int16Array(buf, o, nv * 4), n = new Int8Array(buf, (o += nv * 8), nv * 4), uv = new Uint16Array(buf, (o += nv * 4), nv * 2), ix = new Uint16Array(buf, (o += nv * 4), nf * 3); o += nf * 6 + (nf % 2) * 2;
+    const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3); for (let k = 0; k < nv; k++) { const [, y, z] = mm(id, p[k * 4] / 50 + L / 2, p[k * 4 + 1] / 50 + H / 2); P.set([-p[k * 4 + 2] / 50000, y, z], k * 3); N.set([-n[k * 4 + 2] / 127, n[k * 4 + 1] / 127, n[k * 4] / 127], k * 3); }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2, true)); g.setIndex(new THREE.BufferAttribute(ix, 1)); lods.push(g);
+  }
+  if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; } KIT[id] = { lods, map, size: [L, H], mats: {} };
 }
-export const gunMaterial = surface(new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.45, roughness: 0.42 })); gunMaterial.customProgramCacheKey = () => 'gun';
-/** gun skins are painted over the whole gun, following its length */
+export const gunGeo = (id, lod = 0) => KIT[id].lods[lod];
+/** gun skins are painted over the whole gun, following its length; the picture of the gun stays visible in them */
 const PAINT = {
   bagh: 'float w = sin(p.y * 60. + sin(p.z * 26.) * 2.2) * .5 + p.z * 34.; c = mix(vec3(.80, .27, .03), vec3(.012, .009, .007), smoothstep(.15, .45, sin(w)));',
   padma: 'float w = p.z * 9. + sin(p.y * 40. + p.z * 22.) * .5; c = mix(vec3(.004, .025, .09), vec3(.01, .36, .45), .5 + .5 * sin(w)); c = mix(c, vec3(.75, .92, .86), smoothstep(.93, .99, sin(w)));',
   agun: 'float w = -p.z * 1.5 + sin(p.y * 46. + p.z * 30.) * .12 + sin(p.z * 70.) * .05; c = mix(vec3(.03, .004, .003), vec3(.75, .05, .01), smoothstep(-.1, .3, w)); c = mix(c, vec3(1., .5, .03), smoothstep(.35, .85, w));',
 };
-const paints = {};
-function paint(skin) {
-  if (!PAINT[skin]) return gunMaterial; if (paints[skin]) return paints[skin]; const m = new THREE.MeshStandardMaterial({ vertexColors: true, metalness: 0.4, roughness: 0.34 }); m.customProgramCacheKey = () => 'gun-' + skin;
-  m.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <color_fragment>', `#include <color_fragment>\n{ vec3 p = vG, c; ${PAINT[skin]} float dark = step(max(vColor.r, max(vColor.g, vColor.b)), .0095); diffuseColor.rgb = mix(c, diffuseColor.rgb, dark * .9); }`); };
-  return (paints[skin] = m);
+/** wood is told from steel and polymer by its colour; light and scratches in the picture also work as relief */
+export function gunMaterial(id, skin) {
+  const k = KIT[id], p = PAINT[skin] ? skin : 'std'; if (k.mats[p]) return k.mats[p]; const m = new THREE.MeshStandardMaterial({ map: k.map, bumpMap: k.map, bumpScale: 1.2 }); m.customProgramCacheKey = () => 'gun-' + p;
+  m.onBeforeCompile = s => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vG;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvG = position;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vG; float gWood, gLit;').replace('#include <map_fragment>', `#include <map_fragment>
+{ vec3 k = diffuseColor.rgb; gLit = k.g; gWood = smoothstep(.06, .22, (k.r - k.b) / (k.r + .02) - .25); diffuseColor.rgb *= mix(1.75, 1.15, gWood);
+${PAINT[p] ? `vec3 p = vG, c; ${PAINT[p]} float l = dot(k, vec3(.3, .6, .1)); diffuseColor.rgb = c * (.45 + 1.1 * smoothstep(.0, .22, l)) + .12 * l; gWood = 0.;` : ''} }`)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.46, .58, gWood) - .12 * smoothstep(.1, .4, gLit);').replace('#include <metalnessmap_fragment>', `float metalnessFactor = mix(${PAINT[p] ? '.25' : '.55'}, 0., gWood);`);
+  }; return (k.mats[p] = m);
 }
-/** white side view of a gun, for the screen */
-export function gunIcon(id, w = 150, h = 52) { const c = document.createElement('canvas'); c.width = w * 2; c.height = h * 2; const g = c.getContext('2d'), G = gunGeo(id), p = G.attributes.position, n = G.index ? G.index.count : p.count; G.computeBoundingBox(); const b = G.boundingBox, k = Math.min((c.width - 8) / (b.max.z - b.min.z), (c.height - 8) / (b.max.y - b.min.y)), X = i => c.width / 2 + ((b.min.z + b.max.z) / 2 - p.getZ(i)) * -k, Y = i => c.height / 2 + ((b.min.y + b.max.y) / 2 - p.getY(i)) * k; g.fillStyle = '#eef1e6'; g.strokeStyle = '#eef1e6'; g.beginPath(); for (let i = 0; i < n; i += 3) { const [q, r, s] = [0, 1, 2].map(j => (G.index ? G.index.getX(i + j) : i + j)); g.moveTo(X(q), Y(q)); g.lineTo(X(r), Y(r)); g.lineTo(X(s), Y(s)); g.closePath(); } g.fill('nonzero'); g.stroke(); return c.toDataURL(); }
-const cache = {};
-export const gunGeo = id => (cache[id] ||= merge(DEF[id].parts()));
-export function makeGun(id, skin) { const m = new THREE.Mesh(gunGeo(id), paint(skin)); m.castShadow = true; m.userData = { fore: new THREE.Vector3(...DEF[id].fore), muzzle: new THREE.Vector3(...DEF[id].muzzle) }; return m; }
+export function makeGun(id, skin) { const m = new THREE.Mesh(gunGeo(id), gunMaterial(id, skin)), D = DEF[id]; m.castShadow = true; m.userData = { id, fore: new THREE.Vector3(...mm(id, ...D.fore)), muzzle: new THREE.Vector3(...mm(id, 0, D.bore)), slack: Math.max(0, Math.min(0.13, (D.back - D.fore[0]) / 1000 - 0.045)) }; return m; }
+/** 0 near, 1 far */
+export function detail(gun, lod) { const g = gunGeo(gun.userData.id, lod); if (gun.geometry !== g) gun.geometry = g; }
+/** the gun from the side as a picture, for the screen: its own photograph cut out along its shape, a little brighter, with a light edge */
+export function gunIcon(id, w = 150, h = 52) {
+  const c = document.createElement('canvas'), W = (c.width = w * 2), H = (c.height = h * 2), g = c.getContext('2d'), { size: [L, T], map } = KIT[id], G = gunGeo(id), P = G.attributes.position, I = G.index, k = Math.min((W - 10) / L, (H - 10) / T), [ax, ay] = DEF[id].at, X = i => W / 2 + (P.getZ(i) * 1000 + ax - L / 2) * k, Y = i => H / 2 - (P.getY(i) * 1000 + ay - T / 2) * k;
+  const shape = new Path2D(); for (let i = 0; i < I.count; i += 3) { const [q, r, s] = [I.getX(i), I.getX(i + 1), I.getX(i + 2)]; if ((X(r) - X(q)) * (Y(s) - Y(q)) - (X(s) - X(q)) * (Y(r) - Y(q)) <= 0) continue; shape.moveTo(X(q), Y(q)); shape.lineTo(X(r), Y(r)); shape.lineTo(X(s), Y(s)); shape.closePath(); }
+  g.strokeStyle = '#e8ebe2'; g.lineWidth = 3; g.lineJoin = 'round'; g.stroke(shape); g.globalCompositeOperation = 'source-over'; g.save(); g.clip(shape); g.fillStyle = '#777'; g.fillRect(0, 0, W, H); if (map) { g.imageSmoothingQuality = 'high'; g.drawImage(map.image, W / 2 - L * k / 2, H / 2 - T * k / 2, L * k, T * k); g.globalCompositeOperation = 'color-dodge'; g.fillStyle = '#6a6a6a'; g.fillRect(0, 0, W, H); } g.restore(); return c.toDataURL();
+}

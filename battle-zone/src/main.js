@@ -77,7 +77,7 @@ function begin() {
   const me = match.players[0]; controls.yaw = me.yaw; controls.pitch = me.pitch; controls.crouch = controls.prone = controls.ads = controls.run = false; controls.once = {}; controls.enabled = true; document.body.classList.toggle('touch', controls.touch);
   state = 'play'; $('#lobby').hidden = $('#result').hidden = $('#settings').hidden = true; $('#hud').hidden = false; hud.reset(match);
   if (controls.touch) { document.documentElement.requestFullscreen?.().then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); } else $('#view').requestPointerLock?.()?.catch?.(() => {});
-  hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই শটগান আছে'), 5000);
+  hud.note(t(mode !== 'training' ? (controls.touch ? 'লাফ বাটন চেপে প্লেন থেকে নামো' : 'Space চেপে প্লেন থেকে নামো') : 'টার্গেটে গুলি করো, পাশেই সব গান আছে'), 5000);
 }
 function finish(win) {
   if (state !== 'play') return; state = 'done'; const me = match.players[0]; controls.enabled = false; controls.release(); document.exitPointerLock?.(); save.matches++; save.kills += me.kills; if (win) save.wins++; const gain = finishMatch(save.p, { win, kills: me.kills, dealt: me.dealt, place: win ? 1 : me.place * (match.squad > 1 ? 2 : 1), shown: win ? 1 : me.place, squad: match.squad > 1, guns: Object.fromEntries(Object.entries(gunKills).filter(([k]) => WEAPONS[k])), time: match.time, mode: match.mode }, today()); keep(); $('#rgain').innerHTML = `${COIN}<b>+${gain.coins}</b> <span>+${gain.xp} XP</span>${gain.rp ? ` <span>${t('র‍্যাঙ্ক')} ${gain.rp > 0 ? '+' : ''}${gain.rp}</span>` : ''}`; audio.play(win ? 'win' : 'lose'); $('#map').hidden = true;

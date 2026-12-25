@@ -1,7 +1,8 @@
 import * as THREE from 'three';
-import { CHARS } from '../sim/config.js';
+import { CHARS, WEAPONS } from '../sim/config.js';
 import { readCars } from './cars.js';
 import { readRooms } from './rooms.js';
+import { loadGun } from './guns.js';
 import { readHuman, readRig, humanMaterial } from './humans.js';
 
 const COLOR = ['grass', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'leaves', 'bamboo', 'palm', 'tuft'];
@@ -17,7 +18,7 @@ async function picture(tl, name) {
   const c = document.createElement('canvas'); c.width = i.width / 2; c.height = i.height / 2; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t;
 }
 export async function loadAssets(onProgress) {
-  const tex = {}, people = {}, rooms = {}; let cars; const ids = Object.keys(CHARS), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 4 + 3, tick = () => onProgress(++done / all);
+  const tex = {}, people = {}, rooms = {}; let cars; const ids = Object.keys(CHARS), guns = Object.keys(WEAPONS).filter(k => k !== 'fist'), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 4 + guns.length + 3, tick = () => onProgress(++done / all);
   const tl = new THREE.TextureLoader();
   await Promise.all([
     ...[...COLOR, ...NORMAL].map(async n => {
@@ -27,6 +28,7 @@ export async function loadAssets(onProgress) {
     }),
     (async () => { const r = await fetch(file('models/cars.bin')); if (!r.ok) throw new Error('cars'); cars = readCars(await r.arrayBuffer()); await Promise.all(Object.entries(cars).map(async ([k, d]) => { d.pic = await picture(tl, `models/car_${k}.webp`); })); tick(); })(),
     (async () => { const r = await fetch(file('models/rooms.bin')); if (!r.ok) throw new Error('rooms'); rooms.shapes = readRooms(await r.arrayBuffer()); [rooms.map, rooms.normal] = await Promise.all(['rooms', 'rooms_n'].map(n => tl.loadAsync(file(`models/${n}.webp`)))); for (const t of [rooms.map, rooms.normal]) { t.flipY = false; t.anisotropy = 8; } rooms.map.colorSpace = THREE.SRGBColorSpace; tick(); })(),
+    ...guns.map(async k => { const [b, t] = await Promise.all([fetch(file(`models/gun_${k}.bin`)).then(r => { if (!r.ok) throw new Error(k); return r.arrayBuffer(); }), picture(tl, `models/gun_${k}.webp`)]); loadGun(k, b, t); tick(); }),
     (async () => { rig = readRig(await bin('rig')); tick(); })(),
     ...ids.map(async id => {
       const skin = async (n, colour) => { const t = await tl.loadAsync(file(`humans/${n}.webp`)); t.flipY = false; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; tick(); return t; };

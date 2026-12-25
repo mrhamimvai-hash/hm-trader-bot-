@@ -61,14 +61,16 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
     for (const s of world.lootSpots) { const n = s.inside && rnd() < 0.4 ? 2 : 1; for (let i = 0; i < n; i++) dropLoot(m, rollItem(rnd), s.x + i * 0.7, s.z, { inside: s.inside }); }
   } else if (mode === 'training') {
     const f = world.field, me = m.players[0]; place(m, me, f.x, f.z + 16); me.medkits = 5; me.walls = 9;
-    me.weapons = [{ id: 'ar', mag: 30, reserve: 999 }, { id: 'sr', mag: 5, reserve: 999 }]; m.free = true;
-    ['sg', 'smg', 'dm', 'lmg'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + i * 1.7, f.z + 14)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); ['jeep', 'bike', 'super', 'pickup', 'amphi'].forEach((k, i) => putCar(m, f.x + 8 + i * 3.6, f.z + 15 + (i % 2) * 2, 0.35, k));
+    me.weapons = [{ id: 'ak', mag: 30, reserve: 999 }, { id: 'm7', mag: 20, reserve: 999 }]; m.free = true;
+    ['m4', 'm14', 'ump', 'mp5', 'skorp', 'mp40', 'm1887', 'm10', 'm590'].forEach((g, i) => dropLoot(m, g, f.x + 2.6 + (i % 5) * 1.7, f.z + 14 - Math.floor(i / 5) * 2)); callDrop(m, f.x - 9, f.z + 8); dropLoot(m, 'vest', f.x - 3, f.z + 14); ['jeep', 'bike', 'super', 'pickup', 'amphi'].forEach((k, i) => putCar(m, f.x + 8 + i * 3.6, f.z + 15 + (i % 2) * 2, 0.35, k));
     m.players.slice(1).forEach((b, i) => { b.idle = true; b.name = `টার্গেট ${i + 1}`; b.home = { x: f.x - 10.5 + i * 3, z: f.z + (i % 2 ? -14 : -2) }; b.sway = i % 3 === 2; place(m, b, b.home.x, b.home.z); b.yaw = Math.PI; });
   } else m.players.forEach((p, i) => place(m, p, i * 2, 0));
   return m;
 }
 const place = (m, p, x, z) => { p.x = x; p.z = z; p.y = m.world.groundAt(x, z, m.world.height(x, z)); p.vx = p.vy = p.vz = 0; };
-const rollItem = r => { const k = r(); return k < 0.14 ? 'ar' : k < 0.26 ? 'smg' : k < 0.35 ? 'sg' : k < 0.42 ? 'dm' : k < 0.48 ? 'sr' : k < 0.62 ? 'ammo' : k < 0.75 ? 'med' : k < 0.88 ? 'vest' : 'wall'; };
+/** what lies about: 24 parts, more of the rifles and least of the M7 */
+const GUNS = ['ak', 'ak', 'ak', 'ak', 'm4', 'm4', 'm4', 'm4', 'm14', 'm14', 'm14', 'm7', 'ump', 'ump', 'mp5', 'mp5', 'skorp', 'mp40', 'mp40', 'm1887', 'm10', 'm10', 'm590', 'm590'];
+const rollItem = r => { const k = r(); return k < 0.48 ? GUNS[Math.floor(k / 0.02)] : k < 0.62 ? 'ammo' : k < 0.75 ? 'med' : k < 0.88 ? 'vest' : 'wall'; };
 export function dropLoot(m, item, x, z, extra = {}) { const y = m.world.groundAt(x, z, m.world.height(x, z) + 0.3); m.loot.push({ id: m.nextId++, item, x, y, z, ...extra }); }
 
 function planZone(m) {
@@ -297,7 +299,7 @@ function die(m, p, by, w, head = false) {
 
 export function lootNear(m, p, r = 1.7) { return m.loot.filter(l => Math.abs(l.y - p.y) < 1.5 && Math.hypot(l.x - p.x, l.z - p.z) < r); }
 function pickups(m, p, inp) {
-  for (const l of lootNear(m, p).sort((a, b) => (b.item === 'lmg') - (a.item === 'lmg'))) {
+  for (const l of lootNear(m, p).sort((a, b) => (b.item === 'm7') - (a.item === 'm7'))) {
     if (WEAPONS[l.item]) {
       const s = WEAPONS[l.item], own = p.weapons.find(g => g?.id === l.item), mag = l.mag ?? s.mag, res = l.reserve ?? s.mag * 2;
       if (own) { if (own.reserve >= s.mag * 5) continue; own.reserve = Math.min(s.mag * 6, own.reserve + mag + res); }

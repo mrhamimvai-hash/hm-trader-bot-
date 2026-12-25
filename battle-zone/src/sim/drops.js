@@ -1,7 +1,7 @@
 import { rng } from './rng.js';
 /** airdrops: a small plane crosses the map and lets a crate go; it falls under a parachute and stands there until somebody opens it */
 export const DROP = { times: [78, 145, 210], height: 78, fall: 7.5, speed: 44, run: 210, r: 0.62, h: 1.15 };
-const LOOT = [['lmg', {}], ['vest', { left: 150 }], ['med', {}], ['med', {}], ['ammo', {}]];
+const LOOT = [['m7', {}], ['vest', { left: 150 }], ['med', {}], ['med', {}], ['ammo', {}]];
 
 function spot(m, r) { // open, dry and fairly flat ground inside the next circle
   const w = m.world, z = m.zone; for (let i = 0; i < 60; i++) {
@@ -25,6 +25,6 @@ export function stepDrops(m, dt) {
 /** the closed crate somebody stands next to */
 export const dropNear = (m, p, r = 2.2) => m.drops.find(d => d.landed && !d.opened && Math.abs(d.y - p.y) < 2 && Math.hypot(d.x - p.x, d.z - p.z) < r) || null;
 export function openDrop(m, p, d, dropLoot) {
-  d.opened = true; const more = m.dropRnd ||= rng(m.seed * 7 + 555), k = more(), list = [...LOOT, [k < 0.4 ? 'dm' : k < 0.75 ? 'sr' : 'ar', {}]], face = Math.atan2(p.z - d.z, p.x - d.x);
+  d.opened = true; const more = m.dropRnd ||= rng(m.seed * 7 + 555), k = more(), list = [...LOOT, [k < 0.4 ? 'm14' : k < 0.7 ? 'm1887' : 'ak', {}]], face = Math.atan2(p.z - d.z, p.x - d.x);
   list.forEach(([item, extra], i) => { const a = face + (i - 2.5) * 0.62; dropLoot(m, item, d.x + Math.cos(a) * 1.75, d.z + Math.sin(a) * 1.75, { ...extra, up: 0.24 }); }); m.events.push({ t: 'dropopen', id: p.id, x: d.x, y: d.y, z: d.z });
 }

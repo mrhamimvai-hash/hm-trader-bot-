@@ -12,12 +12,12 @@ export const prize = w => [w.skin && t(SKINS.find(s => s.id === w.skin).name), w
 const look = w => w.skin ? `<svg viewBox="0 0 24 24"><path fill="#ff8a3c" d="M1 7h20v2h2v3h-9l-1 3H9l-1 5H3l2-8H1z"/></svg>` : w.gems ? GEM : COIN;
 /** the rank medal, in the colour of the rank */
 export function medal(rp) { const r = rankOf(rp); return `<svg class="badge" viewBox="0 0 40 40"><path d="M20 2 36 9v13c0 8-7 13-16 16C11 35 4 30 4 22V9z" fill="#14100a"/><path d="M20 5 33 11v11c0 6-5 10-13 13C12 32 7 28 7 22V11z" fill="${r.c}"/><path d="M20 10v19c-5-2-8-4.500-8-8v-7z" fill="#fff" opacity=".28"/><path d="m20 12 2.400 5.200 5.600.6-4.200 3.800 1.200 5.600-5-2.900-5 2.900 1.200-5.600-4.200-3.800 5.600-.6z" fill="#1c1408"/></svg>`; }
-const METERS = [['ড্যামেজ', w => (w.dmg * w.pellets) / 175], ['গতি', w => w.rpm / 950], ['দূরত্ব', w => w.range / 220], ['গুলি', w => w.mag / 80]];
+const METERS = [['ড্যামেজ', w => (w.dmg * w.pellets) / 200], ['গতি', w => w.rpm / 1050], ['দূরত্ব', w => w.range / 200], ['গুলি', w => w.mag / 32]];
 const icons = {}, gunPic = id => (icons[id] ||= gunIcon(id));
 const MODES = { squad: { name: 'স্কোয়াড', text: '৪ জনের দল, ২০ জনের লড়াই', n: 4 }, br: { name: 'ব্যাটল রয়্যাল', text: 'একা, ১০ জনের লড়াই', n: 1 }, training: { name: 'ট্রেনিং', text: 'নিশানা ঠিক করো', n: 1 } };
 export const MAPS = { city: { name: 'ময়মনসিংহ শহর', text: 'বড় ম্যাপ: নদী, সেতু, রেলস্টেশন, বাজার', pic: 'city', at: '50% 50%' }, village: { name: 'বাংলার গ্রাম', text: 'ছোট ম্যাপ, ঝটপট খেলা', pic: 'village', at: '50% 50%' } };
 const NEWS = [{ name: 'ময়মনসিংহ শহর', text: 'নতুন বড় ম্যাপ চলে এসেছে, এখনই নামো', pic: 'city', at: '50% 50%', go: 'modes' }, { name: 'পাঁচ রকম গাড়ি', text: 'ট্রেনিংয়ে নেমে চালিয়ে দেখো', pic: 'cover', at: '0% 60%', go: 'modes' }, { name: 'লাকি হুইল', text: 'হীরা দিয়ে গানের রং জিতো', pic: 'cover', at: '60% 10%', go: 'luck' }];
-const TIPS = ['শুয়ে থাকলে গুলি বেশি সোজা যায়, কিন্তু চলা ধীর হয়।', 'উভচর গাড়ি পানিতেও চলে, নদী পার হতে কাজে দেয়।', 'লাল ধোঁয়া দেখলে বুঝবে এয়ারড্রপ নেমেছে, ভেতরে LMG থাকে।', 'দলের কেউ পড়ে গেলে কাছে গিয়ে তুলে দাও।', 'বাইক সবচেয়ে ছোট, গাছের ফাঁক দিয়ে সহজে যায়।', 'জোন ছোট হওয়ার আগে গাড়ির দিকে নজর রাখো।'];
+const TIPS = ['শুয়ে থাকলে গুলি বেশি সোজা যায়, কিন্তু চলা ধীর হয়।', 'উভচর গাড়ি পানিতেও চলে, নদী পার হতে কাজে দেয়।', 'লাল ধোঁয়া দেখলে বুঝবে এয়ারড্রপ নেমেছে, ভেতরে M7 থাকে।', 'দলের কেউ পড়ে গেলে কাছে গিয়ে তুলে দাও।', 'বাইক সবচেয়ে ছোট, গাছের ফাঁক দিয়ে সহজে যায়।', 'জোন ছোট হওয়ার আগে গাড়ির দিকে নজর রাখো।'];
 
 /** ctx: { save, keep, face(id), file(path), play(sound), pick(char), mode (get/set), settings(), hud(), gift(), profile() } */
 export function buildLobby(ctx) {

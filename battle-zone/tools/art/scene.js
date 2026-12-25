@@ -150,7 +150,7 @@ const noFolk=()=>{for(const k in folk){folk[k].root.visible=false;for(const g in
 const PA=x=>PI+x;
 Object.assign(FL,{
 stage:t=>{noFolk();place('super',-3.7,9.2,PI-.62,0,.25,0,0,1);place('jeep',5.6,8.2,PI+.5,0,-.2,0,0,1);const x=1.2,z=17,y=hgt(x,z);C(V(x+.54,y+1.3,z+4.47),V(x,y+.9,z),34)},
-test:t=>{FL.stage(t);stand('neel',1.2,17,PA(-.15),'ar')}
+test:t=>{FL.stage(t);stand('neel',1.2,17,PA(-.15),'ak')}
 });
 const seen={};window.shot=(t,v='walk')=>{hideAll();noFolk();U.t.value=t+3;water.material.uniforms.time.value=t*.55;for(const b of boats){const u=b.userData;b.position.y=.02+.045*Math.sin(t*1.1+u.p);b.rotation.set(.035*Math.sin(t*1.3+u.p),u.a+.02*Math.sin(t*.4+u.p),.02*Math.sin(t*.9+u.p))}fly(t+({birds:0,amphi:6}[v]??2));for(const b of sit)b.visible=v==='birds'||v==='amphi';if(!seen[v]){seen[v]=1;for(let i=0;i<30;i++)FL[v](t)}FL[v](t);cam.updateMatrixWorld();ren.render(scene,cam);return{tri:ren.info.render.triangles,calls:ren.info.render.calls}};
 await document.fonts.load('800 40px A','ম');const w=setInterval(()=>{if(left<=0){clearInterval(w);window.ready=1}},50);

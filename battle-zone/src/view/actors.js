@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { forward } from '../sim/match.js';
 import { KINDS } from '../sim/cars.js'; import { CHARS } from '../sim/config.js';
-import { makeGun } from './guns.js';
+import { makeGun, detail } from './guns.js';
 import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js'; import { Head } from './heads.js';
 
 const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26, FQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
@@ -25,22 +25,22 @@ const CANOPY = new THREE.SphereGeometry(2.3, 20, 8, 0, Math.PI * 2, 0, Math.PI *
 
 class Actor {
   constructor(scene, kit) {
-    this.scene = scene; const h = makeHuman(kit.mesh, kit.rig, kit.material); this.lods = kit.mesh.lods; this.root = h.root; this.root.rotation.order = 'YXZ'; scene.add(this.root); this.bones = h.bones; this.mesh = h.mesh; this.guns = {}; this.aim = 0; this.kick = 0; this.gone = 0; this.swingT = 0;
+    this.scene = scene; this.close = true; const h = makeHuman(kit.mesh, kit.rig, kit.material); this.lods = kit.mesh.lods; this.root = h.root; this.root.rotation.order = 'YXZ'; scene.add(this.root); this.bones = h.bones; this.mesh = h.mesh; this.guns = {}; this.aim = 0; this.kick = 0; this.gone = 0; this.swingT = 0;
     this.shape = new Shape(kit.mesh, h.mesh.skeleton, h.bones); this.gait = new Gait(this.root, this.bones, makeClips(kit.mesh, kit.rig), this.shape); this.near = true; this.muzzle = V(); this.gait.play('Idle_Neutral', 0);
   }
-  detail(i) { if (this.mesh.geometry !== this.lods[i]) this.mesh.geometry = this.lods[i]; }
+  detail(i) { this.close = i === 0; if (this.mesh.geometry !== this.lods[i]) this.mesh.geometry = this.lods[i]; }
   punch() { this.gait.now?.stop(); this.gait.now = null; this.gait.play('Punch_Right', 0.05); this.swingT = 0.45; }
   /** the guns that are not in the hands hang on the back, barrel up beside the head */
   carry(p, on) {
     const b = this.bones, back = (this.backs ||= [null, null]), M = b.Chest.matrixWorld, S = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)).normalize(), U = V().setFromMatrixPosition(b.Neck.matrixWorld).sub(T1.setFromMatrixPosition(b.Torso.matrixWorld)).normalize(), B = V().crossVectors(S, U).normalize(), c = V().setFromMatrixPosition(M); // S right, U up, B out of the back
     [0, 1].forEach(i => {
-      const id = on && i !== p.cur ? p.weapons[i]?.id : null; let g = back[i]; if (g && g.userData.id !== id) { g.removeFromParent(); g = back[i] = null; } if (!id) return; if (!g) { g = back[i] = makeGun(id, this.skin); g.userData.id = id; this.scene.add(g); }
+      const id = on && i !== p.cur ? p.weapons[i]?.id : null; let g = back[i]; if (g && g.userData.id !== id) { g.removeFromParent(); g = back[i] = null; } if (!id) return; if (!g) { g = back[i] = makeGun(id, this.skin); this.scene.add(g); } detail(g, this.close ? 0 : 1);
       const q = i ? -1 : 1, up = V().copy(U).addScaledVector(S, q * 0.30).addScaledVector(B, -0.1).normalize(), z = up.clone().negate(), y = V().copy(S).multiplyScalar(-q).addScaledVector(U, 0).addScaledVector(up, -T1.copy(S).multiplyScalar(-q).dot(up)).normalize(), x = V().crossVectors(y, z); M1.makeBasis(x, y, z); g.quaternion.setFromRotationMatrix(M1);
       g.position.copy(c).addScaledVector(U, -0.08).addScaledVector(S, q * 0.07).addScaledVector(B, 0.12 + i * 0.05); this.shape.pose();
       let most = 0; g.updateMatrixWorld(true); for (const h of [-0.28, -0.12, 0.04, 0.18]) { const d = this.shape.push(T1.set(0, 0, h).applyMatrix4(g.matrixWorld), 0.035, T2, B).length(); if (d > most) most = d; } g.position.addScaledVector(B, Math.min(most, 0.45)); g.updateMatrixWorld(true);
     });
   }
-  hold(id) { for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } return this.guns[id]; }
+  hold(id) { for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } detail(this.guns[id], this.close ? 0 : 1); return this.guns[id]; }
 
   update(p, pos, dt, time, view = {}) {
     if (p.swim) p = Object.assign((this.wet ||= {}), p, { cur: 2, face: p.id === 0 ? p.yaw : undefined }); // both guns on the back
@@ -96,7 +96,7 @@ class Actor {
     gun.position.copy(chest).addScaledVector(right, 0.13 + (1 - a) * (0.03 + beat * 0.035 * run)).addScaledVector(look, (0.3 + 0.06 * (p.lie || 0) - 0.13 * (1 - (p.lie || 0)) * !seated) * a - this.kick * 0.06).addScaledVector(f, 0.2 * (1 - a)).add(T2.set(0, (0.19 - 0.075 * (p.lie || 0)) * a - (1 - a) * (0.14 - Math.abs(beat) * 0.025 * run), 0));
     // nothing of the gun goes through the jacket: it is moved forward until it is free
     this.shape.pose(); if (!seated) for (let i = 0; i < 3; i++) { gun.updateMatrixWorld(true); let most = 0; for (const [gy, gz, gr] of a > 0.5 ? CLEAR.slice(2) : CLEAR) { const d = this.shape.push(T1.set(0, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (a < 0.5) for (const [gx, gy, gz, gr] of FINGERS) { const d = this.shape.push(T1.set(gx, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (most < 0.003) break; gun.position.addScaledVector(f, most); } gun.updateMatrixWorld(true);
-    const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)), low = p.lie || 0, under = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.045 - 0.13 * low).addScaledVector(y, -0.04).addScaledVector(x, -0.033);
+    const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)), low = p.lie || 0, under = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.045 - gun.userData.slack * low).addScaledVector(y, -0.04).addScaledVector(x, -0.033);
     const fore = under(p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone());
     if (p.reloadT <= 0 && !seated) for (let i = 0; i < 3; i++) { const lack = sh.distanceTo(fore) - arm * 0.93; if (lack <= 0 || a > 0.98) break; const to = V().subVectors(sh, fore); to.addScaledVector(f, -to.dot(f)).normalize().multiplyScalar(Math.min(0.12, lack * 1.4) * (1 - a)); gun.position.add(to); fore.add(to); } gun.updateMatrixWorld(true); // a thick vest pushes the gun away: bring it up to the left hand
     if (p.reloadT <= 0) { const along = T1.subVectors(fore, sh).dot(look), off = Math.sqrt(Math.max(0, T1.lengthSq() - along * along)), free = arm * 0.97, back = off < free ? along - Math.sqrt(free * free - off * off) : along; if (back > 0) fore.addScaledVector(look, -Math.min(back, 0.3)); }
