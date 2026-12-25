@@ -16,11 +16,11 @@
 - People (bodies, skin, clothes, hair): MakeHuman community, CC0 1.0, from the npm package `ara3d-data`; vests, packs, helmets and pads were made for this game
 - Walking, running and jumping: recordings of real people from the CMU Graphics Lab Motion Capture Database (http://mocap.cs.cmu.edu, created with funding from NSF EIA-0196217), BVH conversion by Bruce Hahne; retargeted with `tools/moves.mjs`
 - Punch, hit and fall clips (`tools/src/adventurer.glb`): Quaternius (https://quaternius.com), CC0 1.0
-- Normal maps (`public/tex/n_*`): @pmndrs/assets, CC0 1.0
+- Ground, walls, brick, wood, tin, bark, rock and leaves (`public/tex`): photographs from Poly Haven (https://polyhaven.com), CC0 1.0, prepared with `tools/surfaces.py` and `tools/leaves.py`; `n_rough`, `n_cloth`: @pmndrs/assets, CC0 1.0
 - Font: Anek Bangla, SIL Open Font License
 - Bird song (`public/audio/birds.mp3`): real recordings from freesound.org, all CC0; the list is in `samples/birdsong/README.md`
 - Sports car: "Car Concept" by Eric Chadwick, CC BY 4.0, changed; the other four vehicles were made for this game, see `tools/cars/README.md`
 - Engine sounds (`public/audio/engine_*.mp3`): real recordings from freesound.org, all CC0
 - Cover and lobby pictures (`public/ui/cover.webp`, `stage.webp`): rendered for this game from its own people and vehicles and the Mymensingh sample town, with CC0 surfaces and sky from Poly Haven
-- Everything else (map, textures, guns, other sounds, code) was made for this game.
+- Everything else (map, other textures, guns, other sounds, code) was made for this game.
 - Maps: Mymensingh City (`src/sim/city.js`, drawn by `src/view/cityview.js`) and the village (`src/sim/world.js`). Shop names are made up.

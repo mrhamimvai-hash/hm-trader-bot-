@@ -24,6 +24,7 @@ export const EN = {
   'গ্রাম': 'village', 'জোন': 'Zone', 'বাং / EN': 'বাং / EN', 'বাংলা': 'বাংলা', 'টার্গেট {0}': 'Target {0}',
   'গ্রাম হাট': 'Gram Haat', 'চা বাগান': 'Tea Garden', 'পুরান পাড়া': 'Old Quarter', 'বাঁশতলা': 'Banshtola', 'লঞ্চঘাট': 'Launch Ghat', 'স্কুল মাঠ': 'School Field',
   'সোজা পা আর নতুন হাত': 'Straight legs and new hands', 'দাঁড়ালে দুই পা এখন সোজা আর সমান, কাঁধের সমান ফাঁক। নীলর হাতে আলাদা আঙুল, শুভ্রর হাতে পরিষ্কার চামড়ার গ্লাভস।': 'Standing, both legs are now straight and even, a shoulder width apart. Neel has real fingers, Shuvro clean leather gloves.',
+  'আসল মাটি, গাছ আর দেয়াল': 'Real ground, trees and walls', 'শুয়ে পড়লে পা এখন সোজা মাটিতে থাকে, দুই হাত বন্দুক ঠিকমতো ধরে। মাটি, দেয়াল, কাঠ আর পাতা আসল ছবি থেকে। রাইফেলে এইম করলে স্কোপ আর ঝিকমিক করে না।': 'Lying down, the legs now rest straight on the ground and both hands hold the gun properly. Ground, walls, wood and leaves come from real photographs. The scope no longer flickers when you aim a rifle.',
 };
 let lang = 'bn';
 export function setLang(l) { lang = l === 'en' ? 'en' : 'bn'; }
