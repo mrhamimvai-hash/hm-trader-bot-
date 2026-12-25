@@ -1,5 +1,5 @@
 // The real town, drawn in squares of 128 m that come and go around the camera. A house is one box; what is on its walls is worked out in the shader.
-import * as THREE from 'three'; import { FIELD } from './crops.js'; import { signsOf } from '../sim/villages.js';
+import * as THREE from 'three'; import { FIELD } from './crops.js'; import { signsOf } from '../sim/villages.js'; import { Shops, bays, codes } from './shops.js';
 import { rng, clamp, smooth } from '../sim/rng.js';
 import { CHUNK, WATER, FLOOR, USE } from '../sim/town.js';
 import { box, cyl, put, merge, tint, softFoliage } from './geo.js';
@@ -21,7 +21,7 @@ function houseGeo() {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(n, 3)); g.setAttribute('face', new THREE.Float32BufferAttribute(u, 3)); g.setIndex(ix); return g;
 }
 /** `shape`: half width, half length, height, floors; `look`: use, a number of its own, how many people live around, front width */
-function houseMat(walls, tex) {
+function houseMat(walls, tex, open = false) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, side: THREE.DoubleSide });
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { wl: { value: walls }, tC: { value: tex.concrete } });
@@ -37,7 +37,8 @@ function houseMat(walls, tex) {
           float r = hh(vec3(col + 1., fc + 2., sd * 173.)), r2 = hh(vec3(col + 5., fc + 9., sd * 311.)), blank = fc < .5 ? .10 : fc < 1.5 ? .3 : .52; int L = 32 + fam; bool narrow = len / n < 1.9;
           if (fl < vS.w - .01) {
             if (r2 > blank && !narrow) L = FAM[fam * 4 + int(r * 3.99)];
-            if (fl < .5 && fc < .5) { if (vK.x > .5 && vK.x < 1.5) L = r < .66 ? 16 + int(r / .66 * 7.99) : 24 + int((r - .66) / .34 * 3.99); else if (col == floor(n * .5)) L = r < .5 ? 29 : 30; }
+            if (fl < .5 && fc < .5) { if (vK.x > .5 && vK.x < 1.5) { int b = int(col), code = b < 10 ? (int(b < 5 ? vK.z : vK.w) >> (4 * (b % 5))) & 15 : 8 + b % 4; L = 16 + code; // the same bays() as in shops.js
+                ${open ? 'if (vK.z > 1048575. && code < 8 && q.x > .055 && q.x < .945 && q.y > .235 && q.y < .92) discard;' : ''} } else if (col == floor(n * .5)) L = r < .5 ? 29 : 30; }
           } else { q.y = .62 + fract(v) * .34; gx.y = -gx.y; }
           c = textureGrad(wl, vec3(q, float(L)), gx, gy).rgb;
           if (L < 16 || L > 31) { c = mix(vec3(dot(c, vec3(.35, .45, .2))), c, .55 + .4 * hh(vec3(sd * 19., 8., 2.))); if (fam == 4) c *= vec3(1., .97, .90); }
@@ -52,7 +53,7 @@ function houseMat(walls, tex) {
           float g = dot(c, vec3(.33)), dark = smoothstep(.10, .22, g); vec3 q = paint * (.34 + .55 * g) * (.86 + .2 * vn(vec2(vF.x * 9., y))); c = mix(c, q, dark * .85); if (y < .95 && dark > .1) c = mix(foot * (.7 + .8 * g), c, smoothstep(.90, .95, y)); }
         diffuseColor.rgb = c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, .16, glassy);');
-  }; m.customProgramCacheKey = () => 'house'; return m;
+  }; m.customProgramCacheKey = () => 'house' + open; return m;
 }
 /** a small house of corrugated iron: walls, a gable roof with eaves and a door */
 function tinGeo() {
@@ -129,10 +130,12 @@ function beam(sp, off, hw, y0, y1) {
 
 const SIGNS = ['মুদি দোকান', 'চা ঘর', 'ঔষধালয়', 'বস্ত্র বিতান', 'হার্ডওয়্যার', 'ফলের দোকান', 'মোবাইল সার্ভিস', 'মিষ্টান্ন ভান্ডার', 'লাইব্রেরি', 'টেইলার্স', 'কম্পিউটার ও ফটোকপি', 'বেকারি', 'সেলুন', 'ইলেকট্রিক', 'জুয়েলার্স', 'রেস্তোরাঁ', 'ডেন্টাল কেয়ার', 'স্টুডিও', 'জুতার দোকান', 'ফার্নিচার', 'বই ঘর', 'ডিপার্টমেন্টাল স্টোর', 'কসমেটিকস', 'হোটেল ও রেস্টুরেন্ট'];
 const OWN = ['ব্রহ্মপুত্র', 'ভাই ভাই', 'মায়ের দোয়া', 'রূপসী', 'সোনার বাংলা', 'বিসমিল্লাহ', 'শাপলা', 'পদ্মা', 'নিউ', 'জনতা', 'মেঘনা', 'গ্রামবাংলা', 'আল-আমিন', 'বন্ধু', 'সবুজ', 'তিতাস', 'একতা', 'স্বপ্ন', 'রংধনু', 'মাতৃছায়া', 'প্রভাতি', 'সুরমা', 'দোয়েল', 'নকশী'];
+/** what is written on the shops of shops.js: four boards for each kind, then 16 for the ones that are shut */
+const TRADE = [['স্টোর', 'জেনারেল স্টোর', 'ভ্যারাইটিজ স্টোর', 'মুদি ঘর'], ['টি স্টল', 'চা ঘর', 'টি স্টল', 'চায়ের দোকান'], ['ফার্মেসি', 'মেডিকেল হল', 'ড্রাগ হাউস', 'ফার্মেসি'], ['বস্ত্রালয়', 'ফেব্রিক্স', 'শাড়ি ঘর', 'গার্মেন্টস'], ['হার্ডওয়্যার', 'স্যানিটারি', 'হার্ডওয়্যার', 'পেইন্টস'], ['ফল ভান্ডার', 'ফলের দোকান', 'ফল ভান্ডার', 'ফ্রুটস'], ['টেলিকম', 'মোবাইল সেন্টার', 'টেলিকম', 'মোবাইল পয়েন্ট'], ['মিষ্টান্ন ভান্ডার', 'সুইটস', 'দধি ঘর', 'মিষ্টি ঘর']];
 /** made-up shop names, painted on one picture: 4 x 12 boards */
 function boards() {
   const W = 512, H = 96, c = document.createElement('canvas'); c.width = W * 4; c.height = H * 12; const x = c.getContext('2d'), r = rng(5), C = [['#0d5c2e', '#fff'], ['#b3151b', '#ffe94a'], ['#143f8f', '#fff'], ['#f3efe2', '#b3151b'], ['#f2c21a', '#8c1010'], ['#f3efe2', '#0d5c2e'], ['#101a3a', '#ffd84a'], ['#e8e4da', '#143f8f'], ['#7a1147', '#fff']];
-  for (let i = 0; i < 48; i++) { const [bg, fg] = C[Math.floor(r() * C.length)], X = (i % 4) * W, Y = Math.floor(i / 4) * H, t = `${OWN[(i * 7) % 24]} ${SIGNS[(i * 5 + 3) % 24]}`; x.fillStyle = bg; x.fillRect(X, Y, W, H); x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(X, Y + H - 14, W, 14); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let p = 62; do x.font = `800 ${p}px "Anek Bangla", sans-serif`; while (x.measureText(t).width > W - 46 && (p -= 3) > 20); x.fillText(t, X + W / 2, Y + H / 2 + 2); for (let k = 0; k < 160; k++) { x.fillStyle = `rgba(${r() < 0.6 ? '70,55,35' : '0,0,0'},${0.05 + r() * 0.12})`; x.fillRect(X + r() * W, Y + r() * H, 1 + r() * 7, 1 + r() * 14); } x.strokeStyle = 'rgba(40,35,30,.8)'; x.lineWidth = 5; x.strokeRect(X + 2, Y + 2, W - 4, H - 4); }
+  for (let i = 0; i < 48; i++) { const [bg, fg] = C[Math.floor(r() * C.length)], X = (i % 4) * W, Y = Math.floor(i / 4) * H, t = `${OWN[(i * 7) % 24]} ${i < 32 ? TRADE[i >> 2][i & 3] : SIGNS[(i * 5 + 3) % 24]}`; x.fillStyle = bg; x.fillRect(X, Y, W, H); x.fillStyle = 'rgba(0,0,0,.18)'; x.fillRect(X, Y + H - 14, W, 14); x.fillStyle = fg; x.textAlign = 'center'; x.textBaseline = 'middle'; let p = 62; do x.font = `800 ${p}px "Anek Bangla", sans-serif`; while (x.measureText(t).width > W - 46 && (p -= 3) > 20); x.fillText(t, X + W / 2, Y + H / 2 + 2); for (let k = 0; k < 160; k++) { x.fillStyle = `rgba(${r() < 0.6 ? '70,55,35' : '0,0,0'},${0.05 + r() * 0.12})`; x.fillRect(X + r() * W, Y + r() * H, 1 + r() * 7, 1 + r() * 14); } x.strokeStyle = 'rgba(40,35,30,.8)'; x.lineWidth = 5; x.strokeRect(X + 2, Y + 2, W - 4, H - 4); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 
@@ -146,7 +149,7 @@ export class TownView {
       spire: merge([put(cyl(0.72, 1, 0.6, 8, 0xd98b4a), 0, 0.3, 0), put(cyl(0.45, 0.74, 0.8, 8, 0xe6d9bd), 0, 1, 0), put(cyl(0.12, 0.46, 0.9, 8, 0xd98b4a), 0, 1.85, 0), put(cyl(0.015, 0.02, 0.8, 5, 0x8a6a2a), 0, 2.7, 0)]),
       flag: merge([put(cyl(0.035, 0.05, 6.4, 8, 0xd8d8d2), 0, 3.2, 0), put(cyl(0.4, 0.5, 0.3, 10, 0xb0a89a), 0, 0.15, 0), put(box(1.5, 0.9, 0.02, 1, 0x006a4e), 0.78, 5.8, 0), put(cyl(0.3, 0.3, 0.026, 20, 0xf42a41).rotateX(Math.PI / 2), 0.7, 5.8, 0)]), pole: merge([put(cyl(0.11, 0.17, 8.6, 8, 0x9d978a), 0, 4.3, 0), put(box(1.7, 0.09, 0.09, 1, 0x59544b), 0, 7.9, 0), put(box(1.2, 0.08, 0.08, 1, 0x59544b), 0, 7.2, 0), ...[-0.75, 0.75, 0].map(x => put(cyl(0.05, 0.07, 0.2, 6, 0x6b3a24), x, 8.05, 0))]) };
     const card = (map, color, sway) => { const m = softFoliage(std({ map, alphaTest: 0.42, side: THREE.DoubleSide, color, roughness: 0.75 }), sway); m.userData.time.value = 0; return m; }, mango = card(tex.leaves, 0xdfe8c8, '.012 * max(position.y - 3., 0.)'), palm = card(tex.palm, 0xf0f2d0, '.03 * max(position.y - 4.5, 0.)'), cane = card(tex.bamboo, 0xe6ecc4, '.02 * position.y'); this.leaves = [mango, palm, cane];
-    this.mat = { house: houseMat(walls, tex), tin: tinMat(tex), ground: groundMat(tex), road: roadMat(tex), stone: std({ map: tex.concrete, normalMap: tex.n_wall }), plain: std({ roughness: 0.55 }), rail: std({ color: 0x6d6259, metalness: 0.75, roughness: 0.4 }), sign: new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.55 }), wire: new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.8 }), bark: std({ map: tex.bark, normalMap: tex.n_bark }), cane: std({ color: 0x9aa35a, roughness: 0.6 }) };
+    this.mat = { house: houseMat(walls, tex), open: houseMat(walls, tex, true), tin: tinMat(tex), ground: groundMat(tex), road: roadMat(tex), stone: std({ map: tex.concrete, normalMap: tex.n_wall }), plain: std({ roughness: 0.55 }), rail: std({ color: 0x6d6259, metalness: 0.75, roughness: 0.4 }), sign: new THREE.MeshStandardMaterial({ map: boards(), roughness: 0.55 }), wire: new THREE.LineBasicMaterial({ color: 0x14130f, transparent: true, opacity: 0.8 }), bark: std({ map: tex.bark, normalMap: tex.n_bark }), cane: std({ color: 0x9aa35a, roughness: 0.6 }) };
     this.mat.sign.onBeforeCompile = s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float which;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvMapUv = (vec2(mod(which, 4.), 11. - floor(which / 4.)) + uv) / vec2(4., 12.);'); };
     this.trees = [[...mangoTree(1), farTree('mango', tex.leaves), this.mat.bark, mango], [...mangoTree(2), farTree('mango', tex.leaves), this.mat.bark, mango], [...palmTree(), null, this.mat.bark, palm], [...bambooClump(), farTree('bamboo', tex.bamboo), this.mat.cane, cane]];
     this.water = this.makeWater(); this.sorted = town.lines.slice().sort((a, b) => RANK.indexOf(a.kind) - RANK.indexOf(b.kind)); this.rank = new Map(this.sorted.map((l, i) => [l.id, i]));
@@ -162,6 +165,7 @@ export class TownView {
   /** numbers of 40 km are too coarse for a graphics chip: 32 x 32 squares share a middle of their own */
   middle(i, j) { const t = this.town, B = CHUNK * 32; this.ox = t.X0 + (Math.floor(i / 32) + 0.5) * B; this.oz = t.Z0 + (Math.floor(j / 32) + 0.5) * B; }
   /** the point of the district that lies at 0, 0 of the scene */
+  setShops(kit) { this.shops = new Shops(this.root, kit); }
   setOrigin(x, z) { this.origin = { x, z }; this.root.position.set(-x, 0, -z); }
   /** what is seen from everywhere: ground, streets, houses, trees far away */
   build(i, j) {
@@ -177,7 +181,7 @@ export class TownView {
     const [a, b] = t.housesIn(i, j), solid = [], tin = [], list = (c.houses = []); for (let k = a; k < b; k++) { const h = t.house(k); list.push(h); (h.kind === 2 ? tin : solid).push(h); }
     for (const h of solid) { const r = rng(1 + Math.floor(h.seed * 1e6)); if (h.floors > 1 && Math.min(h.hx, h.hz) > 3 && r() < 0.75) { const q = r() < 0.5 ? -1 : 1, e = r() < 0.5 ? -1 : 1, lx = q * (h.hx - 1.6), lz = e * (h.hz - 1.9); h.stair = [lx, lz]; } } // the little house over the stairs
     const world = (h, lx, lz) => [h.x + lx * Math.cos(h.rot) + lz * Math.sin(h.rot), h.z - lx * Math.sin(h.rot) + lz * Math.cos(h.rot)], all = [...solid, ...solid.filter(h => h.stair).map(h => { const [x, z] = world(h, ...h.stair); return { x, z, rot: h.rot, hx: 1.35, hz: 1.65, y: h.floors * FLOOR, floors: 0, tall: 2.3, kind: 0, seed: h.seed, top: true }; })];
-    const place = (d, h) => { d.position.set(h.x, h.y || 0, h.z); d.rotation.y = h.rot; }; this.instances(g, this.geo.house, this.mat.house, all, place, { extra: { shape: h => [h.hx, h.hz, h.tall || h.floors * FLOOR, h.floors], look: h => [h.top ? 3 : h.kind, h.seed, 0, 0] } }); this.instances(g, this.geo.tin, this.mat.tin, tin, place, { extra: { shape: h => [h.hx, h.hz, 2.5, 1], look: h => [2, h.seed, 0, 0] } }); c.world = world;
+    const place = (d, h) => { d.position.set(h.x, h.y || 0, h.z); d.rotation.y = h.rot; }; c.walls = this.instances(g, this.geo.house, this.mat.house, all, place, { extra: { shape: h => [h.hx, h.hz, h.tall || h.floors * FLOOR, h.floors], look: h => [h.top ? 3 : h.kind, h.seed, ...(h.kind === 1 ? codes(bays(h), false) : [0, 0])] } }); c.solid = all; this.instances(g, this.geo.tin, this.mat.tin, tin, place, { extra: { shape: h => [h.hx, h.hz, 2.5, 1], look: h => [2, h.seed, 0, 0] } }); c.world = world;
     this.landmarks(c, solid.filter(h => h.kind > USE.hall));
     const wood = (c.trees = t.treesIn(i, j));
     c.farTrees = new THREE.Group(); g.add(c.farTrees); this.trees.forEach(([w, l, f, wm, lm], k) => { const of = wood.filter(o => o.kind === k), at = (d, o) => { d.position.set(o.x, 0, o.z); d.rotation.y = o.turn; d.scale.setScalar(o.size); }; if (f) this.instances(c.farTrees, f, lm, of, at, { shadow: false }); else { this.instances(g, w, wm, of, at, { shadow: false }); this.instances(g, l, lm, of, at); } });
@@ -218,7 +222,7 @@ export class TownView {
       add(0, H + PARAPET + 0.04, h.hz, h.hx * 2 + 0.14, 0.09, 0.2); add(0, H + PARAPET + 0.04, -h.hz, h.hx * 2 + 0.14, 0.09, 0.2); add(h.hx, H + PARAPET + 0.04, 0, 0.2, 0.09, h.hz * 2); add(-h.hx, H + PARAPET + 0.04, 0, 0.2, 0.09, h.hz * 2);
       if (h.stair) { const [lx, lz] = h.stair; add(lx, H + 2.36, lz, 3.1, 0.12, 3.7); if (r() < 0.8) { const [x, z] = c.world(h, lx, lz); tank.push({ x, z, y: H + 3.02, s: 0.85 + r() * 0.35 }); } }
       if (r() < 0.3 && h.floors < 5) for (const a of [-1, 0, 1]) for (const b of [-1, 1]) { if (h.hx < 4 && !a) continue; const [x, z] = c.world(h, a * (h.hx - 0.2), b * (h.hz - 0.2)); rod.push({ x, z, y: H + PARAPET, rot: h.rot }); }
-      const n = Math.max(1, Math.round((h.hx * 2) / 3.1)), w = (h.hx * 2) / n; if (h.kind === 1) { add(0, FLOOR + 0.02, h.hz + 0.5, h.hx * 2, 0.11, 1.05, 0xb5aea0); add(0, 0.07, h.hz + 0.42, h.hx * 2, 0.16, 0.84, 0xb9b3a8); for (let k = 0; k < n; k++) { if (r() < 0.12) continue; const [x, z] = c.world(h, -h.hx + (k + 0.5) * w, h.hz + 0.98), [x2, z2] = [x, z]; sign.push({ x: x2, z: z2, y: FLOOR - 0.36 + r() * 0.06, rot: h.rot, w: w * 0.95, h: 0.66, k: Math.floor(r() * 48) }); if (h.floors > 1 && r() < 0.16) { const [a, b] = c.world(h, -h.hx + (k + 0.5) * w, h.hz + 0.16); sign.push({ x: a, z: b, y: FLOOR + 1.0, rot: h.rot, w: w * 0.98, h: 0.95, k: Math.floor(r() * 48) }); } } }
+      const n = Math.max(1, Math.round((h.hx * 2) / 3.1)), w = (h.hx * 2) / n; const shop = h.kind === 1 && bays(h); if (shop) { add(0, FLOOR + 0.02, h.hz + 0.5, h.hx * 2, 0.11, 1.05, 0xb5aea0); add(0, 0.07, h.hz + 0.42, h.hx * 2, 0.16, 0.84, 0xb9b3a8); for (let k = 0; k < n; k++) { if (r() < 0.12) continue; const [x, z] = c.world(h, -h.hx + (k + 0.5) * w, h.hz + 0.98), [x2, z2] = [x, z]; sign.push({ x: x2, z: z2, y: FLOOR - 0.36 + r() * 0.06, rot: h.rot, w: w * 0.95, h: 0.66, k: shop[k] < 8 ? shop[k] * 4 + Math.floor(r() * 4) : 32 + Math.floor(r() * 16) }); if (h.floors > 1 && r() < 0.16) { const [a, b] = c.world(h, -h.hx + (k + 0.5) * w, h.hz + 0.16); sign.push({ x: a, z: b, y: FLOOR + 1.0, rot: h.rot, w: w * 0.98, h: 0.95, k: Math.floor(r() * 48) }); } } }
       else for (let f = 1; f < h.floors; f++) if (r() < 0.5) add(0, f * FLOOR - 0.02, h.hz + 0.09, h.hx * 2 + 0.05, 0.12, 0.2);
     }
     for (const h of c.houses) if (h.kind > USE.hall) {
@@ -242,6 +246,7 @@ export class TownView {
     this.time.value = time; this.mat.wire.opacity = 0.8 * (1 - 0.75 * smooth(15, 60, eye.y)); for (const m of this.leaves) m.userData.time.value = time; const t = this.town, [ci, cj] = t.chunkOf(eye.x, eye.z), F = this.far; let todo = [];
     for (let j = cj - F; j <= cj + F; j++) for (let i = ci - F; i <= ci + F; i++) { if (i < 0 || j < 0 || i >= t.cols || j >= t.rows) continue; const dx = Math.max(0, Math.abs(eye.x - (t.X0 + (i + 0.5) * CHUNK)) - 64), dz = Math.max(0, Math.abs(eye.z - (t.Z0 + (j + 0.5) * CHUNK)) - 64), d = Math.hypot(dx, dz, Math.max(0, eye.y - 60)), k = i * 4096 + j, c = this.chunks.get(k); if (!c) { if (Math.hypot(dx, dz) < F * CHUNK) todo.push([d, i, j, k]); } else if (!c.detail && d < this.near * CHUNK) todo.push([d + 40, c]); else if (c.detail && d > this.near * CHUNK + 40) { this.free(c.detail); c.detail = null; c.farTrees.visible = true; } }
     todo.sort((a, b) => a[0] - b[0]); for (const o of todo.slice(0, work)) if (o.length === 2) this.dress(o[1]); else { const c = this.build(o[1], o[2]); this.chunks.set(o[3], c); }
+    this.shops?.update(this, eye);
     for (const [k, c] of this.chunks) if (Math.max(Math.abs(c.i - ci), Math.abs(c.j - cj)) > F + 1) { this.free(c.g); this.chunks.delete(k); } return todo.length;
   }
 }
