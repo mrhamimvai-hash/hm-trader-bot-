@@ -147,14 +147,14 @@ export function limb(points, r0, r1, seg = 8) { // tapered tube along a curve
   const c = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), n = points.length * 3, g = new THREE.TubeGeometry(c, n, 1, seg), p = g.attributes.position, uv = g.attributes.uv, L = c.getLength();
   for (let i = 0; i <= n; i++) { const o = c.getPointAt(i / n), k = r0 + (r1 - r0) * (i / n); for (let j = 0; j <= seg; j++) { const q = i * (seg + 1) + j; p.setXYZ(q, o.x + (p.getX(q) - o.x) * k, o.y + (p.getY(q) - o.y) * k, o.z + (p.getZ(q) - o.z) * k); uv.setXY(q, (j / seg) * 2, (i / n) * L * 0.6); } } return tint(g);
 }
-function mangoTree(seed) {
+export function mangoTree(seed) {
   const r = rng(seed), wood = [limb([[0, -0.8, 0], [0.05, 1, 0.03], [-0.05, 2.2, 0.05], [0.05, 3.4, 0]], 0.42, 0.24, 10)], leaf = [], blobs = [[0, 5.6, 0, 1.7]];
   wood[0].attributes.position.setY(0, wood[0].attributes.position.getY(0));
   for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.28 + r() * 0.6, d = 1.7 + r() * 0.7, h = 4 + r() * 1.3; wood.push(limb([[0, 2.2 + r() * 0.8, 0], [Math.cos(a) * d * 0.5, h - 0.9, Math.sin(a) * d * 0.5], [Math.cos(a) * d, h, Math.sin(a) * d]], 0.16, 0.05, 6)); blobs.push([Math.cos(a) * d, h + 0.2, Math.sin(a) * d, 1.15 + r() * 0.4]); }
   for (const [x, y, z, s] of blobs) for (let i = 0; i < 15; i++) { const a = r() * 6.28, b = Math.acos(1 - 1.75 * r()), q = put(new THREE.PlaneGeometry(1.75, 1.75), x + Math.cos(a) * Math.sin(b) * s * 0.8, y + Math.cos(b) * s * 0.7, z + Math.sin(a) * Math.sin(b) * s * 0.8, r() * 6, r() * 6, r() * 6); up(q, 0, 3.4, 0, 0.15); const k = 0.62 + 0.38 * clamp((y + Math.cos(b) * s - 3.4) / 3, 0, 1); leaf.push(tint(q, new THREE.Color(k, k, k * 0.95))); }
   return [merge(wood), merge(leaf)];
 }
-function palmTree() {
+export function palmTree() {
   const r = rng(12), wood = [limb([[0, -0.8, 0], [0.02, 1.8, 0], [0.12, 4.4, 0.04], [0.42, 7, 0.1]], 0.23, 0.13, 8)], leaf = []; const top = [0.42, 7, 0.1];
   for (let i = 0; i < 15; i++) {
     const a = i * 2.4, L = 3.1 + r() * 0.5, rise = 0.9 - (i / 15) * 1.25, g = new THREE.PlaneGeometry(L, 0.95, 7, 2), p = g.attributes.position;
@@ -163,7 +163,7 @@ function palmTree() {
   }
   for (let i = 0; i < 5; i++) wood.push(put(tint(new THREE.SphereGeometry(0.15, 8, 6), 0x9aa050), top[0] + Math.cos(i * 1.3) * 0.24, 6.82, top[2] + Math.sin(i * 1.3) * 0.24)); return [merge(wood), merge(leaf)];
 }
-function bambooClump() {
+export function bambooClump() {
   const r = rng(21), wood = [], leaf = []; for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = r() * 0.55, x = Math.cos(a) * d, z = Math.sin(a) * d, ox = x * 2.6 + (r() - 0.5), oz = z * 2.6 + (r() - 0.5), h = 5.5 + r() * 2.5; wood.push(limb([[x, -0.6, z], [x * 1.2, h * 0.5, z * 1.2], [x + ox, h, z + oz]], 0.055, 0.02, 5)); for (let k = 0; k < 6; k++) { const t = 0.45 + r() * 0.55; const q = put(new THREE.PlaneGeometry(1.5, 1.5), x + ox * t * t + (r() - 0.5) * 0.9, h * t, z + oz * t * t + (r() - 0.5) * 0.9, r() * 6, r() * 6, r() * 6); up(q, 0, 3, 0, 0.3); leaf.push(tint(q)); } } return [merge(wood), merge(leaf)];
 }
 /** a tall straight sal tree with its leaves high up */
@@ -174,7 +174,7 @@ function salTree() {
 /** a spot of a leaf picture that is not see-through, so that a trunk can be drawn with the leaves in one go */
 function solidSpot(tex) { const im = tex.image, n = 64, c = document.createElement('canvas'); c.width = c.height = n; const x = c.getContext('2d'); x.drawImage(im, 0, 0, n, n); const a = x.getImageData(0, 0, n, n).data; let best = [0.5, 0.5], s = -1; for (let j = 2; j < n - 2; j++) for (let i = 2; i < n - 2; i++) { let m = 0; for (let q = -2; q <= 2; q++) for (let r = -2; r <= 2; r++) m += a[((j + q) * n + i + r) * 4 + 3]; if (m > s) { s = m; best = [(i + 0.5) / n, tex.flipY ? 1 - (j + 0.5) / n : (j + 0.5) / n]; } } return best; }
 /** the same trees from far away: a stick and a few big cards in one piece */
-function farTree(kind, tex) {
+export function farTree(kind, tex) {
   const r = rng(5), leaf = [], C = { mango: [5, 2.5, 1.7, 3.4, 11], sal: [7.4, 1.5, 2.9, 3.1, 10], bamboo: [5, 1.5, 2.4, 2.9, 8] }[kind], [cy, rx, ry, w, n] = C; for (let i = 0; i < n; i++) { const a = i * 2.4, t = (i + 0.5) / n, y = 1 - 2 * t, q = Math.sqrt(1 - y * y), g = put(new THREE.PlaneGeometry(w, w), Math.cos(a) * q * rx * 0.75, cy + y * ry * 0.75, Math.sin(a) * q * rx * 0.75, r() * 6, r() * 6, r() * 6); up(g, 0, cy - 1.6, 0, 0.2); const k = 0.62 + 0.38 * clamp(0.5 + y * 0.6, 0, 1); leaf.push(tint(g, new THREE.Color(k, k, k * 0.95))); }
   const w0 = put(cyl(kind === 'sal' ? 0.2 : 0.28, kind === 'sal' ? 0.34 : 0.42, cy + 0.8, 5, 0xc08a68), 0, cy / 2 - 0.4, 0), [su, sv] = solidSpot(tex), uv = w0.attributes.uv; for (let i = 0; i < uv.count; i++) uv.setXY(i, su, sv); return merge([...leaf, w0]);
 }
