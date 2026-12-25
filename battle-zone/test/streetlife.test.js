@@ -11,6 +11,10 @@ test('whoever drives holds the bars, and everybody sits in his own seat', () => 
 test('soles stay at the ground while somebody walks, and he comes to where the rules have him', () => {
   const scene = new THREE.Scene(), s = new StreetLife(scene, kit), p = man(5, 'rahim', 2, -5); for (let i = 0; i < 90; i++) { p.x -= Math.sin(p.yaw) * p.v / 60; p.z -= Math.cos(p.yaw) * p.v / 60; s.sync(match([], [p]), pose, pose, 1 / 60, eye); scene.updateMatrixWorld(true); const w = s.folk.get(5).w, low = Math.min(at(w, 'FootL').y, at(w, 'FootR').y); assert.ok(low > 0.03 && low < 0.16, 'ankle at ' + low.toFixed(2)); } const w = s.folk.get(5).w, b = at(w, 'Body'); assert.ok(Math.hypot(b.x - p.x, b.z - p.z) < 0.12);
 });
+test('who sits on a bench has his hips over the seat and his feet on the ground', () => {
+  const scene = new THREE.Scene(), s = new StreetLife(scene, kit), p = { ...man(7, 'salma', 2, -5, 0), seat: { x: 2, z: -5, rot: 0.5 }, yaw: 0.5 + Math.PI }; for (let i = 0; i < 3; i++) s.sync(match([], [p]), pose, pose, 0.016, eye); scene.updateMatrixWorld(true); const w = s.folk.get(7).w, h = at(w, 'Body'), f = at(w, 'FootL'); assert.ok(h.y > 0.5 && h.y < 0.72, `${h.y}`); assert.ok(f.y > 0.03 && f.y < 0.14, `${f.y}`); assert.ok((f.x - h.x) * Math.sin(0.5) + (f.z - h.z) * Math.cos(0.5) > 0.3, 'feet are ahead'); 
+  Object.assign(p, { id: 8, seat: null }); s.sync(match([], [p]), pose, pose, 0.016, eye); scene.updateMatrixWorld(true); assert.ok(at(s.folk.get(8).w, 'Body').y > 0.8, 'stands again');
+});
 test('who has gone is taken away and used again', () => {
   const scene = new THREE.Scene(), s = new StreetLife(scene, kit); s.sync(match([car(1, 'auto', ['rahim'])], [man(5, 'salma', 2, 2)]), pose, pose, 0.016, eye); const w = s.folk.get(5).w, n = scene.children.length; s.sync(match([], []), pose, pose, 0.016, eye); assert.equal(s.cars.size + s.folk.size, 0); assert.ok(scene.children.length < n); s.sync(match([], [man(9, 'salma', 1, 2)]), pose, pose, 0.016, eye); assert.equal(s.folk.get(9).w, w); s.clear(); assert.equal(s.folk.size, 0);
 });

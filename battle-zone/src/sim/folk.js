@@ -1,4 +1,4 @@
-import { specOf } from './cars.js'; import { clamp } from './rng.js'; import { lane } from './traffic.js';
+import { specOf } from './cars.js'; import { clamp } from './rng.js'; import { lane } from './traffic.js'; import { furnish } from './furnish.js';
 /** People who walk along the streets of the district, only around the visitor. Nothing ever happens to them: they stop, step round, or jump aside. */
 const OUT = 100, ON = { trunk: 1, primary: 1, secondary: 1, tertiary: 1, unclassified: 1, residential: 1, living_street: 1, service: 1, pedestrian: 1 }, WALL = 1.1, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const WHO = ['rahim', 'tanvir', 'salma', 'hashem'], DRIVERS = { rickshaw: ['rahim', 'hashem'], auto: ['tanvir', 'rahim'] }, PACE = { rahim: 1.2, tanvir: 1.38, salma: 1.12, hashem: 0.92 };
@@ -22,10 +22,17 @@ export class Folk {
     const who = cast(m, x, z), near = m.folk.filter(p => Math.hypot(p.x - x, p.z - z) < 14); if (near.some(p => p.who === who)) return; const p = this.put(m, l, s, d, who, own, PACE[who] * (0.92 + m.rnd() * 0.16));
     if (l.w > 6 && m.rnd() < 0.3 && m.folk.length < this.want(m)) { const o = this.put(m, l, s, d, cast(m, x, z, WHO, [who]), own - 0.72, 0); o.v = o.pace = p.pace = p.v = Math.min(p.pace, PACE[o.who]); o.next = p.next; } // two who are out together
   }
+  /** somebody sits down on a bench out of sight */
+  rest(m, first) {
+    const t = this.town, w = m.world, me = m.players[0], [i, j] = t.chunkOf(me.x + w.ox, me.z + w.oz); for (let a = i - 1; a <= i + 1; a++) for (let b = j - 1; b <= j + 1; b++) for (const q of furnish(t, a, b).bench) for (const e of m.rnd() < 0.5 ? [-0.42, 0.42] : [0.42, -0.42]) {
+      const x = q.x + Math.cos(q.rot) * e + Math.sin(q.rot) * 0.02 - w.ox, z = q.z - Math.sin(q.rot) * e + Math.cos(q.rot) * 0.02 - w.oz, d = Math.hypot(x - me.x, z - me.z); if (d > OUT - 15 || d < 4 || m.folk.some(p => Math.hypot(p.x - x, p.z - z) < 0.7) || (!first && !hidden(m, x, z, 60, 14)) || m.rnd() > 0.3) continue;
+      const near = m.folk.filter(p => Math.hypot(p.x - x, p.z - z) < 10).map(p => p.who); if (near.length > 2) continue; const p = { id: m.nextId++, who: cast(m, x, z, WHO, near), size: 1, seat: { x: q.x, z: q.z, rot: q.rot }, x, z, y: w.floor(x, z, 0.5), yaw: q.rot + Math.PI, v: 0, pace: 0, pause: 0, side: 0, own: 0 }; p.was = { x, y: p.y, z, yaw: p.yaw }; m.folk.push(p); return;
+    }
+  }
   want(m) { const me = m.players[0], w = m.world; return Math.round(this.n * clamp(0.3 + this.town.crowd(me.x + w.ox, me.z + w.oz) * 1.4, 0, 1)); }
   step(m, dt) {
-    if (!this.n) return; const me = m.players[0]; for (let i = m.folk.length - 1; i >= 0; i--) { const p = m.folk[i]; const far = Math.hypot(p.x - me.x, p.z - me.z); if ((p.eye = (p.eye || 0) - dt) < 0) { p.eye = 1 + m.rnd() * 0.3; p.lost = far > 35 && !sight(m, p.x, p.z) ? (p.lost || 0) + 1 : 0; } if (far > OUT || p.lost > 9) { m.folk.splice(i, 1); continue; } p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; p.was.yaw = p.yaw; this.walk(m, p, dt); }
-    const n = this.want(m); if (this.first !== m) { this.first = m; for (let i = 0; i < 200 && m.folk.length < n; i++) this.spawn(m, true); } else if (m.folk.length < n) this.spawn(m, false);
+    if (!this.n) return; const me = m.players[0]; for (let i = m.folk.length - 1; i >= 0; i--) { const p = m.folk[i]; const far = Math.hypot(p.x - me.x, p.z - me.z); if ((p.eye = (p.eye || 0) - dt) < 0) { p.eye = 1 + m.rnd() * 0.3; p.lost = far > 35 && !sight(m, p.x, p.z) ? (p.lost || 0) + 1 : 0; } if (far > OUT || p.lost > 9) { m.folk.splice(i, 1); continue; } p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; p.was.yaw = p.yaw; if (!p.seat) this.walk(m, p, dt); }
+    const n = this.want(m); let sat = 0; for (const p of m.folk) if (p.seat) sat++; if (this.n > 3 && sat < Math.ceil(n * 0.25) && ((this.sit = (this.sit || 0) - dt) < 0 || this.first !== m)) { this.sit = 1.5; this.rest(m, this.first !== m); } if (this.first !== m) { this.first = m; for (let i = 0; i < 200 && m.folk.length < n + sat; i++) this.spawn(m, true); } else if (m.folk.length < n + sat) this.spawn(m, false);
   }
   /** a step to the side, but never into a wall */
   shift(m, p, dx, dz) { const x = p.x + dx, z = p.z + dz, t = this.town, w = m.world, a = t.wall(x + w.ox, z + w.oz, 1); if (a > 0.3 || a >= t.wall(p.x + w.ox, p.z + w.oz, 1)) { p.x = x; p.z = z; return true; } return false; }

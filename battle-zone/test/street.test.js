@@ -1,4 +1,5 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
+import { furnish } from '../src/sim/furnish.js';
 import { readTown } from '../src/sim/town.js'; import { createRoam, recentre, FAR_OUT } from '../src/sim/roam.js'; import { createMatch, step } from '../src/sim/match.js'; import { carNear, putCar, specOf, enter } from '../src/sim/cars.js'; import { lane } from '../src/sim/traffic.js';
 const f = fs.readFileSync('public/town/town.bin'), town = readTown(f.buffer.slice(f.byteOffset, f.byteOffset + f.length), JSON.parse(fs.readFileSync('public/town/town.json'))), DT = 1 / 60;
 const visit = (n, o, seed = 5) => { const world = createRoam(town, town.towns[n]); return { world, m: createMatch({ mode: 'roam', world, traffic: 0, seed: seed + n, ...o }) }; }, run = (m, s, inp = { mx: 0, mz: 0 }) => { for (let i = 0; i < s * 60; i++) step(m, DT, inp); }, slow = m => m.cars.filter(c => specOf(c).slow);
@@ -24,7 +25,7 @@ for (const t of [0, 1, 5]) test('vehicles seldom touch one another, and the stre
 test('people walk along the streets, on the ground and outside the walls', () => {
   for (const t of [0, 3, 9]) { const { world, m } = visit(t, { folk: 12 }); run(m, 1); assert.ok(m.folk.length >= 8, town.towns[t].bn + ' ' + m.folk.length); const from = new Map(m.folk.map(p => [p.id, [p.x, p.z]])); let n = 0, wall = 0, wet = 0;
     for (let i = 0; i < 60 * 20; i++) { step(m, DT); if (i % 15) continue; for (const p of m.folk) { n++; if (town.wall(p.x + world.ox, p.z + world.oz, 1) < 0.25) wall++; if (p.y < -0.3) wet++; assert.ok(p.v <= 1.7 || p.flee, 'an unhurried walk'); assert.ok(Math.abs(p.y - world.floor(p.x, p.z, p.y)) < 0.05); } }
-    assert.ok(wall / n < 0.01, `${town.towns[t].bn}: in walls ${(100 * wall / n).toFixed(1)} %`); assert.equal(wet, 0); const still = m.folk.filter(p => from.has(p.id)), on = still.filter(p => Math.hypot(p.x - from.get(p.id)[0], p.z - from.get(p.id)[1]) > 6); assert.ok(still.length >= 3 && on.length >= still.length * 0.5, `${on.length} of ${still.length} got on`); }
+    assert.ok(wall / n < 0.01, `${town.towns[t].bn}: in walls ${(100 * wall / n).toFixed(1)} %`); assert.equal(wet, 0); const still = m.folk.filter(p => !p.seat && from.has(p.id)), on = still.filter(p => Math.hypot(p.x - from.get(p.id)[0], p.z - from.get(p.id)[1]) > 6); assert.ok(still.length >= 3 && on.length >= still.length * 0.5, `${on.length} of ${still.length} got on`); }
 });
 test('they are all four persons, and the same one does not walk beside himself', () => {
   const { m } = visit(0, { folk: 12 }); run(m, 1); assert.equal(new Set(m.folk.map(p => p.who)).size, 4); let near = 0; for (const a of m.folk) for (const b of m.folk) if (a !== b && a.who === b.who && Math.hypot(a.x - b.x, a.z - b.z) < 7) near++; assert.equal(near, 0);
@@ -46,4 +47,8 @@ test('the street one stands in is full of life, and stays so', () => {
 });
 test('nobody turns up before one\'s eyes', () => {
   const { world, m } = visit(0, { slow: 12, folk: 16 }), me = m.players[0]; run(m, 1); let had = new Set([...m.folk, ...slow(m)]), n = 0; for (let i = 0; i < 60 * 40; i++) { step(m, DT); const now = [...m.folk, ...slow(m)]; for (const o of now) if (!had.has(o)) { n++; const dx = o.x - me.x, dz = o.z - me.z, d = Math.hypot(dx, dz), ahead = (-Math.sin(me.yaw) * dx - Math.cos(me.yaw) * dz) / d > 0.35; assert.ok(d > 60 || !ahead || world.raycast(me.x, 1.7, me.z, dx / d, 0, dz / d, d).t < d - 1, `${o.who || o.kind} at ${d.toFixed(0)} m`); } had = new Set(now); } assert.ok(n > 3);
+});
+test('some sit on the benches, and stay there', () => {
+  const { world, m } = visit(0, { folk: 16 }), me = m.players[0], [i, j] = town.chunkOf(world.start.x, world.start.z); let b = null; for (let a = -4; a <= 4; a++) for (let c = -4; c <= 4; c++) for (const q of furnish(town, i + a, j + c).bench) if (!b || Math.hypot(q.x - world.start.x, q.z - world.start.z) < Math.hypot(b.x - world.start.x, b.z - world.start.z)) b = q; me.x = b.x - world.ox + Math.sin(b.rot) * 6; me.z = b.z - world.oz + Math.cos(b.rot) * 6; run(m, 25);
+  const sat = m.folk.filter(p => p.seat); assert.ok(sat.length > 0, 'nobody sits'); const at = sat.map(p => [p, p.x, p.z]); for (const p of sat) { assert.ok(Math.hypot(p.x + world.ox - p.seat.x, p.z + world.oz - p.seat.z) < 0.6); for (const o of sat) if (o !== p) assert.ok(Math.hypot(o.x - p.x, o.z - p.z) > 0.6, 'two on one place'); } run(m, 5); for (const [p, x, z] of at) if (m.folk.includes(p)) assert.ok(p.x === x && p.z === z);
 });

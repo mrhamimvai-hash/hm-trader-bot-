@@ -1,4 +1,4 @@
-import * as THREE from 'three'; import { makeStreet, moveStreet, drive, rideAlong, contact } from './street.js'; import { Walker } from './walker.js'; import { LOOKS } from './looks.js';
+import * as THREE from 'three'; import { makeStreet, moveStreet, drive, rideAlong, bench, contact } from './street.js'; import { Walker } from './walker.js'; import { LOOKS } from './looks.js';
 /** The rickshaws, autos and people of the district (src/sim/traffic.js, src/sim/folk.js) on the screen. Who has gone out of sight waits in a pool for the next one of his kind. */
 const NEAR = 9, MID = 28, RIDERS = 95, SHADOW = 34, P = new THREE.Vector3(), DARK = 0.7;
 export class StreetLife {
@@ -22,7 +22,7 @@ export class StreetLife {
     for (const id of [...this.cars.keys()]) if (!now.has(id)) this.dropCar(id); now.clear();
     for (const p of m.folk) {
       now.add(p.id); let o = this.folk.get(p.id); if (!o) { o = this.take('stand', () => { const g = new THREE.Group(), dark = [contact(0.34, 0.42, DARK), contact(0.34, 0.42, DARK)]; g.add(...dark); return { g, dark }; }); Object.assign(o, { w: this.person(p.who), who: p.who, t: 0, k: p.id % 3, new: true }); o.g.scale.setScalar(p.size); o.g.add(o.w.root); this.folk.set(p.id, o); this.scene.add(o.g); }
-      const q = stand(p), d = away(q), g = o.g, w = o.w; g.position.set(q.x, q.y, q.z); g.visible = seen(q, d); o.t += dt; w.root.rotation.set(0, q.yaw + Math.PI, 0); if (!g.visible || (!o.new && d > MID && (this.n + o.k) % (d < 60 ? 2 : 3))) continue; o.new = false; this.level(w, d); g.updateMatrixWorld(true); w.walk(0, 0, 0, q.yaw, p.v / p.size, o.t); o.t = 0;
+      const q = stand(p), d = away(q), g = o.g, w = o.w; g.position.set(q.x, q.y, q.z); g.visible = seen(q, d); o.t += dt; g.rotation.y = p.seat ? q.yaw : 0; if (!p.seat) { w.root.rotation.set(0, q.yaw + Math.PI, 0); w.root.position.set(0, 0, 0); } if (!g.visible || (!o.new && d > MID && (this.n + o.k) % (d < 60 ? 2 : 3))) continue; o.new = false; this.level(w, d); g.updateMatrixWorld(true); if (p.seat) bench(w, g, o.t, 0.35 * Math.sin(w.t * 0.31 + p.id)); else w.walk(0, 0, 0, q.yaw, p.v / p.size, o.t); o.t = 0;
       o.dark.forEach((c, i) => { c.visible = d < MID; if (!c.visible) return; g.worldToLocal(P.setFromMatrixPosition(w.bones[i ? 'FootR' : 'FootL'].matrixWorld)); c.position.set(P.x - Math.sin(q.yaw) * 0.05, 0.012, P.z - Math.cos(q.yaw) * 0.05); c.rotation.y = q.yaw; c.material.opacity = DARK * Math.max(0, 1 - Math.max(0, P.y - 0.09) / 0.1); });
     }
     for (const id of [...this.folk.keys()]) if (!now.has(id)) this.dropMan(id);

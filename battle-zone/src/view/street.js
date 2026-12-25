@@ -53,6 +53,8 @@ export function drive(w, g, dt, look = 0) {
   return w.sit(g, { seat: [0, sy + 0.08, sz], feet: [[-0.17, d.floor + 0.085, sz - 0.42], [0.17, d.floor + 0.085, sz - 0.42]], hands, palms, lean: 0.1, look, curl: 1.15, knees: 0.45, elbows: 0.8 }, dt);
 }
 /** who is driven: place 0… of `d.places` */
+/** somebody on a bench; g is his own group, which stands at his place and looks where he looks */
+export const bench = (w, g, dt, look = 0) => w.sit(g, { seat: [0, 0.595, 0.02], feet: [[-0.12, 0.085, -0.46], [0.11, 0.085, -0.5]], hands: [[-0.11, 0.655, -0.3], [0.10, 0.655, -0.31]], palms: [0.2, -0.45, -1, -1, 0.1, 0.2], lean: 0.06, look, curl: 0.35, knees: 0.12, elbows: 0.35 }, dt);
 export function rideAlong(w, g, place, dt, look = 0) {
   const [x, y, z, fy, fz] = g.userData.d.places[place]; w.sit(g, { seat: [x, y + 0.085, z], feet: [[x - 0.11, fy + 0.08, fz], [x + 0.1, fy + 0.08, fz + 0.03]], hands: [[x - 0.10, y + 0.115, z - 0.30], [x + 0.09, y + 0.115, z - 0.31]], palms: [0.2, -0.45, -1, -1, 0.1, 0.2], lean: -0.16, look, curl: 0.35, knees: 0.1, elbows: 0.35 }, dt);
 }
