@@ -1,7 +1,7 @@
 /** Friends and the room: the panel, the three places beside me in the lobby, the start button and the call of a friend. */
 import { t } from './lang.js'; import { esc } from './lobby.js';
 const $ = s => document.querySelector(s), PLUS = '<svg viewBox="0 0 24 24"><path d="M10 4h4v6h6v4h-6v6h-4v-6H4v-4h6z"/></svg>';
-const WHY = { net: 'সার্ভারে পৌঁছানো যাচ্ছে না। নেট দেখে আবার চেষ্টা করো।', nobody: 'এই UID-তে কেউ নেই', self: 'এটা তোমার নিজের UID', noroom: 'এই কোডে কোনো রুম নেই', full: 'জায়গা নেই, ভরে গেছে', playing: 'ওরা এখন ম্যাচে আছে, শেষ হলে ঢোকো', version: 'দুজনের গেমের ভার্সন আলাদা, দুজনেই নতুন অ্যাপ নাও', friend: 'আগে বন্ধু হতে হবে', slow: 'একটু থেমে আবার চেষ্টা করো', login: 'আবার লগইন করো', nologin: 'এই লগইন এখনো চালু হয়নি', code: 'লগইনের সময় পার হয়ে গেছে, আবার চেষ্টা করো' };
+const WHY = { net: 'সার্ভারে পৌঁছানো যাচ্ছে না। নেট দেখে আবার চেষ্টা করো।', nobody: 'এই UID-তে কেউ নেই', self: 'এটা তোমার নিজের UID', noroom: 'এই কোডে কোনো রুম নেই', full: 'জায়গা নেই, ভরে গেছে', playing: 'ওরা এখন ম্যাচে আছে, শেষ হলে ঢোকো', version: 'দুজনের গেমের ভার্সন আলাদা, দুজনেই নতুন অ্যাপ নাও', friend: 'আগে বন্ধু হতে হবে', slow: 'একটু থেমে আবার চেষ্টা করো', login: 'আবার লগইন করো', nologin: 'এই লগইন এখনো চালু হয়নি', key: 'কোডটা মিলছে না, আবার দেখে লেখো', code: 'লগইনের সময় পার হয়ে গেছে, আবার চেষ্টা করো' };
 export const why = e => t(WHY[e?.why] || 'কাজ হয়নি, আবার চেষ্টা করো');
 
 /** ctx: { net, save, play, face, opts() , redraw(), start(), mode } */

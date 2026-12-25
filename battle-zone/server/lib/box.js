@@ -1,6 +1,6 @@
 import fs from 'node:fs'; import { Sandbox } from '@vercel/sandbox';
 /** goes up by one with every change of the files that run in the box */
-export const V = 1;
+export const V = 2;
 const NAME = 'final-rush-server', DIR = '/vercel/sandbox/app', DATA = '/vercel/sandbox/data', PORT = 3000, MIN = 60e3, FILES = ['box/main.mjs', 'lib/app.js', 'lib/db.js', 'lib/people.js', 'lib/rooms.js', 'lib/clerk.js'], nap = ms => new Promise(r => setTimeout(r, ms));
 const PACK = JSON.stringify({ type: 'module', private: true, dependencies: { jose: '6.3.1', pg: '8.23.1', ws: '8.23.4' } }), E = process.env, here = new URL('../', import.meta.url);
 /** finds the box, wakes it, puts the newest server into it and gives its address. One at a time in each instance */

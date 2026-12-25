@@ -20,6 +20,8 @@ function signIn({ save, keep, play, net, why, back }) {
     const by = (way, name) => async () => { play('ui'); try { if (!net.ways.length) await net.site(); if (!net.ways.includes(way)) return say(t('{0} দিয়ে ঢোকা এখনো চালু হয়নি। আপাতত গেস্ট দিয়ে খেলো।', name)); say(t('ব্রাউজারে লগইন করো, তারপর গেমে ফেরো')); location.href = await net.loginPage(way, back); } catch (e) { say(why(e)); } }; addEventListener('login', came);
     $('#login').hidden = false; $('#w-facebook').onclick = by('facebook', 'Facebook'); $('#w-google').onclick = by('google', 'Gmail');
     $('#w-guest').onclick = () => { play('ui'); say(''); $('#ways').hidden = true; $('#newacc').hidden = false; $('#gname').value = save.p.name; $('#gname').focus(); }; $('#gback').onclick = () => { say(''); $('#ways').hidden = false; $('#newacc').hidden = true; };
+    $('#w-code').onclick = () => { play('ui'); say(''); $('#ways').hidden = true; $('#oldacc').hidden = false; $('#gcode').focus(); }; $('#cback').onclick = () => { say(''); $('#ways').hidden = false; $('#oldacc').hidden = true; };
+    $('#oldacc').onsubmit = e => { e.preventDefault(); play('ui'); if (!$('#gcode').value.trim()) return say(t('আগে কোডটা লেখো')); say(t('একাউন্ট আনা হচ্ছে')); $('#cok').disabled = true; net.bring($('#gcode').value).then(() => { $('#gcode').blur(); done_(); }, err => say(why(err))).finally(() => { $('#cok').disabled = false; }); };
     $('#newacc').onsubmit = e => { e.preventDefault(); const a = guest($('#gname').value, today()); if (!a) return say(t('আগে একটা নাম লেখো')); play('ui'); save.acc = a; save.p.name = a.name; keep(); $('#gname').blur(); done_(); };
   });
 }

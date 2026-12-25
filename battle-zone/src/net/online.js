@@ -29,9 +29,14 @@ export class Online {
   async loginPage(way, back) { const s = secret(); this.save.key = { s, t: Date.now() }; this.keep(); return `${this.url}/login.html?way=${way}&c=${await sha(s)}&back=${encodeURIComponent(back)}`; }
   /** gives { prof, known } ; the account of this phone is then the one of this login */
   async login(code) {
-    const key = this.save.key; if (!key || !/^[\w-]{20,90}$/.test(code)) throw new No('code'); const acc = this.save.acc, r = await this.post('enter', { code, secret: key.s, token: acc?.token || undefined, name: acc?.name, ...this.card() }); delete this.save.key; if (this.room) this.away();
-    this.save.acc = { kind: r.ways[0], name: r.name, id: r.id, since: acc?.id === r.id ? acc.since : new Date().toLocaleDateString('en-CA'), token: r.token, ways: r.ways }; this.keep(); this.on('account', r); return r;
+    const key = this.save.key; if (!key || !/^[\w-]{20,90}$/.test(code)) throw new No('code'); const acc = this.save.acc, r = await this.post('enter', { code, secret: key.s, token: acc?.token || undefined, name: acc?.name, ...this.card() }); delete this.save.key; return this.become(r);
   }
+  become(r, code) {
+    const acc = this.save.acc; if (this.room) this.away(); this.save.acc = { kind: r.ways[0] || 'guest', name: r.name, id: r.id, since: acc?.id === r.id ? acc.since : new Date().toLocaleDateString('en-CA'), token: r.token, ways: r.ways, code: code || (acc?.id === r.id ? acc.code : undefined) }; this.keep(); this.on('account', r); return r;
+  }
+  /** the secret code of this account; what I have now is stored first, so that it comes back with the code */
+  async key() { const acc = this.save.acc; if (acc?.code) return acc.code; await this.api('save', { name: acc?.name, prof: this.profile(), ...this.card() }); const { key } = await this.api('key'); acc.code = key; this.keep(); return key; }
+  async bring(key) { const r = await this.post('back', { key }); return this.become(r, String(key).toUpperCase().replace(/[^A-Z0-9]/g, '').match(/.{4}/g).join('-')); }
   async out() { const { token } = this.save.acc || {}; this.away(); this.friends = this.asks = this.sent = []; this.save.acc = null; this.keep(); if (token) await this.post('leave', { token }).catch(() => {}); }
   async erase() { await this.api('erase'); this.away(); this.friends = this.asks = this.sent = []; this.save.acc = null; this.keep(); }
   store() { clearTimeout(this.storing); this.storing = setTimeout(() => this.api('save', { name: this.save.acc.name, prof: this.profile(), ...this.card() }).catch(() => {}), 3000); }
