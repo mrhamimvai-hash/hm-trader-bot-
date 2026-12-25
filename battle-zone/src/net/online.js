@@ -12,7 +12,7 @@ export class Online {
   get id() { return this.save.acc?.id; }
   get boss() { return !!this.room && this.room.host === this.id; }
   async post(a, b = {}) {
-    let r; try { r = await fetch(`${this.url}/api/server`, { method: 'POST', body: JSON.stringify({ a, ...b }), signal: AbortSignal.timeout(12000) }); r = { code: r.status, ...(await r.json()) }; } catch { this.set(false); throw new No('net'); }
+    let r; try { r = await fetch(`${this.url}/api/server`, { method: 'POST', body: JSON.stringify({ a, ...b }), signal: AbortSignal.timeout(25000) /* the server may have to wake up first */ }); r = { code: r.status, ...(await r.json()) }; } catch { this.set(false); throw new No('net'); }
     this.set(true); if (r.no) throw new No(r.no); return r;
   }
   set(up) { if (this.up !== up) { this.up = up; this.on('people'); } }
@@ -57,7 +57,7 @@ export class Online {
   toOne(seat, msg) { return this.say(`o${seat}|${JSON.stringify(msg)}`); }
   /** resolves when the room has answered (or the line failed for good) */
   connect() {
-    clearTimeout(this.again); const ws = new WebSocket(`${this.url.replace(/^http/, 'ws')}/api/server`); this.next = ws; let done, first = true; const p = new Promise(r => { done = r; }), slow = setTimeout(() => ws.close(), 12000);
+    clearTimeout(this.again); const ws = new WebSocket(`${this.url.replace(/^http/, 'ws')}/api/server`); this.next = ws; let done, first = true; const p = new Promise(r => { done = r; }), slow = setTimeout(() => ws.close(), 25000);
     ws.onopen = () => ws.send(JSON.stringify({ t: 'in', token: this.save.acc.token }));
     ws.onmessage = e => {
       if (this.ws !== ws && this.next !== ws && !ws.old) return; this.heard = Date.now(); const s = e.data; if (s === 'p') { this.lag = Date.now() - this.pinged; return; }

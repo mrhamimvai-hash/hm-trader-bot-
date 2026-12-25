@@ -2,6 +2,6 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
   "regions": ["sin1"],
-  "functions": { "api/server.js": { "maxDuration": 300 } },
+  "functions": { "api/server.js": { "maxDuration": 300, "includeFiles": "{box,lib}/**" } },
   "headers": [{ "source": "/login.html", "headers": [{ "key": "Referrer-Policy", "value": "no-referrer" }, { "key": "X-Frame-Options", "value": "DENY" }, { "key": "Cache-Control", "value": "no-store" }] }]
 }
