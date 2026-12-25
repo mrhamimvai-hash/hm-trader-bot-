@@ -2,18 +2,18 @@ import * as THREE from 'three';
 import { forward } from '../sim/match.js';
 import { KINDS } from '../sim/cars.js'; import { CHARS } from '../sim/config.js';
 import { makeGun } from './guns.js';
-import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js';
+import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js'; import { Head } from './heads.js';
 
 const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26, FQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
 
 export class Actors {
   /** `near`: how far, in metres, a person keeps every detail */
   constructor(scene, people, near = 16) { this.scene = scene; this.people = people; this.near = near; this.list = new Map(); this.skip = new Map(); this.turn = 0; }
-  make(char) { const a = new Actor(this.scene, this.people[char]); a.photo = !!CHARS[char]?.photo; return a; }
+  make(char) { const a = new Actor(this.scene, this.people[char]); a.photo = !!CHARS[char]?.photo; if (this.people[char].head) { a.head = new Head(char, this.people[char].head, a.mesh, a.bones); this.scene.add(a.head.mesh); } return a; }
   sync(players, view, dt, time) {
     this.turn++; let fine = 0;
     for (const p of players) { let a = this.list.get(p.id); if (!a) { this.list.set(p.id, (a = this.make(p.char))); a.skin = p.skin; } const q = view.pos(p), was = this.skip.get(p.id) || 0, far = view.eye ? Math.hypot(q.x - view.eye.x, q.y - view.eye.y, q.z - view.eye.z) : 0; if (far > 55 && p.state === 'ground' && (this.turn + p.id) % 3) { this.skip.set(p.id, was + dt); if (a.root.visible) a.root.position.set(q.x, q.y, q.z); continue; } this.skip.set(p.id, 0); a.near = far < 9 || (far < FINE && fine < 6); if (a.near) fine++; a.update(p, q, dt + was, time, view); // far away a third of the frames is enough
-      a.detail(far < this.near ? 0 : far < this.near * 3.2 ? 1 : 2); a.mesh.castShadow = far < 45; if (far > 230) a.root.visible = false; }
+      a.detail(far < this.near ? 0 : far < this.near * 3.2 ? 1 : 2); a.mesh.castShadow = far < 45; if (far > 230) a.root.visible = false; if (a.head) { if (view.eye && far < 40 && a.root.visible) { a.root.updateMatrixWorld(true); a.head.place(view.eye); } else a.head.hide(); } }
   }
   clear() { this.skip.clear(); for (const a of this.list.values()) a.dispose(); this.list.clear(); }
 }
@@ -118,4 +118,4 @@ class Actor {
     this.chute.visible = open; this.chute.position.set(pos.x, pos.y, pos.z); this.chute.rotation.y = p.yaw;
   }
 }
-Actor.prototype.dispose = function () { for (const g of this.backs || []) g?.removeFromParent(); this.scarf?.dispose(); this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };
+Actor.prototype.dispose = function () { for (const g of this.backs || []) g?.removeFromParent(); this.scarf?.dispose(); this.head?.dispose(); this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };

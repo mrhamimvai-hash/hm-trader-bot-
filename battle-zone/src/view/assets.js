@@ -16,7 +16,7 @@ async function picture(tl, name) {
   const c = document.createElement('canvas'); c.width = i.width / 2; c.height = i.height / 2; const x = c.getContext('2d'); x.imageSmoothingQuality = 'high'; x.drawImage(i, 0, 0, c.width, c.height); t.image = c; t.needsUpdate = true; return t;
 }
 export async function loadAssets(onProgress) {
-  const tex = {}, people = {}; let cars; const ids = Object.keys(CHARS), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 3 + 2, tick = () => onProgress(++done / all);
+  const tex = {}, people = {}; let cars; const ids = Object.keys(CHARS), bin = async n => { const r = await fetch(file(`humans/${n}.bin`)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }; let done = 0, rig; const all = COLOR.length + NORMAL.length + ids.length * 4 + 2, tick = () => onProgress(++done / all);
   const tl = new THREE.TextureLoader();
   await Promise.all([
     ...[...COLOR, ...NORMAL].map(async n => {
@@ -28,7 +28,7 @@ export async function loadAssets(onProgress) {
     (async () => { rig = readRig(await bin('rig')); tick(); })(),
     ...ids.map(async id => {
       const skin = async (n, colour) => { const t = await tl.loadAsync(file(`humans/${n}.webp`)); t.flipY = false; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; tick(); return t; };
-      const [mesh, map, normal] = await Promise.all([bin(id).then(b => { tick(); return readHuman(b); }), skin(id, true), skin(id + '_n')]); people[id] = { mesh, material: humanMaterial(map, normal, false, CHARS[id].photo ? PHOTO : null) };
+      const [mesh, map, normal, head] = await Promise.all([bin(id).then(b => { tick(); return readHuman(b); }), skin(id, true), skin(id + '_n'), skin(id + '_head', true)]); head.flipY = true; head.anisotropy = 4; people[id] = { mesh, head, material: humanMaterial(map, normal, false, CHARS[id].photo ? PHOTO : null) };
     }),
   ]);
   for (const id of ids) people[id].rig = rig;
