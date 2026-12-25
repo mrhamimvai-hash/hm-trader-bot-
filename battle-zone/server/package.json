@@ -1,0 +1,8 @@
+{
+  "name": "final-rush-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "dev": "node dev.mjs", "test": "node --test test/*.test.js" },
+  "dependencies": { "jose": "^6.3.1", "pg": "^8.23.1", "ws": "^8.23.4" }
+}
