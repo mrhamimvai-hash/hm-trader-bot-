@@ -23,6 +23,7 @@ export const EN = {
   'শুভ্র': 'Shuvro', 'নীল': 'Neel', 'শুটার': 'Marksman', 'ফ্ল্যাঙ্কার': 'Flanker', 'স্থির হাত': 'Steady Hand', '৬ সেকেন্ড গুলি প্রায় সোজা যায়': 'Bullets fly almost straight for 6 seconds', 'বিদ্যুৎ রিলোড': 'Lightning Reload', '৮ সেকেন্ড তিন গুণ দ্রুত রিলোড': 'Reload three times as fast for 8 seconds',
   'গ্রাম': 'village', 'জোন': 'Zone', 'বাং / EN': 'বাং / EN', 'বাংলা': 'বাংলা', 'টার্গেট {0}': 'Target {0}',
   'গ্রাম হাট': 'Gram Haat', 'চা বাগান': 'Tea Garden', 'পুরান পাড়া': 'Old Quarter', 'বাঁশতলা': 'Banshtola', 'লঞ্চঘাট': 'Launch Ghat', 'স্কুল মাঠ': 'School Field',
+  'সোজা পা আর নতুন হাত': 'Straight legs and new hands', 'দাঁড়ালে দুই পা এখন সোজা আর সমান, কাঁধের সমান ফাঁক। নীলর হাতে আলাদা আঙুল, শুভ্রর হাতে পরিষ্কার চামড়ার গ্লাভস।': 'Standing, both legs are now straight and even, a shoulder width apart. Neel has real fingers, Shuvro clean leather gloves.',
 };
 let lang = 'bn';
 export function setLang(l) { lang = l === 'en' ? 'en' : 'bn'; }

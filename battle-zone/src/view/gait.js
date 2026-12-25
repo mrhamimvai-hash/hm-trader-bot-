@@ -4,6 +4,7 @@ import * as THREE from 'three';
 
 const V = () => new THREE.Vector3(), A = V(), B = V(), C = V(), D = V(), T1 = V(), T2 = V(), T3 = V(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), UP = new THREE.Vector3(0, 1, 0);
 export const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
+const STANCE = 0.195; // half of what lies between the ankles of who stands, in metres: as wide as the shoulders
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), ease = (rate, dt) => 1 - Math.exp(-rate * dt);
 export function swing(bone, from, to, depth) { // rotate a bone in world space so that direction `from` becomes `to`
   Q1.setFromUnitVectors(from, to); spin(bone, Q1, depth);
@@ -68,7 +69,7 @@ export class Gait {
   firm(punch, dt) {
     const b = this.b, raw = (this.raw ||= {}); for (const s of 'LR') { const f = b['Foot' + s], k = (raw[s] ||= { at: V(), toe: V(), turn: new THREE.Quaternion(), pole: V() }); k.at.setFromMatrixPosition(f.matrixWorld); k.toe.setFromMatrixPosition(b['PT' + s].matrixWorld).sub(k.at); f.getWorldQuaternion(k.turn); k.pole.copy(this.knee[s]).applyQuaternion(b['UpperLeg' + s].getWorldQuaternion(Q1)); }
     this.loose += ((punch ? 1 : 0) - this.loose) * ease(12, dt); const k = (1 - this.loose) * (1 - this.dive); if (k < 0.01) return;
-    WAIST.copy(this.stand); WAIST.y -= 0.012 + 0.018 * this.move + 0.03 * this.quick; b.Body.position.lerp(WAIST, k); for (const [o, q] of this.rest) o.quaternion.slerp(q, k); this.root.updateMatrixWorld(true); this.live(k * (1 - this.air), dt);
+    WAIST.copy(this.stand); WAIST.y += 0.004 - 0.034 * this.move + 0.03 * this.quick; b.Body.position.lerp(WAIST, k); for (const [o, q] of this.rest) o.quaternion.slerp(q, k); this.root.updateMatrixWorld(true); this.live(k * (1 - this.air), dt);
   }
   /** the light movement of waist, back and shoulders, as measured in films of runners: the shoulders turn against the legs and tip a little, the hip of the leading leg sinks, and the waist is highest while both feet are in the air */
   live(k, dt) {
@@ -111,21 +112,23 @@ export class Gait {
 
   legs(p, pos, near, ground, moving, dt) {
     const b = this.b; this.crouch += ((p.crouch ? 1 : 0) - this.crouch) * ease(11, dt); this.dipT += dt; const dip = this.dipT < 0.42 ? this.dip * Math.sin(Math.PI * Math.sqrt(this.dipT / 0.42)) : 0, land = 1 - this.air; let low = (0.5 - 0.21 * this.move) * this.crouch * land + dip; const kneel = this.crouch * (1 - this.move) * land, stand = (1 - this.move) * land * (1 - this.crouch), F = T3.set(-Math.sin(this.hip), 0, -Math.cos(this.hip)).clone(), R = V().set(-F.z, 0, F.x);
-    this.turnT = this.turning ? this.turnT + dt : 0; const feet = [], shift = this.under - ((this.raw.L.at.x + this.raw.R.at.x) / 2 - pos.x) * F.x - ((this.raw.L.at.z + this.raw.R.at.z) / 2 - pos.z) * F.z;
+    this.turnT = this.turning ? this.turnT + dt : 0; const feet = [];
     for (const s of 'LR') {
       const foot = b['Foot' + s], raw = this.raw[s], at = raw.at.clone(), turn = raw.turn.clone(), pole = raw.pole.clone(), f = this.feet[s];
       if (Math.abs(this.warp) > 0.01) { Q1.setFromAxisAngle(UP, this.warp); const lx = at.x - pos.x, lz = at.z - pos.z, cs = Math.cos(this.warp), sn = Math.sin(this.warp); at.x = pos.x + lx * cs + lz * sn; at.z = pos.z - lx * sn + lz * cs; turn.premultiply(Q1.setFromAxisAngle(UP, this.warp * 0.6)); }
       if (near && Math.abs(this.wide - 1) > 0.01) { const gx = -Math.sin(this.hip + this.warp), gz = -Math.cos(this.hip + this.warp), l = ((at.x - pos.x) * gx + (at.z - pos.z) * gz) * (this.wide - 1) * this.move * land; at.x += gx * l; at.z += gz * l; }
+      const q = s === 'L' ? -1 : 1; if (stand > 0.002) { // who stands: both feet level, under the shoulders, the toes ahead; with the gun up the left one a little in front
+        const n = this.flat[s], out = (9 + (q > 0 ? 9 : 0) * this.fight) * DEG, a = this.hip + Math.PI - q * out; T1.copy(pos).addScaledVector(R, STANCE * q).addScaledVector(F, this.under - (0.012 + 0.07 * this.fight) * q); T1.y = pos.y + this.sole[s]; at.lerp(T1, stand); turn.slerp(Q2.setFromAxisAngle(UP, a - n.yaw).multiply(n.q), stand); raw.toe.lerp(T2.copy(n.toe).applyAxisAngle(UP, a - n.yaw), stand); pole.lerp(T2.set(Math.sin(a), 0.1, Math.cos(a)), stand);
+      }
       const h = at.y - pos.y - this.sole[s]; let up = 0;
       if (near) {
         // a foot that carries weight stays on its spot; what it owes to the clip fades while it is in the air
         const toe = raw.toe.clone(); if (this.warp) toe.applyAxisAngle(UP, this.warp * 0.6); const ball = toe.add(at), tip = ball.y - pos.y - this.ball[s], vx = f.was ? (ball.x - f.was.x) / dt : 9, vz = f.was ? (ball.z - f.was.z) / dt : 9, slow = Math.hypot(vx, vz); f.was = ball; const held = land > 0.6 && Math.min(h, tip) < 0.035 && slow < (f.lock ? 2.6 : 1.7) && !(this.turning && Math.sin(this.turnT * 15 + (s === 'L' ? 0 : Math.PI)) > 0);
-        if (held) { f.lock ||= ball.clone().add(f.off); f.off.set(f.lock.x - ball.x, 0, f.lock.z - ball.z); const far = f.off.length(); if (far > 0.2) { f.off.multiplyScalar(0.2 / far); f.lock = null; } } else { f.lock = null; f.off.multiplyScalar(1 - ease(12, dt)); } at.add(f.off);
-        this.lift[s] += ((this.turning ? Math.max(0, Math.sin(this.turnT * 15 + (s === 'L' ? 0 : Math.PI))) * 0.09 : 0) - this.lift[s]) * ease(25, dt); up = this.lift[s];
+        if (held) { f.lock ||= ball.clone().add(f.off); f.off.set(f.lock.x - ball.x, 0, f.lock.z - ball.z); const far = f.off.length(); if (far > 0.2) { f.off.multiplyScalar(0.2 / far); f.lock = null; } if (stand > 0.6 && !this.turning) { f.off.multiplyScalar(1 - ease(7, dt)); f.lock?.copy(ball).add(f.off); up = Math.min(0.05, f.off.length() * 0.4); } } else { f.lock = null; f.off.multiplyScalar(1 - ease(12, dt)); } at.add(f.off);
+        this.lift[s] += ((this.turning ? Math.max(0, Math.sin(this.turnT * 15 + (s === 'L' ? 0 : Math.PI))) * 0.09 : 0) - this.lift[s]) * ease(25, dt); up += this.lift[s];
         if (ground && land > 0.5) { const g = clamp(ground(at.x, at.z, pos.y + 0.1) - pos.y, -0.4, 0.4); f.g = (f.g ?? g) + (g - (f.g ?? g)) * ease(18, dt); } else f.g = 0;
       } else { f.was = f.lock = null; f.g = 0; f.off.set(0, 0, 0); }
-      const q = s === 'L' ? -1 : 1, ahead = (at.x - pos.x) * F.x + (at.z - pos.z) * F.z;
-      if (stand > 0.02) { const o = 0.055 * stand * q; at.addScaledVector(R, o).addScaledVector(F, shift * stand); turn.premultiply(Q1.setFromAxisAngle(UP, -q * (s === 'L' ? 6 : 16) * DEG * stand)); }
+      const ahead = (at.x - pos.x) * F.x + (at.z - pos.z) * F.z;
       if (kneel > 0.01) { const l = s === 'L' ? 0.27 : -0.3, side = q * (s === 'L' ? 0.15 : 0.13), x = pos.x + F.x * l + R.x * side, z = pos.z + F.z * l + R.z * side; at.x += (x - at.x) * kneel; at.z += (z - at.z) * kneel; if (s === 'R') { at.y += 0.075 * kneel; turn.premultiply(Q1.setFromAxisAngle(R, -52 * DEG * kneel)); pole.lerp(V().copy(F).addScaledVector(UP, -0.9), kneel); } else pole.lerp(V().copy(F).addScaledVector(R, -0.25).addScaledVector(UP, 0.6), kneel); }
       const run = this.quick * land * (1 - this.crouch) * (1 - this.dive); if (run > 0.01) this.stride(s, pos, at, turn, pole, run);
       const fly = this.air * (1 - this.dive); if (fly > 0.01) this.hop(s, at, turn, pole, F, R, fly);

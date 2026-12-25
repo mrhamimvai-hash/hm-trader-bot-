@@ -42,6 +42,7 @@ export function passOf(p) { const level = Math.min(PASS.length, Math.floor(p.xp 
 export function takePass(p, i) { if (i < 1 || i > passOf(p).level || p.pass.includes(i)) return false; p.pass.push(i); give(p, PASS[i - 1]); return true; }
 
 export const MAIL = [
+  { id: 'v084', from: 'Final Rush দল', name: 'সোজা পা আর নতুন হাত', text: 'দাঁড়ালে দুই পা এখন সোজা আর সমান, কাঁধের সমান ফাঁক। নীলর হাতে আলাদা আঙুল, শুভ্রর হাতে পরিষ্কার চামড়ার গ্লাভস।', coins: 300 },
   { id: 'v083', from: 'Final Rush দল', name: 'ফ্রি লুক আর নতুন লাফ', text: 'ম্যাচেও নীল আর শুভ্রর মুখ, চুল আর কোট এখন লবির মতো। দাঁড়িয়ে স্ক্রিন ঘোরালে ক্যামেরা চারপাশে ঘোরে, ক্যারেক্টার ঘোরে না। লাফও নতুন।', coins: 300 },
   { id: 'v082', from: 'Final Rush দল', name: 'ঘুরিয়ে দেখো', text: 'লবিতে নীল আর শুভ্র এখন সব দিক থেকে আসল ছবি: আঙুল দিয়ে পুরোটা ঘুরিয়ে দেখো। আগের চার ক্যারেক্টার বাদ, এখন শুধু এই দুজন।', coins: 300 },
   { id: 'v081', from: 'Final Rush দল', name: 'নতুন দৌড়', text: 'এবার দৌড় একদম আসল মানুষের মতো: শরীর সামনে হেলে, পা ভাঁজ হয়ে সোজা আসে, হাত তাল মিলিয়ে চলে। নীল আর শুভ্রর শরীরের মাপও ঠিক হয়েছে।', coins: 300 },
