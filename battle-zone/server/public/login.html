@@ -1,0 +1,20 @@
+<!doctype html><html lang="bn"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Final Rush</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0c1012;color:#eceff0;font:600 18px/1.5 system-ui,"Noto Sans Bengali",sans-serif}main{width:min(420px,88vw);text-align:center}h1{font-size:34px;font-style:italic;font-weight:900;margin:0 0 22px;letter-spacing:.02em}h1 b{color:#ffb52e}p{margin:0 0 18px;color:#c9d1cd}a{display:block;background:#ffb52e;color:#241500;font-weight:800;text-decoration:none;padding:14px;margin-top:6px}a[hidden]{display:none}</style></head>
+<body><main><h1>FINAL <b>RUSH</b></h1><p id="say" aria-live="polite">একটু অপেক্ষা করো…</p><a id="go" hidden>গেমে ফিরে যাও</a><div id="clerk-captcha"></div></main>
+<script type="module">
+const $ = s => document.querySelector(s), say = s => { $('#say').textContent = s; }, q = new URL(location).searchParams, KEY = 'fr_login', api = b => fetch('/api/server', { method: 'POST', body: JSON.stringify(b) }).then(r => r.json()), NAME = { google: 'Google', facebook: 'Facebook' };
+/** only back into the app, to this same site, or to this computer */
+const good = b => { if (b === 'finalrush://login') return true; try { const u = new URL(b); return u.origin === location.origin || (u.protocol === 'http:' && ['localhost', '127.0.0.1'].includes(u.hostname)); } catch { return false; } };
+try {
+  if (q.get('way')) sessionStorage[KEY] = JSON.stringify({ way: q.get('way'), c: q.get('c'), back: q.get('back') });
+  const want = JSON.parse(sessionStorage[KEY] || 'null'), step = q.get('step'); if (!want || !NAME[want.way] || !/^[0-9a-f]{64}$/.test(want.c) || !good(want.back)) throw 'এই লিংকটা ঠিক নেই। গেম থেকে আবার চেষ্টা করো।';
+  const site = await api({ a: 'site' }); if (!site.pk || !site.login.includes(want.way)) throw `${NAME[want.way]} দিয়ে লগইন এখনো চালু হয়নি।`;
+  await new Promise((ok, no) => { const s = document.createElement('script'); s.src = `https://${site.host}/npm/@clerk/clerk-js@5/dist/clerk.browser.js`; s.crossOrigin = 'anonymous'; s.dataset.clerkPublishableKey = site.pk; s.onload = ok; s.onerror = () => no('নেট দেখে আবার চেষ্টা করো।'); document.head.append(s); });
+  const clerk = window.Clerk; await clerk.load(); const here = location.origin + '/login.html';
+  if (step === 'back') { say('লগইন হচ্ছে…'); await clerk.handleRedirectCallback({ signInFallbackRedirectUrl: here + '?step=done', signUpFallbackRedirectUrl: here + '?step=done' }); }
+  else if (step === 'done' && clerk.session) {
+    const r = await api({ a: 'code', way: want.way, challenge: want.c, proof: await clerk.session.getToken() }); await clerk.signOut({ redirectUrl: null }).catch(() => {}); sessionStorage.removeItem(KEY); if (!r.code) throw 'লগইন হয়নি। গেম থেকে আবার চেষ্টা করো।';
+    const to = `${want.back}#login=${r.code}`; say('লগইন হয়েছে!'); $('#go').href = to; $('#go').hidden = false; location.href = to;
+  } else { if (clerk.session) await clerk.signOut({ redirectUrl: null }); say(`${NAME[want.way]} খুলছে…`); await clerk.client.signIn.authenticateWithRedirect({ strategy: 'oauth_' + want.way, redirectUrl: here + '?step=back', redirectUrlComplete: here + '?step=done' }); }
+} catch (e) { console.error(e); say(typeof e === 'string' ? e : 'কাজ হয়নি। গেম থেকে আবার চেষ্টা করো।'); }
+</script></body></html>

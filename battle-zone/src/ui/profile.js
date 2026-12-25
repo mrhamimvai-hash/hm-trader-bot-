@@ -17,7 +17,7 @@ export function claim(p, id) { const m = MISSIONS.find(m => m.id === id); if (!m
 /** buy a skin, or put on one that is already owned */
 export function buy(p, id) { const s = SKINS.find(s => s.id === id); if (!s) return false; if (!p.owned.includes(id)) { if (p.coins < s.price) return false; p.coins -= s.price; p.owned.push(id); } p.skin = id; return true; }
 
-/** the account on this device. Google and Facebook need a server of our own, so for now there is only the guest account */
+/** a guest account, made on this device; the server is told of it later (src/net/online.js) */
 export function guest(name, day, rnd = Math.random) { const n = name.replace(/<[^>]*>|[<>&"]/g, '').trim().replace(/\s+/g, ' ').slice(0, 14).trim(); return n ? { kind: 'guest', name: n, id: String(1e9 + Math.floor(rnd() * 9e9)).slice(0, 10), since: day } : null; }
 
 export const RANKS = [{ name: 'ব্রোঞ্জ', at: 0, c: '#c98a58' }, { name: 'সিলভার', at: 200, c: '#cfd8dc' }, { name: 'গোল্ড', at: 500, c: '#ffc94a' }, { name: 'প্লাটিনাম', at: 950, c: '#7fe3d6' }, { name: 'ডায়মন্ড', at: 1550, c: '#8fb4ff' }, { name: 'কিংবদন্তি', at: 2400, c: '#ff6a4a' }];
@@ -42,6 +42,7 @@ export function passOf(p) { const level = Math.min(PASS.length, Math.floor(p.xp 
 export function takePass(p, i) { if (i < 1 || i > passOf(p).level || p.pass.includes(i)) return false; p.pass.push(i); give(p, PASS[i - 1]); return true; }
 
 export const MAIL = [
+  { id: 'v120', from: 'Final Rush দল', name: 'বন্ধুদের সাথে অনলাইনে খেলো', text: 'বন্ধুর UID দিয়ে যোগ করো, অথবা রুমের কোড বলে দাও। চারজন মিলে এক দলে, অথবা একে অন্যের বিরুদ্ধে খেলা যায়। ঘোরাঘুরি আর ট্রেনিং এখনো একা খেলার জন্য।', coins: 100 },
   { id: 'v110', from: 'Final Rush দল', name: 'পুরো জেলা এখন আসলের মতো', text: 'দোকানের ভেতরে আসল তাক আর মালপত্র, নতুন গাছ, ঘাস আর আকাশ, লাল-সাদা রাস্তার কিনারা, পুরনো লাল দালান, স্মৃতিস্তম্ভ, নদীতে নৌকা আর বেঞ্চে বসা মানুষ। গাড়ি চালানোর নতুন বাটন এসেছে: বামে ডান-বাম, ডানে গতি আর ব্রেক। ব্রিজের দেওয়াল এখন গাড়ি আটকায়।', coins: 100 },
   { id: 'v100', from: 'Final Rush দল', name: 'রাস্তায় রিকশা, অটো আর মানুষ', text: 'ঘোরাঘুরি মোডে এখন রাস্তায় রিকশা আর অটো চলে, মানুষ হাঁটে। কাছে গেলে তারা থামে বা সরে যায়, গাড়ি এলে পাশে লাফ দেয়।', coins: 80 },
   { id: 'v091', from: 'Final Rush দল', name: 'গ্রামের নাম চলে এসেছে', text: 'ঘোরাঘুরি মোডের ম্যাপে এখন প্রায় দুই হাজার জায়গা আর গ্রামের নাম আছে। ম্যাপের ওপরে নাম লিখে গ্রাম খোঁজো। গ্রামের রাস্তার পাশে নাম লেখা সাইনবোর্ডও দেখবে।', coins: 50 },

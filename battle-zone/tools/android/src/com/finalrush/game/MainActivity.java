@@ -1,6 +1,9 @@
 package com.finalrush.game;
 
 import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.View;
@@ -14,7 +17,7 @@ import android.webkit.WebViewClient;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 
-/** Shows the game, which is packed inside the app, on the whole screen. Nothing is loaded from the internet. */
+/** Shows the game, which is packed inside the app, on the whole screen. Only the login page leaves the app, for the phone's own browser, and comes back with a code. */
 public class MainActivity extends Activity {
     private static final String HOME = "https://final-rush.local/";
     private WebView web;
@@ -38,10 +41,29 @@ public class MainActivity extends Activity {
         s.setTextZoom(100);
         web.setWebViewClient(new WebViewClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return answer(r.getUrl().toString()); }
-            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) { return !url.startsWith(HOME); }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, String url) {
+                if (url.startsWith(HOME)) return false;
+                if (url.matches("https://[a-z0-9.-]+/login\\.html\\?.*")) try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)); } catch (ActivityNotFoundException e) { /* a phone without a browser */ }
+                return true;
+            }
         });
         setContentView(web);
-        web.loadUrl(HOME + "index.html");
+        String code = state == null ? code(getIntent()) : null;
+        web.loadUrl(HOME + "index.html" + (code == null ? "" : "#login=" + code));
+    }
+
+    /** the one-time code in finalrush://login#login=..., or null; only plain letters and digits get into the page */
+    private static String code(Intent i) {
+        Uri u = i == null || !Intent.ACTION_VIEW.equals(i.getAction()) ? null : i.getData();
+        String f = u == null || !"finalrush".equals(u.getScheme()) ? null : u.getFragment();
+        return f != null && f.matches("login=[A-Za-z0-9_-]{20,90}") ? f.substring(6) : null;
+    }
+
+    /** back from the browser while the game is still open */
+    @Override protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        String code = code(i);
+        if (code != null) web.evaluateJavascript("window.__login && __login('" + code + "')", null);
     }
 
     private WebResourceResponse answer(String url) {
