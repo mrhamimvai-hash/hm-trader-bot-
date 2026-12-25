@@ -1,8 +1,8 @@
 // People of the street: an unhurried walk, standing about, and sitting in a rickshaw or an auto.
 // The walk is laid out after measurements of how grown people walk: 60 % of a double step a foot carries, it comes down on the heel and leaves over the toes.
 import * as THREE from 'three';
-import { reach, spin, hand } from '../../src/view/gait.js';
-import { makeHuman } from '../../src/view/humans.js';
+import { reach, spin, hand } from './gait.js';
+import { makeHuman } from './humans.js';
 
 const V = () => new THREE.Vector3(), DEG = Math.PI / 180, UP = new THREE.Vector3(0, 1, 0), SIDE = new THREE.Vector3(1, 0, 0), AHEAD = new THREE.Vector3(0, 0, 1), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), T = V(), T2 = V(), P = V(), POLE = V();
 const STANCE = 0.62, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), smooth = x => x * x * (3 - 2 * x);

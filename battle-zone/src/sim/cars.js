@@ -8,6 +8,9 @@ export const KINDS = {
   super: { name: 'স্পোর্টস কার', hp: 650, max: 31, rough: 11, back: 8, wet: 1.5, gas: 13, hx: 1.0, hz: 2.25, top: 0.8, base: 1.4, tr: 0.82, seats: [[0.38, 0, 0.12], [-0.38, 0, 0.12]] },
   bike: { name: 'বাইক', hp: 420, max: 25, rough: 17, back: 3, wet: 2, gas: 11, hx: 0.36, hz: 1.0, top: 0.7, base: 0.68, tr: 0.2, seats: [[0, 0.6, 0.22], [0, 0.7, 0.66]] },
   amphi: { name: 'উভচর গাড়ি', hp: 1400, max: 15, rough: 13, back: 5, wet: 8, gas: 6, float: -0.62, hx: 1.2, hz: 2.55, top: 1.5, base: 1.5, tr: 1.02, seats: [[0.45, 0.88, -0.12], [-0.45, 0.88, -0.12], [0.6, 0.88, 0.7], [-0.6, 0.88, 0.7]] },
+  // only seen in the traffic, with their own people; nobody gets in, so there is no free seat
+  rickshaw: { name: 'রিকশা', slow: 4, hp: 200, max: 4, rough: 2, back: 1, wet: 1, gas: 2, hx: 0.55, hz: 1.28, top: 1.7, base: 0.9, tr: 0.4, seats: [] },
+  auto: { name: 'অটো', slow: 7, hp: 300, max: 7, rough: 4, back: 2, wet: 1, gas: 3, hx: 0.69, hz: 1.55, top: 1.7, base: 1.1, tr: 0.46, seats: [] },
 };
 export const specOf = c => KINDS[c.kind];
 

@@ -4,7 +4,7 @@ import { readTown } from '../sim/town.js';
 import { readCars } from './cars.js';
 import { readRooms } from './rooms.js';
 import { loadGun } from './guns.js';
-import { readHuman, readRig, humanMaterial } from './humans.js';
+import { readHuman, readRig, humanMaterial } from './humans.js'; import { readStreet, streetMaterial } from './street.js'; import { WHO } from '../sim/folk.js';
 
 const COLOR = ['grass', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'leaves', 'bamboo', 'palm', 'tuft'];
 const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth', 'n_wall', 'n_brick', 'n_planks', 'n_tin', 'n_plaster'];
@@ -39,6 +39,13 @@ export async function loadAssets(onProgress) {
   for (const id of ids) people[id].rig = rig;
   return { tex, people, cars, rooms };
 }
+/** rickshaws, autos and people of the streets */
+async function loadStreet() {
+  const tl = new THREE.TextureLoader(), get = async n => { const r = await fetch(file(n)); if (!r.ok) throw new Error(n); return r.arrayBuffer(); }, kinds = {}, people = {}, rig = get('humans/rig.bin').then(readRig);
+  await Promise.all([...['rickshaw', 'auto'].map(async k => { const [b, t] = await Promise.all([get(`street/${k}.bin`), picture(tl, `street/${k}.webp`)]); kinds[k] = [readStreet(b), streetMaterial(t)]; }),
+    ...WHO.map(async n => { const [b, t, nm] = await Promise.all([get(`street/${n}.bin`), picture(tl, `street/${n}.webp`), picture(tl, `street/${n}_n.webp`)]); t.flipY = nm.flipY = false; t.colorSpace = THREE.SRGBColorSpace; people[n] = { mesh: readHuman(b), rig: await rig, material: humanMaterial(t, nm, false, PHOTO) }; })]);
+  return { kinds, people };
+}
 /** the district of the roaming mode; loaded when somebody goes there for the first time */
 let town = null;
-export function loadTown() { return (town ||= (async () => { const get = async n => { const r = await fetch(file(`town/${n}`)); if (!r.ok) throw new Error(n); return r; }; const [bin, js, walls] = await Promise.all([get('town.bin').then(r => r.arrayBuffer()), get('town.json').then(r => r.json()), new THREE.TextureLoader().loadAsync(file('town/walls.webp'))]); return { town: readTown(bin, js), walls: walls.image }; })().catch(e => { town = null; throw e; })); }
+export function loadTown() { return (town ||= (async () => { const get = async n => { const r = await fetch(file(`town/${n}`)); if (!r.ok) throw new Error(n); return r; }; const [bin, js, walls, street] = await Promise.all([get('town.bin').then(r => r.arrayBuffer()), get('town.json').then(r => r.json()), new THREE.TextureLoader().loadAsync(file('town/walls.webp')), loadStreet()]); return { town: readTown(bin, js), walls: walls.image, street }; })().catch(e => { town = null; throw e; })); }

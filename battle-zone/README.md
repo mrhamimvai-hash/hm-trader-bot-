@@ -26,5 +26,6 @@
 - Cover and lobby pictures (`public/ui/cover.webp`, `stage.webp`): rendered for this game from its own people and vehicles and the Mymensingh sample town, with CC0 surfaces and sky from Poly Haven
 - Guns (`public/models/gun_*`): seven from pictures made for this game with an AI image tool, four drawn with own code; all shaped with `tools/guns`
 - The real district of Mymensingh (`public/town/town.*`): © OpenStreetMap contributors, Overture Maps Foundation, Google Open Buildings, Microsoft ML Buildings, bangladesh-geojson (borders of the upazilas, bazars); Open Database License (ODbL). Names of the villages: GeoNames (CC BY 4.0), put into Bangla letters by `tools/mymensingh/bangla.py`. Made with `tools/mymensingh/`. Floors, colours and shop names are invented.
+- Rickshaws, autos and the people of the streets (`public/street`): made for this game, see `samples/street/README.md`; the people are invented, from pictures made with an AI image tool
 - Everything else (map, other textures, guns, other sounds, code) was made for this game.
 - Maps: Mymensingh City (`src/sim/city.js`, drawn by `src/view/cityview.js`) and the village (`src/sim/world.js`). Shop names are made up.

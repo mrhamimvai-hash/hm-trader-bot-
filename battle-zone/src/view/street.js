@@ -23,7 +23,7 @@ export function streetMaterial(map, env = null) {
 const FAR = 30; let soft = null;
 /** the dark where a tyre or a sole meets the ground, which no shadow map catches */
 export function contact(w, l, dark = 0.75) {
-  if (!soft) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [a, b] of [[0, 1], [0.35, 0.75], [0.7, 0.2], [1, 0]]) q.addColorStop(a, `rgba(0,0,0,${b})`); x.fillStyle = q; x.fillRect(0, 0, 64, 64); soft = new THREE.CanvasTexture(c); }
+  if (!soft && globalThis.document) { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), q = x.createRadialGradient(32, 32, 0, 32, 32, 32); for (const [a, b] of [[0, 1], [0.35, 0.75], [0.7, 0.2], [1, 0]]) q.addColorStop(a, `rgba(0,0,0,${b})`); x.fillStyle = q; x.fillRect(0, 0, 64, 64); soft = new THREE.CanvasTexture(c); }
   const m = new THREE.Mesh(new THREE.PlaneGeometry(w, l).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: soft, color: 0, transparent: true, opacity: dark, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); m.position.y = 0.012; m.renderOrder = 1; return m;
 }
 /** one vehicle, standing on y = 0 with its front to -z; `u` holds what turns */

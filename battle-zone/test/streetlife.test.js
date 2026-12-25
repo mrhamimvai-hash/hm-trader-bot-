@@ -1,0 +1,19 @@
+import test from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs'; import * as THREE from 'three';
+import { readStreet, makeStreet, moveStreet } from '../src/view/street.js'; import { readHuman, readRig } from '../src/view/humans.js'; import { StreetLife } from '../src/view/streetlife.js'; import { WHO } from '../src/sim/folk.js';
+const buf = f => { const b = fs.readFileSync(f); return b.buffer.slice(b.byteOffset, b.byteOffset + b.length); }, mat = () => new THREE.MeshStandardMaterial(), rig = readRig(buf('public/humans/rig.bin'));
+const kit = { kinds: Object.fromEntries(['rickshaw', 'auto'].map(k => [k, [readStreet(buf(`public/street/${k}.bin`)), mat()]])), people: Object.fromEntries(WHO.map(n => [n, { mesh: readHuman(buf(`public/street/${n}.bin`)), rig, material: mat() }])) };
+const at = (o, n) => new THREE.Vector3().setFromMatrixPosition(o.bones[n].matrixWorld), pose = c => c, match = (cars, folk) => ({ cars, folk }), car = (id, kind, crew, x = 0, z = 0) => ({ id, kind, crew, ai: {}, x, y: 0, z, yaw: 0.4, pitch: 0, roll: 0, v: 3, turn: 0, seats: [] }), man = (id, who, x, z, v = 1.2) => ({ id, who, x, y: 0, z, yaw: 1, v, size: 1 }), eye = { x: 0, y: 1.6, z: 0 };
+
+test('whoever drives holds the bars, and everybody sits in his own seat', () => {
+  const scene = new THREE.Scene(), s = new StreetLife(scene, kit), c = car(1, 'auto', ['rahim', 'salma', 'tanvir', 'hashem'], 3, -4), r = car(2, 'rickshaw', ['hashem', 'salma'], -3, -4); s.sync(match([c, r], []), pose, pose, 0.016, eye); scene.updateMatrixWorld(true);
+  for (const id of [1, 2]) { const o = s.cars.get(id), d = o.g.userData.d; assert.equal(o.crew.length, id === 1 ? 4 : 2); const p = o.g.worldToLocal(at(o.crew[0], 'WristR')); assert.ok(Math.hypot(Math.abs(p.x) - d.bars[0], p.y - d.bars[1]) < 0.2, 'the hand is at the grip'); const hips = o.crew.map(w => o.g.worldToLocal(at(w, 'Body'))); for (let i = 0; i < hips.length; i++) for (let j = i + 1; j < hips.length; j++) assert.ok(hips[i].distanceTo(hips[j]) > 0.33); }
+});
+test('soles stay at the ground while somebody walks, and he comes to where the rules have him', () => {
+  const scene = new THREE.Scene(), s = new StreetLife(scene, kit), p = man(5, 'rahim', 2, -5); for (let i = 0; i < 90; i++) { p.x -= Math.sin(p.yaw) * p.v / 60; p.z -= Math.cos(p.yaw) * p.v / 60; s.sync(match([], [p]), pose, pose, 1 / 60, eye); scene.updateMatrixWorld(true); const w = s.folk.get(5).w, low = Math.min(at(w, 'FootL').y, at(w, 'FootR').y); assert.ok(low > 0.03 && low < 0.16, 'ankle at ' + low.toFixed(2)); } const w = s.folk.get(5).w, b = at(w, 'Body'); assert.ok(Math.hypot(b.x - p.x, b.z - p.z) < 0.12);
+});
+test('who has gone is taken away and used again', () => {
+  const scene = new THREE.Scene(), s = new StreetLife(scene, kit); s.sync(match([car(1, 'auto', ['rahim'])], [man(5, 'salma', 2, 2)]), pose, pose, 0.016, eye); const w = s.folk.get(5).w, n = scene.children.length; s.sync(match([], []), pose, pose, 0.016, eye); assert.equal(s.cars.size + s.folk.size, 0); assert.ok(scene.children.length < n); s.sync(match([], [man(9, 'salma', 1, 2)]), pose, pose, 0.016, eye); assert.equal(s.folk.get(9).w, w); s.clear(); assert.equal(s.folk.size, 0);
+});
+test('far away people are drawn with less, and nothing is worked out for each picture', () => {
+  const scene = new THREE.Scene(), s = new StreetLife(scene, kit), a = man(1, 'rahim', 0, -4), b = man(2, 'salma', 0, -60); s.sync(match([], [a, b]), pose, pose, 0.016, eye); const n = id => s.folk.get(id).w.mesh.geometry.index.count; assert.ok(n(2) < n(1) / 3); let turns = 0; const w = s.folk.get(2).w, old = w.walk; w.walk = (...q) => { turns++; old.apply(w, q); }; for (let i = 0; i < 12; i++) s.sync(match([], [a, b]), pose, pose, 0.016, eye); assert.ok(turns < 8 && turns > 1, turns + ' of 12');
+});
