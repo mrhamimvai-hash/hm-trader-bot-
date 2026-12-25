@@ -121,6 +121,8 @@ function climb(m, p, dt) {
   const v = p.vault, k = (v.t = Math.min(1, v.t + dt / VAULT)), e = k * k * (3 - 2 * k), a = e < 0.5 ? e * 2 : e * 2 - 1, [f, g] = e < 0.5 ? [v.from, v.sill] : [v.sill, v.to]; p.x = f.x + (g.x - f.x) * a; p.z = f.z + (g.z - f.z) * a; const y0 = f.y ?? v.y, y1 = g.y ?? v.y; p.y = y0 + (y1 - y0) * (e < 0.5 ? 1 - (1 - a) ** 2 : a * a);
   p.vx = v.dir.x * 3; p.vz = v.dir.z * 3; p.vy = JUMP * (1 - 2 * k); p.crouch = p.ads = p.prone = false; if (k < 1) return; p.vault = null; p.y = v.to.y; p.vy = 0; p.grounded = true; m.events.push({ t: 'land', id: p.id });
 }
+/** the crosshair counts now, or a moment ago */
+const aims = (m, p, inp) => !!inp.fire || (!!inp.ads && !weaponOf(p).melee) || m.time - p.lastShot < 1.6;
 function stepPlayer(m, p, inp, dt) {
   if (inp.yaw !== undefined) p.yaw = inp.yaw;
   if (inp.pitch !== undefined) p.pitch = clamp(inp.pitch, -1.35, 1.35);
@@ -130,6 +132,7 @@ function stepPlayer(m, p, inp, dt) {
 
   let mx = inp.mx || 0, mz = inp.mz || 0; const L = Math.hypot(mx, mz); if (L > 1) { mx /= L; mz /= L; }
   const s = Math.sin(p.yaw), c = Math.cos(p.yaw), wx = c * mx - s * mz, wz = -s * mx - c * mz;
+  if (p.id === 0) p.face = p.state !== 'ground' || p.down || aims(m, p, inp) ? p.yaw : p.vault ? Math.atan2(-p.vault.dir.x, -p.vault.dir.z) : L > 0.1 && p.lie < 0.3 ? Math.atan2(-wx, -wz) : p.face ?? p.yaw; // one's own person: standing still, the look goes round and the body stays
   if (p.state !== 'ground' && p.state !== 'car') return fall(m, p, wx, wz, dt);
 
   if (p.down) return crawl(m, p, wx, wz, dt);
@@ -159,7 +162,7 @@ function stepPlayer(m, p, inp, dt) {
   if (car) return;
   // ---- moving
   const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
-  if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay); if (L > 0.1 || hot || Math.abs(d) > 1.5) p.lay = wrap(p.lay + clamp(d, -3.5 * dt, 3.5 * dt)); } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
+  if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay), turn = (hot ? 6 : 3.5) * dt; if (L > 0.1 || hot || (p.id && Math.abs(d) > 1.5)) p.lay = wrap(p.lay + clamp(d, -turn, turn)); if (!hot && p.id === 0) p.face = p.lay; } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
   if (p.healT) speed *= 0.45;
   if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
