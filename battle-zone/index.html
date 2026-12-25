@@ -66,7 +66,10 @@
   <button class="act" id="b-call" data-act="call" aria-label="গাড়ি আনো"></button>
   <button class="act" id="b-exit" data-act="pickup" aria-label="নামো"></button>
   <div id="touch">
-    <button class="act" id="b-brake" data-act="brake" aria-label="ব্রেক"></button>
+    <button class="act pedal" id="b-left" data-act="left" aria-label="বামে"></button>
+    <button class="act pedal" id="b-right" data-act="right" aria-label="ডানে"></button>
+    <button class="act pedal" id="b-brake" data-act="brake" aria-label="ব্রেক"></button>
+    <button class="act pedal" id="b-gas" data-act="gas" aria-label="গতি"></button>
     <button class="act fire" id="b-fire2" data-act="fire" aria-label="গুলি"></button>
     <button class="act fire" id="b-fire" data-act="fire" aria-label="গুলি"></button>
     <button class="act" id="b-run" data-act="run" aria-label="একটানা দৌড়"></button>
@@ -93,7 +96,7 @@
   <div id="keys"><b>ল্যাপটপের কী</b><p>WASD হাঁটা · মাউস নিশানা · বাম ক্লিক গুলি · ডান ক্লিক জুম · Space লাফ · C বসা · Z শোয়া · Shift একটানা দৌড় · R রিলোড · F গান বদল, দলের কাউকে তোলা, জিপে ওঠা-নামা · জিপে WASD চালানো, Space ব্রেক · H মেডকিট · G দেয়াল · Q স্কিল · 1/2 গান · M ম্যাপ · Esc মাউস ছাড়া</p></div>
   <p id="credits">3D: "Car Concept" by Eric Chadwick (CC BY 4.0, changed) · Audio: freesound.org, xeno-canto (CC0)</p>
   <button id="closesettings">ঠিক আছে</button></div></div>
-<div id="editbar" hidden><div><button id="eexit" aria-label="বন্ধ"></button><button id="ereset" aria-label="আগের মতো"></button><button id="esave" aria-label="সেভ করো"></button></div><section id="etune"><p id="ehelp"></p><label>মাপ<input id="esize" type="range" min="0.5" max="2" step="0.05"></label><label>স্পষ্টতা<input id="efade" type="range" min="0.15" max="1" step="0.05"></label></section><button id="emore" aria-label="খোলা বা বন্ধ"></button></div>
+<div id="editbar" hidden><div><button id="eexit" aria-label="বন্ধ"></button><button id="ecar" aria-label="গাড়ির বোতাম"></button><button id="ereset" aria-label="আগের মতো"></button><button id="esave" aria-label="সেভ করো"></button></div><section id="etune"><p id="ehelp"></p><label>মাপ<input id="esize" type="range" min="0.5" max="2" step="0.05"></label><label>স্পষ্টতা<input id="efade" type="range" min="0.15" max="1" step="0.05"></label></section><button id="emore" aria-label="খোলা বা বন্ধ"></button></div>
 <div id="rotate"><svg viewBox="0 0 24 24"><path d="M7 2h7a2 2 0 0 1 2 2v3h-2V5H7v13h3v2H7a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm5 7h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8z"/></svg><p>ফোনটা আড়াআড়ি ধরো</p></div>
 <script>/* say what went wrong instead of loading for ever */ for (const k of ['error', 'unhandledrejection']) addEventListener(k, function (e) { var l = document.getElementById('load'); if (!l.hidden && !l.classList.contains('ready')) document.getElementById('loadtext').textContent = 'Error: ' + ((e.reason && e.reason.message) || e.message || 'update Chrome / Android System WebView'); });</script>
 <script type="module" src="/src/main.js"></script>

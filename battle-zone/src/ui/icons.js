@@ -15,9 +15,10 @@ export const ICONS = {
   'b-heal': svg('<path d="M17 14h30v37H17z"/><path d="M8 17l6-3v37l-6-3zM56 17l-6-3v37l6-3zM25 7h14v5h-4v-1.500h-6V12h-4z" opacity=".85"/><path class="cut2" d="M28.500 22h7v7h7v7h-7v7h-7v-7h-7v-7h7z"/>'),
   'b-wall': svg('<path d="M5 14h24v10H5zM32 14h27v10H32zM5 27h12v10H5zM20 27h24v10H20zM47 27h12v10H47zM5 40h24v10H5zM32 40h27v10H32z"/>'),
   'b-skill': svg('<path d="M36 4 11 37h16l-4 23 30-34H36z"/>'),
-  'b-brake': svg('<path d="M20 6h24l14 14v24L44 58H20L6 44V20zm2 6L12 22v20l10 10h20l10-10V22L42 12z"/><path d="M19 28h26v8H19z"/>'),
+  ...Object.fromEntries([['b-left', -90], ['b-right', 90], ['b-brake', 180], ['b-gas', 0]].map(([id, a]) => [id, svg(`<g transform="rotate(${a} 32 32)"><path d="M32 10 54 23v11L32 21 10 34V23z"/><path d="M32 29 54 42v11L32 40 10 53V42z"/></g>`)])),
   'b-exit': svg(`<path d="M6 5h26v54H6zm5 5v44h16V10z"/>${head(43, 13, 8)}${limb('M41 23 38 36', 9)}${limb('M39 38 48 43 46 55', 5.500)}${limb('M37 38 34 48 27 51', 5.500)}${limb('M42 23.500 49 31 56 28', 4.400)}`),
   'b-call': svg('<path d="M10 40l5-13c1-3 3-4 6-4h22c3 0 5 1 6 4l5 13v14h-7v-5H17v5h-7zm9-12-3.500 9h33L45 28zM16 41.500a3 3 0 1 0 0 .1zM48 41.500a3 3 0 1 0 0 .1z"/><path d="M30.500 4h3v8h5L32 19l-6.500-7h5z" opacity=".75"/>'), tme: svg('<path d="M32 6 52 56 32 46 12 56z"/>'),
   eexit: svg('<path d="M26 8h30v48H26v-6h24V14H26zM24 18v9h18v10H24v9L8 32z"/>'), ereset: svg('<path d="M14 8v13a24 24 0 1 1-5 18l7-1a17 17 0 1 0 5-14h12v7H7V8z"/>'), esave: svg('<path d="M8 8h38l10 10v38H8zm6 6v36h5V34h26v16h5V21l-7-7h-2v13H19V14zm11 0v7h5v-7zm0 26v10h14V40z"/>')
 };
+ICONS.ecar = ICONS['b-call'];
 export function drawIcons(root = document) { for (const id in ICONS) { const b = root.getElementById(id); if (b) b.insertAdjacentHTML('afterbegin', ICONS[id]); } }
