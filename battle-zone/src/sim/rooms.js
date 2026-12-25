@@ -1,0 +1,43 @@
+import { rng } from './rng.js';
+/** how wide, how high and how deep things are; the back of a thing is where its -z is */
+export const SIZE = { bed: [1.97, 0.55, 0.85], dining: [1.8, 0.7, 1.11], desk: [1.6, 0.63, 0.76], chair: [0.6, 0.8, 0.6], wchair: [0.5, 0.9, 0.52], cabinet: [1.19, 1.18, 0.62], drawers: [1.33, 0.83, 0.57], shelf: [1.1, 2.1, 0.5], book: [1.37, 2.06, 0.58], sofa: [1.8, 0.65, 0.82], stool: [0.3, 0.42, 0.3], bench: [1.53, 0.47, 0.57], sack: [0.46, 0.36, 0.7], carton: [0.31, 0.56, 0.42] };
+/** the boards of a shelf and of a bookcase */
+const BOARDS = { shelf: [0.14, 0.64, 1.15, 1.65], book: [0.11, 0.39, 0.67, 0.96, 1.28, 1.66] }, GOODS = [['food', 0.27], ['carton', 0.17], ['gallon', 0.13], ['food', 0.27], ['pot', 0.16], ['jug', 0.11]];
+const HOME = [['bed'], ['drawers', 'tv'], ['cabinet', 'jug'], ['dining', 'chairs', 'pot'], ['sofa'], ['stool']], HOME2 = [['sofa'], ['drawers', 'tv'], ['dining', 'chairs', 'jug'], ['book', 'read'], ['bench']], POOR = [['bed'], ['cabinet', 'pot'], ['bench'], ['chair'], ['stool', 'jug']], SHOP = [['shelf', 'goods'], ['shelf', 'goods'], ['sack'], ['shelf', 'goods'], ['carton'], ['chair'], ['stool']], OFFICE = [['desk', 'chairs'], ['book', 'read'], ['bench'], ['desk', 'chairs'], ['book', 'read'], ['chair']], GRAND = [['sofa'], ['book', 'read'], ['dining', 'chairs', 'jug'], ['cabinet', 'pot'], ['sofa'], ['wchair'], ['wchair']], WORK = [['shelf', 'goods'], ['sack'], ['bench'], ['shelf', 'goods'], ['carton'], ['stool']];
+const PLAN = { tin: [POOR, HOME], brick: [HOME, HOME2], shop: [SHOP], hall: [OFFICE], station: [OFFICE], cream: [GRAND, OFFICE], red: [GRAND, HOME2], palace: [GRAND], factory: [WORK] };
+
+/** the rooms of a house in its own directions (x along the front, z out of the front door), with the middle of every doorway and window */
+export function roomsOf(h) {
+  const T = 0.14, { hx, hz } = h, village = !h.open, zi = hz - (village ? T : 2 * T), xi = hx - 2 * T, open = h.open || [{ side: 'f', at: 0, w: 0.75, door: 1 }, { side: 'b', at: 0, w: 0.65 }, { side: 'l', at: 0, w: 0.65 }, { side: 'r', at: 0, w: 0.65 }], cuts = [...(h.inner || [])].sort((a, b) => a - b), q = -(hz - 2 * T) * 0.35;
+  return [-xi, ...cuts].map((a, i) => {
+    const x0 = i ? a + T : -xi, x1 = i < cuts.length ? cuts[i] - T : xi, r = { x0, x1, z0: -zi, z1: zi, doors: [], windows: [] };
+    for (const o of open) { const p = { f: [o.at, zi], b: [o.at, -zi], l: [-xi, o.at], r: [xi, o.at] }[o.side]; if (p[0] < x0 - 0.01 || p[0] > x1 + 0.01) continue; (o.door ? r.doors : r.windows).push({ x: p[0], z: p[1], w: o.w, along: o.side === 'f' || o.side === 'b' }); }
+    if (i) r.doors.push({ x: x0, z: q, w: 0.75 }); if (i < cuts.length) r.doors.push({ x: x1, z: q, w: 0.75 }); return r;
+  });
+}
+
+/** puts furniture along the walls of every room: never before a door or a window, never on a place where something lies to be found */
+export function fitOut(w) {
+  w.furniture = []; w.houses.forEach((h, n) => {
+    const rnd = rng(n * 131 + 7001), plans = PLAN[h.style] || [HOME], top = h.wallH || 2.8, spots = w.lootSpots.filter(s => Math.abs(s.x - h.x) < 24 && Math.abs(s.z - h.z) < 24).map(s => { const c = Math.cos(h.rot), i = Math.sin(h.rot), x = s.x - h.x, z = s.z - h.z; return { x: x * c - z * i, z: x * i + z * c }; });
+    roomsOf(h).forEach((r, k) => {
+      const plan = plans[(n + k) % plans.length], taken = [], W = r.x1 - r.x0, D = r.z1 - r.z0; if (W < 2 || D < 2) return;
+      for (const d of r.doors) taken.push(d.along ? [d.x - d.w - 0.25, d.x + d.w + 0.25, d.z - 1.5, d.z + 1.5] : [d.x - 1.5, d.x + 1.5, d.z - d.w - 0.25, d.z + d.w + 0.25]); for (const d of r.windows) taken.push(d.along ? [d.x - d.w - 0.05, d.x + d.w + 0.05, d.z - 1.1, d.z + 1.1] : [d.x - 1.1, d.x + 1.1, d.z - d.w - 0.05, d.z + d.w + 0.05]); for (const s of spots) taken.push([s.x - 0.55, s.x + 0.55, s.z - 0.55, s.z + 0.55]);
+      const machines = w.obstacles.filter(o => o.kind === 'machine' && o.house === h).map(o => { const c = Math.cos(h.rot), i = Math.sin(h.rot), x = o.x - h.x, z = o.z - h.z; return [x * c - z * i, x * i + z * c, o.hx, o.hz, o.n]; }); for (const [x, z, a, b] of machines) taken.push([x - a - 0.8, x + a + 0.8, z - b - 0.8, z + b + 0.8]);
+      const free = q => q[0] >= r.x0 && q[1] <= r.x1 && q[2] >= r.z0 && q[3] <= r.z1 && taken.every(t => q[1] <= t[0] || q[0] >= t[1] || q[3] <= t[2] || q[2] >= t[3]), box = (x, z, ax, az, m = 0) => [x - ax - m, x + ax + m, z - az - m, z + az + m];
+      /** `turn`: 0 = the back to the back wall, 1, 2, 3 = quarter turns; `up`: how high above the floor */
+      const put = (item, x, z, turn, up = 0, solid = true) => { const at = h.at(x, z), f = { item, ...at, y: h.y + up, rot: h.rot + turn, house: h }; if (solid) { const s = SIZE[item]; f.obs = w.add({ type: 'box', x: at.x, z: at.z, hx: s[0] / 2 - 0.02, hz: s[2] / 2 - 0.02, y0: h.y - 0.1, y1: h.y + s[1], rot: f.rot, kind: 'furniture', item, house: h }); const c = Math.cos(turn), i = Math.sin(turn); f.obs.shut = [[-1, 0], [1, 0], [0, -1], [0, 1]].map(([a, b]) => { const dx = a * c + b * i, dz = -a * i + b * c, half = a ? s[0] / 2 : s[2] / 2; return Math.max(Math.abs(dx), Math.abs(dz)) > 0.98 && (Math.abs(dx) > 0.5 ? (dx > 0 ? r.x1 - x : x - r.x0) : (dz > 0 ? r.z1 - z : z - r.z0)) - half < 0.72; }); } w.furniture.push(f); return f; };
+      if (h.style === 'shop') for (const o of w.obstacles) if (o.kind === 'counter' && o.house === h) { const c = Math.cos(h.rot), i = Math.sin(h.rot), dx = o.x - h.x, dz = o.z - h.z, x = dx * c - dz * i, z = dx * i + dz * c; taken.push(box(x, z, 1.1, 0.95)); put('desk', x, z, Math.PI, 0, false); put('jug', x + 0.5, z, 1, 0.63, false); put('food', x - 0.35, z, Math.PI, 0.63, false); }
+      for (const [x, z, , , n] of machines) { if (n === 0) put('press', x, z, Math.PI / 2, 0, false); else { put(n === 1 ? 'cart' : 'desk', x, z, 0, 0, false); put(n === 1 ? 'generator' : 'drill', x, z, 0, n === 1 ? 0.95 : 0.63, false); } }
+      const all = []; for (let i = 0; i < Math.min(4, Math.max(1, Math.round((W * D) / 34))); i++) all.push(...plan);
+      for (const [item, ...with_] of all) {
+        const s = SIZE[item], tries = []; for (let i = 0; i < 26; i++) { const side = (rnd() * 4) | 0, across = side % 2 === 1, a = across ? s[2] / 2 : s[0] / 2, b = across ? s[0] / 2 : s[2] / 2, gap = 0.04, t = rnd() < 0.5 ? 0.06 : rnd(), slide = (lo, hi) => rnd() < 0.5 ? lo + t * (hi - lo) : hi - t * (hi - lo); const x = side === 1 ? r.x0 + a + gap : side === 3 ? r.x1 - a - gap : slide(r.x0 + a + gap, r.x1 - a - gap), z = side === 0 ? r.z0 + b + gap : side === 2 ? r.z1 - b - gap : slide(r.z0 + b + gap, r.z1 - b - gap); tries.push({ side, x, z, a, b }); }
+        const p = tries.find(q => free(box(q.x, q.z, q.a, q.b))); if (!p) continue; const turn = [0, 1, 2, 3][p.side] * Math.PI / 2; put(item, p.x, p.z, turn); if (item === 'sack') put('sack', p.x + 0.02, p.z, turn + 0.12, 0.18, false); if (item === 'carton') put('carton', p.x, p.z, turn - 0.15, 0.28, false); taken.push(box(p.x, p.z, p.a, p.b, 0.04)); const c = Math.cos(turn), i = Math.sin(turn), rel = (lx, lz) => [p.x + lx * c + lz * i, p.z - lx * i + lz * c];
+        for (const e of with_) { if (e === 'goods') for (const y of BOARDS.shelf) for (let lx = -0.46; lx < 0.4;) { const [g, half] = GOODS[(rnd() * GOODS.length) | 0]; if (lx + half * 2 > 0.5) break; const [x, z] = rel(lx + half, 0.02); if (rnd() < 0.85) put(g, x, z, turn + (g === 'food' || g === 'carton' ? 0 : rnd() - 0.5), y, false); lx += half * 2 + 0.05 + rnd() * 0.1; }
+          else if (e === 'read') for (const y of BOARDS.book) { if (rnd() < 0.8) { const [x, z] = rel(rnd() < 0.5 ? -0.33 : 0.32, 0.02); put('books', x, z, turn, y, false); } } else if (e === 'chairs') { const kind = rnd() < 0.6 ? 'chair' : 'wchair'; for (const lx of item === 'dining' ? [-0.45, 0.45] : [0]) { const [x, z] = rel(lx, s[2] / 2 + 0.26), turned = turn + Math.PI + (rnd() - 0.5) * 0.5; if (free(box(x, z, 0.3, 0.3))) { put(kind, x, z, turned); taken.push(box(x, z, 0.3, 0.3)); } } } else { const [x, z] = rel(e === 'tv' ? 0 : (rnd() - 0.5) * s[0] * 0.5, 0); put(e, x, z, e === 'tv' ? turn : rnd() * 6.28, { stool: 0.418, drawers: 0.83, dining: 0.7, cabinet: 1.18 }[item], false); } }
+      }
+      if (W > 2.6 && h.style !== 'factory' && h.style !== 'tin') put('fan', (r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, rnd() * 3, top, false);
+      if (rnd() < 0.7 && h.style !== 'factory') { const x = (r.x0 + r.x1) / 2, clear = r.windows.concat(r.doors).every(d => !d.along || d.z > 0 || Math.abs(d.x - x) > d.w + 0.3); if (clear) put('clock', x, r.z0 + 0.01, 0, 2.05, false); }
+    });
+  }); return w;
+}

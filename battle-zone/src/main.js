@@ -12,7 +12,7 @@ import { canSee } from './sim/bots.js'; import { carOf, specOf } from './sim/car
 import { createWorld } from './sim/world.js'; import { makeNav } from './sim/nav.js';
 import { CHARS, WEAPONS, ITEMS } from './sim/config.js';
 import { loadAssets, file } from './view/assets.js'; import { makeSky, makeSun } from './view/env.js'; import { buildWorldView } from './view/worldview.js';
-import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars, carLight } from './view/cars.js'; import { QUALITY } from './view/quality.js';
+import { Actors } from './view/actors.js'; import { Effects } from './view/fx.js'; import { Cars, carLight } from './view/cars.js'; import { Rooms } from './view/rooms.js'; import { QUALITY } from './view/quality.js';
 import { Controls } from './ui/controls.js'; import { Hud, paintMap } from './ui/hud.js'; import * as audio from './ui/audio.js'; import { Birdsong } from './ui/birds.js';
 import { t, setLang, getLang, translatePage } from './ui/lang.js'; import { fresh, finishMatch } from './ui/profile.js'; import { buildLobby, openPage, today, COIN } from './ui/lobby.js'; import { curtain, enter, openGift } from './ui/entry.js'; import { Stage } from './view/stage.js'; import { applyLayout, clean, openEditor } from './ui/hudedit.js';
 
@@ -22,7 +22,7 @@ try { Object.assign(save, JSON.parse(localStorage.getItem(KEY) || '{}')); } catc
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(save)); } catch { /* same */ } };
 if (!['city', 'village'].includes(save.map)) save.map = 'city'; if (!CHARS[save.char]) save.char = 'neel'; if (!QUALITY[save.quality]) save.quality = 'mid'; save.p = { ...fresh(today()), ...save.p }; save.hud = clean(save.hud); setLang(save.lang); translatePage();
 
-let renderer, scene, camera, composer, sun, view, actors, fx, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, fine = 3, slow = 0, deadCam = 0, song;
+let renderer, scene, camera, composer, sun, view, actors, fx, rooms, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, fine = 3, slow = 0, deadCam = 0, song;
 
 const fail = msg => { $('#load').hidden = false; $('#studio').classList.add('off'); $('#loadtext').textContent = msg; };
 async function boot() {
@@ -38,7 +38,7 @@ async function boot() {
 }
 function newWorld() { built = save.map; world = createWorld(built === 'city' ? 'city' : 7); song = new Birdsong(world); if (world.parking) world.nav = makeNav(world); }
 function buildScene() {
-  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
+  scene?.traverse(o => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } }); view?.mask.texture.dispose(); view?.mask.depth.dispose(); quality = QUALITY[save.quality]; scene = new THREE.Scene(); makeSky(renderer, scene); sun = makeSun(scene, quality); view = buildWorldView(scene, world, assets.tex, quality); actors = new Actors(scene, assets.people, quality.near); rooms = new Rooms(scene, world, assets.rooms, quality.shadowRange < 30 ? 24 : 34); fx = new Effects(scene, assets.tex); carLight(scene.userData.round, save.quality !== 'low'); cars = new Cars(scene, assets.cars); hud.img = paintMap(world, view.mask); composer = null; stage?.dispose(); stage = new Stage(assets.people, still, scene.environment, quality); ratio = Math.min(devicePixelRatio || 1, quality.ratio);
 }
 function resize() {
   const w = innerWidth, h = innerHeight; renderer.setPixelRatio(sharp()); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); fx.pu.h.value = h * ratio * 0.8; stage.resize(w, h);
@@ -112,6 +112,7 @@ function handle(events) {
       case 'wall': audio.play('wall', ear(p)); break;
       case 'dropcall': if (match.mode !== 'training') { audio.play('drop'); hud.note(t('এয়ারড্রপ আসছে, ম্যাপে লাল বাক্স দেখো'), 4000); } break;
       case 'droplet': audio.play('chute', ear(e)); break;
+      case 'splash': audio.play('splash', own ? undefined : ear(p)); fx.ripple(p.x, p.z, 2.6); fx.puff(p.x, 0.1, p.z, 22, [0.85, 0.92, 0.95, 0.6], { spread: 1.3, up: 2.6, size: 0.12, life: 0.7, grav: 7 }); if (own && !swum) { swum = true; hud.note(t('সাঁতার কাটছ, পানিতে গুলি করা যায় না'), 2500); } break;
       case 'dropland': audio.play('land', ear(e)); fx.puff(e.x, e.y + 0.2, e.z, 26, [0.5, 0.42, 0.3, 0.6], { spread: 3, up: 0.8, size: 0.7, life: 1.1, grav: 0.4 }); break;
       case 'dropopen': audio.play('open', own ? undefined : ear(p)); hud.line(t('{0} এয়ারড্রপ খুলেছে', p.name), p.team === me.team); break;
       case 'zone': if (e.shrinking) { audio.play('zone'); hud.note(t('জোন ছোট হচ্ছে, সাদা বৃত্তে যাও')); } break;
@@ -138,8 +139,9 @@ function simulate(dt) {
     for (const p of match.players) { p.was.x = p.x; p.was.y = p.y; p.was.z = p.z; } for (const c of match.cars) Object.assign(c.was, { x: c.x, y: c.y, z: c.z, yaw: c.yaw }); handle(step(match, STEP, inp));
   }
   for (const p of match.players) { // a step is heard when a foot comes down; nobody hears people who are not drawn, except me in my own scope
+    if (p.swim) { const k = p.id + 'w', v = Math.hypot(p.vx, p.vz); if ((stepT[k] = (stepT[k] ?? 0.3) - dt * (v > 1 ? 1 : 0.45)) <= 0) { stepT[k] = 0.62; const f = v > 1 ? 0.75 : 0; fx.ripple(p.x + p.vx / (v || 1) * f, p.z + p.vz / (v || 1) * f, v > 1 ? 1.5 : 1.1); if (v > 1) { fx.puff(p.x - p.vx / v * 0.9, 0.05, p.z - p.vz / v * 0.9, 5, [0.85, 0.92, 0.95, 0.5], { spread: 0.5, up: 1.1, size: 0.09, life: 0.5, grav: 7 }); audio.play('stroke', p.id === 0 ? { d: 5, pan: 0 } : ear(p)); } } continue; }
     if (!p.alive || p.down || p.state !== 'ground' || !p.grounded) continue; const v = Math.hypot(p.vx, p.vz), a = actors.list.get(p.id), n = a?.root.visible ? a.gait.steps : (stepT[p.id + 'd'] = (stepT[p.id + 'd'] || 0) + v * dt / 1.6) | 0; if (n === stepT[p.id]) continue; const quiet = stepT[p.id] === undefined || v < 1; stepT[p.id] = n; if (quiet) continue;
-    audio.play('step', p.id === 0 ? { d: v < 3 ? 14 : 6, pan: 0 } : ear(p)); if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 });
+    audio.play('step', p.id === 0 ? { d: v < 3 ? 14 : 6, pan: 0 } : ear(p)); if (p.y < -0.05 && match.world.floor(p.x, p.z, p.y) < -0.05) { fx.ripple(p.x, p.z, 0.9); fx.puff(p.x, 0.04, p.z, 4, [0.85, 0.92, 0.95, 0.5], { spread: 0.6, up: 1.2, size: 0.08, life: 0.45, grav: 7 }); audio.play('stroke', p.id === 0 ? { d: 10, pan: 0 } : ear(p)); } else if (v > 5) fx.puff(p.x, p.y + 0.05, p.z, 2, [0.5, 0.42, 0.3, 0.25], { spread: 0.4, up: 0.3, size: 0.25, grav: 0.4 });
   }
   if (state === 'play' && !endT && match.mode === 'br' && (match.phase === 'over' || !match.players.some(p => p.team === me.team && p.alive))) endT = me.alive ? 1.6 : 2.2;
   if (endT > 0 && (endT -= dt) <= 0) finish(match.winTeam === me.team);
@@ -148,7 +150,7 @@ function simulate(dt) {
 const star = () => { const me = match.players[0]; return me.alive || deadCam < 2 ? me : match.players.find(p => p.team === me.team && p.alive) || me; };
 const carPose = c => { const k = acc / STEP, w = c.was || c; return { x: lerp(w.x, c.x, k), y: lerp(w.y, c.y, k), z: lerp(w.z, c.z, k), yaw: lerp(w.yaw, c.yaw, k) }; };
 const rideOf = p => { const c = carOf(match, p), g = cars.get(c.id); return { kind: c.kind, yaw: carPose(c).yaw, pitch: g.rotation.x, roll: g.rotation.z, seat: c.seats.indexOf(p.id), wheel: g.userData.ring, car: g, at: specOf(c).seats[c.seats.indexOf(p.id)] }; };
-let held = {};
+let held = {}, swum = false;
 
 function placeCamera(dt) {
   const me = match.players[0], q = pos(me), yaw = controls.yaw, pitch = controls.pitch; let fov = 62; me.scoped = false;
@@ -177,7 +179,7 @@ function frame(dt) {
   if (match) {
     simulate(dt); if (!match) return; const me = match.players[0]; placeCamera(dt); camera.updateMatrixWorld(); cars.sync(match, carPose, dt, fx, camera.position); const near = camera.position.distanceTo(pv.set(me.x, me.y + 1.2, me.z)) < 0.75;
     actors.sync(match.players, { pos, car: rideOf, ground: (x, z, y) => Math.max(-1.15, world.groundAt(x, z, y)), eye: camera.position, hide: me.scoped || (near && me.alive && me.state !== 'car') ? 0 : -1 }, dt, match.time); fx.eye = camera.position; fx.update(match, dt, time, camera); const w = star(), c = pos(w), jeep = carOf(match, me);
-    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position, camera.position); scene.fog.density = lerp(world.kind === 'city' ? 0.0034 : 0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
+    const f = forward(w === me ? controls.yaw : camera.rotation.y, 0); sun.userData.follow(c, f); view.update(time, w.state === 'ground' || w.state === 'car' ? c : camera.position, camera.position); rooms.update(camera.position, time); scene.fog.density = lerp(world.kind === 'city' ? 0.0034 : 0.0042, 0.0017, Math.min(1, Math.max(0, camera.position.y - 25) / 90)); audio.air(me.state === 'fall' ? 1 : me.state === 'chute' ? 0.4 : jeep ? Math.abs(jeep.v) * 0.012 : 0, me.state === 'plane' ? 1 : jeep ? 0 : Math.max(0, ...match.drops.map(d => (d.s < 330 ? 0.7 - Math.hypot(d.x + d.dx * d.s - camera.position.x, 70, d.z + d.dz * d.s - camera.position.z) / 330 : 0))), 1); motorSound(jeep);
     let hot = false; if (me.alive && !me.down && me.state === 'ground') { const cam = cameraOf(match, me), wall = match.world.raycast(cam.x, cam.y, cam.z, cam.f.x, cam.f.y, cam.f.z, 150); hot = match.players.some(p => p.team !== me.team && p.alive && p.state !== 'plane' && rayPerson(p, cam.x, cam.y, cam.z, cam.f, wall.t)); }
     const sp = weaponOf(me); hud.running = controls.run; hud.climb = me.state === 'ground' && me.grounded && !!windowNear(match, me); hud.team(match, w, headOf); hud.update(match, w, dt, marker, hot, sp.spread * (sp.pellets > 1 ? 1 : me.ads ? 0.1 : 1) * (Math.hypot(me.vx, me.vz) > 2 ? 1.35 : 1) + me.heat * 0.02);
   } else stage.frame(dt, time);

@@ -107,7 +107,7 @@ export class Gait {
     // ---- chest and head
     this.chestGoal = wrap(p.yaw - (still === 'Idle_Neutral' ? 0 : 0.3)); if (this.fight > 0.01) { const t = clamp(wrap(this.chestGoal - this.chestYaw()), -1.5, 1.5) * this.fight; for (const [n, q] of [['Abdomen', 0.3], ['Torso', 0.35], ['Chest', 0.35]]) spin(b[n], Q1.setFromAxisAngle(UP, t * q), n === 'Chest' ? 4 : 1); const tip = (p.pitch || 0) * 0.45 * this.fight; if (Math.abs(tip) > 0.01) spin(b.Chest, Q1.setFromAxisAngle(T1.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), tip), 3); }
     const chest = this.chestYaw(), see = clamp(wrap(p.yaw - chest), -1.1, 1.1), nod = wrap(chest + see * (fight ? 1 : 0.6) - this.yawOf('Head')) * 0.8; this.look += (nod - this.look) * ease(12, dt); spin(b.Neck, Q1.setFromAxisAngle(UP, this.look * 0.4), 1); spin(b.Head, Q1.setFromAxisAngle(UP, this.look * 0.6));
-    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt, ground); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos, dt);
+    this.wet = clamp((this.wet || 0) + (p.swim ? dt * 4 : -dt * 4), 0, 1); if (this.wet > 0) this.swim(p, pos, speed, dt); else if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt, ground); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) && !this.wet ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos, dt);
   }
 
   legs(p, pos, near, ground, moving, dt) {
@@ -185,6 +185,21 @@ export class Gait {
     }
   }
 
+  /** in deep water (its surface is at 0): on the belly, one arm after the other over the water and pulling below it, the legs beating; who waits stands in the water and keeps himself up */
+  swim(p, pos, speed, dt) {
+    const b = this.b, r = this.root, w = smooth(this.wet), go = (this.stroke = (this.stroke || 0) + (clamp((speed - 0.5) / 1.2, 0, 1) - (this.stroke || 0)) * ease(5, dt)), k = go * w; this.move = Math.min(this.move, 1 - w); this.crouch = 0; this.prone = 0; if (p.swim) this.hip = wrap(this.hip + wrap((p.lay ?? p.yaw) - this.hip) * ease(9, dt)); this.swimT = (this.swimT || 0) + dt * (3.6 + 1.6 * go);
+    const F = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), R = V().set(-F.z, 0, F.x), t = this.swimT, roll = Math.sin(t) * 0.34 * k, bob = Math.sin(t * 2) * 0.025;
+    r.position.set(pos.x, pos.y, pos.z); r.rotation.set((12 + 60 * go) * DEG * w, this.hip + Math.PI, 0); r.updateMatrixWorld(true); const hip = V().setFromMatrixPosition(b.Body.matrixWorld), aim = V().copy(pos).addScaledVector(F, -0.12 - 0.2 * go); aim.y = -0.56 + 0.47 * go + bob; b.Body.position.copy(b.Body.parent.worldToLocal(hip.lerp(aim, w))); refresh(b.Body, 9);
+    if (k > 0.02) { spin(b.Body, Q1.setFromAxisAngle(F, roll * 0.5), 9); spin(b.Torso, Q1.setFromAxisAngle(F, roll * 0.7), 6); spin(b.Chest, Q1.setFromAxisAngle(R, 10 * DEG * k), 5); spin(b.Neck, Q1.setFromAxisAngle(R, 24 * DEG * k), 2); spin(b.Neck, Q1.setFromAxisAngle(F, -roll * 0.7), 2); spin(b.Head, Q1.setFromAxisAngle(R, 28 * DEG * k), 1); }
+    for (const [s, q] of [['L', -1], ['R', 1]]) {
+      const foot = b['Foot' + s], h = V().setFromMatrixPosition(b['UpperLeg' + s].matrixWorld), kick = Math.sin(t * 2.4 + (q > 0 ? 0 : Math.PI)), cyc = t * 1.1 + (q > 0 ? 0 : Math.PI), low = V().copy(h).addScaledVector(F, 0.1 + 0.2 * Math.cos(cyc)).addScaledVector(R, q * 0.09).addScaledVector(UP, -0.69 + 0.1 * Math.sin(cyc)), back = V().copy(h).addScaledVector(F, -0.83).addScaledVector(R, q * 0.04).addScaledVector(UP, -0.09 + kick * 0.13), to = low.lerp(back, go).lerp(V().setFromMatrixPosition(foot.matrixWorld), 1 - w);
+      reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, to, V().copy(F).multiplyScalar(1 - 0.8 * go).addScaledVector(R, q * 0.25).addScaledVector(UP, -go).normalize());
+      const n = this.flat[s], turn = new THREE.Quaternion().setFromAxisAngle(UP, this.hip + Math.PI - n.yaw).multiply(n.q).premultiply(Q1.setFromAxisAngle(R, -(38 + 118 * go - kick * 14 * go) * DEG)); foot.quaternion.slerp(b['LowerLeg' + s].getWorldQuaternion(Q2).invert().multiply(turn), w); refresh(foot, 1);
+      const a = t + (q > 0 ? 0 : Math.PI), c = Math.cos(a), n1 = Math.sin(a), sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), over = Math.max(0, -n1), swing = V().copy(sh).addScaledVector(F, 0.1 + 0.42 * c).addScaledVector(R, q * (0.02 + 0.2 * over)).addScaledVector(UP, n1 > 0 ? -0.46 * n1 : 0.24 * over + 0.02), scull = V().copy(sh).addScaledVector(F, 0.3).addScaledVector(R, q * (0.2 + 0.13 * Math.sin(t * 1.3))).addScaledVector(UP, -0.27), end = scull.lerp(swing, go).lerp(V().setFromMatrixPosition(b['Wrist' + s].matrixWorld), 1 - w);
+      reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], end, V().copy(R).multiplyScalar(q).addScaledVector(UP, -0.5 * (1 - go) + go * (over ? 0.9 * over : -0.1)).addScaledVector(F, -0.25).normalize());
+      const d = V().setFromMatrixPosition(b['Wrist' + s].matrixWorld).sub(T1.setFromMatrixPosition(b['LowerArm' + s].matrixWorld)).normalize().addScaledVector(F, 0.25 * go); hand(b, s, d.normalize(), V().copy(R).multiplyScalar(-q).addScaledVector(UP, 0.1), w); // flat hands, the palms push the water
+    }
+  }
   /** down on the belly: the hands go to the ground first, the legs stretch out behind, and the same way back */
   lie(p, pos, arms, speed, dt, ground) {
     const b = this.b, r = this.root, raw = clamp(p.lie ?? 0, 0, 1), k = smooth(raw); this.prone = raw; this.crouch = 1; this.move = Math.min(this.move, 1 - k); const yaw = p.lay ?? p.yaw; this.hip = wrap(this.hip + wrap(yaw - this.hip) * Math.min(1, raw * 2)); if (raw === 0) return this.legs(p, pos, false, null, false, dt);

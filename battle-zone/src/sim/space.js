@@ -98,6 +98,10 @@ export function space(w, { half: HALF, cell: CELL, H }) {
           continue;
         }
         let [lx, lz] = local(o, p.x, p.z);
+        if (o.shut) { if (Math.abs(lx) >= o.hx + r || Math.abs(lz) >= o.hz + r) continue; // against a wall: out to the sides that are open, never into the wall
+          const S = o.shut, inx = S[0] && lx < -o.hx ? -o.hx : S[1] && lx > o.hx ? o.hx : lx, inz = S[2] && lz < -o.hz ? -o.hz : S[3] && lz > o.hz ? o.hz : lz;
+          if (Math.abs(inx) <= o.hx && Math.abs(inz) <= o.hz) { let best = 1e9, side = -1; [inx + o.hx, o.hx - inx, inz + o.hz, o.hz - inz].forEach((q, i) => { if (!S[i] && q < best) { best = q; side = i; } }); if (side >= 0) { if (side < 2) lx = (side ? 1 : -1) * (o.hx + r); else lz = (side === 3 ? 1 : -1) * (o.hz + r); p.x = o.x + lx * o.c + lz * o.s; p.z = o.z - lx * o.s + lz * o.c; moved = true; } continue; }
+        }
         const cx = clamp(lx, -o.hx, o.hx), cz = clamp(lz, -o.hz, o.hz), ex = lx - cx, ez = lz - cz, d = Math.hypot(ex, ez);
         if (d >= r) continue;
         if (d > 1e-6) { lx = cx + (ex / d) * r; lz = cz + (ez / d) * r; }

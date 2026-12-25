@@ -43,6 +43,7 @@ class Actor {
   hold(id) { for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } return this.guns[id]; }
 
   update(p, pos, dt, time, view = {}) {
+    if (p.swim) p = Object.assign((this.wet ||= {}), p, { cur: 2, face: p.id === 0 ? p.yaw : undefined }); // both guns on the back
     this.body(p, pos, dt, time, view); const on = this.root.visible && p.alive && p.state === 'ground'; this.root.updateMatrixWorld(true); this.carry(p, on && this.near); if (this.scarf) this.scarf.update(this, on && this.near, dt, p);
   }
   body(p, pos, dt, time, view) {
@@ -61,7 +62,7 @@ class Actor {
     if (this.mode === 'show' && this.photo) { this.hold(null); r.position.set(pos.x, pos.y, pos.z); r.rotation.set(0, (this.yaw = p.yaw + Math.PI), 0); return; } // as in the photograph: the pose the body was made in
     const show = this.mode === 'show', busy = p.reloadT > 0 || p.healT > 0, ready = !!gun && (p.ads || time - p.lastShot < 1.6 || (p.crouch && !show)), fight = p.ads || time - p.lastShot < 1.1 || (!!gun && speed < 0.6) || this.swingT > 0; this.yaw = p.yaw + Math.PI;
     g.update(p, pos, { fight, near: this.near, ground: view.ground, arms: !gun && this.swingT <= 0, still: this.swingT > 0 ? 'Punch_Right' : ready ? 'Idle_Gun' : 'Idle_Neutral' }, dt);
-    if (gun) { this.raise(ready && !busy, dt); const b = this.bones, blade = -0.42 * this.aim * (1 - (p.lie || 0)); if (blade < -0.01) { spin(b.Chest, Q2.setFromAxisAngle(T2.set(0, 1, 0), blade), 6); spin(b.Neck, Q2.setFromAxisAngle(T2.set(0, 1, 0), -blade), 2); } const across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(speed > 3 || !p.grounded ? 1.6 : p.crouch ? 1.1 : 0.6);
+    if (gun) { this.raise(ready && !busy, dt); const b = this.bones, blade = -0.42 * this.aim * (1 - (p.lie || 0)); if (blade < -0.01) { spin(b.Chest, Q2.setFromAxisAngle(T2.set(0, 1, 0), blade), 6); spin(b.Neck, Q2.setFromAxisAngle(T2.set(0, 1, 0), -blade), 2); } const across = V().setFromMatrixPosition(b.UpperArmR.matrixWorld).sub(T1.setFromMatrixPosition(b.UpperArmL.matrixWorld)), chest = Math.atan2(-across.z, across.x); this.holdGun(p, gun, dt, time, forward(chest + wrap(p.yaw - chest) * this.aim, 0), busy); } else if (this.swingT <= 0) this.curl(p.swim ? 0.12 : speed > 3 || !p.grounded ? 1.6 : p.crouch ? 1.1 : 0.6);
   }
   /** knocked down: on the belly, pulling forward with the arms */
   crawl(pos, f, time, speed) {

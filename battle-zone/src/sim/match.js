@@ -10,10 +10,12 @@ const GRAVITY = 20, JUMP = 7, RADIUS = 0.35, BODY = 1.7, PLANE_Y = 175, VAULT = 
 export const HELP_TIME = 4;
 
 export const eyeH = p => (p.down ? 0.6 : p.prone ? 0.42 : p.crouch ? 1.05 : 1.5);
-export const headH = p => (p.down ? 0.6 : p.prone ? 0.36 : p.crouch ? 1.15 : 1.62);
+export const headH = p => (p.swim ? 1.31 : p.down ? 0.6 : p.prone ? 0.36 : p.crouch ? 1.15 : 1.62);
 const LIE = 0.42, LYING = [[0.12, 0.24], [-0.18, 0.22], [-0.48, 0.19], [-0.78, 0.16], [-1.06, 0.15]]; // seconds to lie down; how far along the body, how thick
 /** where the head of a person is: in front of the feet of somebody who lies down */
-const headAt = p => { const l = p.prone ? 0.46 : 0; return { x: p.x - Math.sin(p.lay) * l, z: p.z - Math.cos(p.lay) * l }; };
+/** a swimmer lies on the water while he moves and stands in it while he waits */
+const afloat = p => !!p.swim && Math.hypot(p.vx, p.vz) > 0.8;
+const headAt = p => { const l = p.prone ? 0.46 : afloat(p) ? 0.5 : 0; return { x: p.x - Math.sin(p.lay) * l, z: p.z - Math.cos(p.lay) * l }; };
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 export const forward = (yaw, pitch) => { const c = Math.cos(pitch); return { x: -Math.sin(yaw) * c, y: Math.sin(pitch), z: -Math.cos(yaw) * c }; };
 /** both guns on the back, empty hands */
@@ -32,7 +34,7 @@ export function cameraOf(m, p, yaw = p.yaw, pitch = p.pitch, ads = p.ads) {
 }
 /** the yaw and pitch that put the crosshair on somebody */
 export function aimPoint(m, a, b, part = 'chest') {
-  const q = part === 'head' ? headAt(b) : b; let yaw = Math.atan2(a.x - q.x, a.z - q.z), pitch = 0; const ty = b.y + (part === 'head' ? headH(b) : b.prone ? 0.2 : eyeH(b) - 0.4);
+  const q = part === 'head' ? headAt(b) : b; let yaw = Math.atan2(a.x - q.x, a.z - q.z), pitch = 0; const ty = b.y + (part === 'head' ? headH(b) : b.prone ? 0.2 : b.swim ? 1.05 : eyeH(b) - 0.4);
   for (let i = 0; i < 6; i++) { const c = cameraOf(m, a, yaw, pitch, true), dx = q.x - c.x, dy = ty - c.y, dz = q.z - c.z; yaw = Math.atan2(-dx, -dz); pitch = Math.atan2(dy, Math.hypot(dx, dz)); }
   return { yaw, pitch };
 }
@@ -141,6 +143,7 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.pickup && use(m, p)) inp = { ...inp, pickup: false };
   help(m, p, inp, dt); const car = carOf(m, p), driving = car?.seats[0] === p.id; if (car) inp = { ...inp, wall: false, crouch: true, ...(driving && { fire: false, ads: false }) }; if (driving) car.inp = { mx, mz, brake: !!(inp.brake || inp.jump) };
   const w = p.weapons[p.cur], spec = weaponOf(p);
+  const bed = m.world.floor(p.x, p.z, p.y), swam = p.swim; p.swim = !car && p.y < -1 && bed < (swam ? -1.1 : -1.25); if (p.swim) { if (!swam) m.events.push({ t: 'splash', id: p.id }); if (L > 0.1) p.lay = Math.atan2(-wx, -wz); else if (!swam) p.lay = p.yaw; p.reloadT = 0; inp = { ...inp, jump: false, fire: false, ads: false, prone: false, crouch: false, wall: false, heal: false, reload: false }; } // both hands are needed in the water
   const up = p.prone; p.prone = !!inp.prone && !inp.jump && !car && p.helpId === null && (p.prone || p.grounded) && m.world.floor(p.x, p.z, p.y) > -0.4; if (up || p.prone || p.lie > 0.3) inp = { ...inp, jump: false };
   if (p.prone && !up) { p.lay = p.yaw; m.events.push({ t: 'lie', id: p.id }); } p.lie = clamp(p.lie + (p.prone ? dt : -dt * 1.25) / LIE, 0, 1); if (p.lie > 0 && p.lie < 1) inp = { ...inp, fire: false, ads: false };
   p.crouch = !!inp.crouch || p.prone || p.helpId !== null; p.ads = !!inp.ads && !spec.melee && p.reloadT <= 0;
@@ -152,7 +155,7 @@ function stepPlayer(m, p, inp, dt) {
   if (inp.wall && p.walls > 0) putWall(m, p);
   if (w) {
     if (p.reloadT > 0) { if ((p.reloadT -= dt) <= 0) { p.reloadT = 0; const n = Math.min(spec.mag - w.mag, w.reserve); w.mag += n; if (!(m.free && p.id === 0)) w.reserve -= n; } }
-    else if (!p.healT && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = spec.reload / (p.skillT > 0 && p.char === 'neel' ? 3 : 1); m.events.push({ t: 'reload', id: p.id }); }
+    else if (!p.healT && !p.swim && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = spec.reload / (p.skillT > 0 && p.char === 'neel' ? 3 : 1); m.events.push({ t: 'reload', id: p.id }); }
   }
   if (inp.fire && p.fireCd <= 0 && p.reloadT <= 0 && !p.healT) {
     if (w && w.mag <= 0) { if (!p.trigger) m.events.push({ t: 'empty', id: p.id }); } else fire(m, p, w, spec, inp.direct);
@@ -162,9 +165,9 @@ function stepPlayer(m, p, inp, dt) {
   if (car) return;
   // ---- moving
   const hot = p.ads || inp.fire || m.time - p.lastShot < 0.5; let speed = 6.6; // free: the same to every side, because the body turns to where it runs
-  if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay), turn = (hot ? 6 : 3.5) * dt; if (L > 0.1 || hot || (p.id && Math.abs(d) > 1.5)) p.lay = wrap(p.lay + clamp(d, -turn, turn)); if (!hot && p.id === 0) p.face = p.lay; } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
+  if (p.prone) { speed = p.lie < 1 ? 0.6 : 1.15; const d = wrap(p.yaw - p.lay), turn = (hot ? 6 : 3.5) * dt; if (L > 0.1 || hot || (p.id && Math.abs(d) > 1.5)) p.lay = wrap(p.lay + clamp(d, -turn, turn)); if (!hot && p.id === 0) p.face = p.lay; } else if (p.lie > 0.3) speed = 1.6; else if (p.crouch) speed = 2.6; else if (p.swim) speed = 3; else if (p.ads) speed = 3.4; else if (hot) speed = 4.6; if (hot && !p.crouch && mz < -0.3) speed *= 0.8;
   if (p.healT) speed *= 0.45;
-  if (p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
+  if (!p.swim && p.y < 0 && m.world.height(p.x, p.z) < -0.6) speed *= 0.55;
   const k = Math.min(1, dt * (!p.grounded ? 3 : L < 0.1 ? 13 : 10)); p.vx += (wx * speed - p.vx) * k; p.vz += (wz * speed - p.vz) * k;
   if (inp.jump && !inp.hop && p.grounded) { const q = windowNear(m, p, ...(L > 0.3 ? [wx / Math.hypot(wx, wz), wz / Math.hypot(wx, wz)] : [])) || (L > 0.3 && windowNear(m, p)), to = q && landing(m, p, q); if (to) { p.vault = { t: 0, from: { x: p.x, y: p.y, z: p.z }, sill: to.sill, to, y: q.y + 0.04, dir: to.dir }; p.grounded = false; p.reloadT = p.healT = 0; m.events.push({ t: 'hop', id: p.id }); return climb(m, p, dt); } }
   if (inp.jump && p.grounded) { p.vy = JUMP; p.grounded = false; m.events.push({ t: 'hop', id: p.id }); }
@@ -208,9 +211,9 @@ function putWall(m, p) {
 
 /** distance along a ray to a person, and whether it is the head */
 export function rayPerson(p, ox, oy, oz, d, max) {
-  if (p.prone) {
-    const f = { x: -Math.sin(p.lay), z: -Math.cos(p.lay) }; let t = max, head = false; const ball = (l, h, r) => { const x = ox - p.x - f.x * l, y = oy - p.y - h, z = oz - p.z - f.z * l, b = x * d.x + y * d.y + z * d.z, q = b * b - (x * x + y * y + z * z - r * r), k = -b - Math.sqrt(Math.max(0, q)); return q >= 0 && k > 0 && k < t ? ((t = k), true) : false; };
-    for (const [l, r] of LYING) ball(l, r * 0.9, r); if (ball(0.46, headH(p), 0.19)) head = true; return t < max ? { t, head } : null;
+  const wet = afloat(p); if (p.prone || wet) {
+    const lift = wet ? 0.92 : 0, f = { x: -Math.sin(p.lay), z: -Math.cos(p.lay) }; let t = max, head = false; const ball = (l, h, r) => { const x = ox - p.x - f.x * l, y = oy - p.y - h, z = oz - p.z - f.z * l, b = x * d.x + y * d.y + z * d.z, q = b * b - (x * x + y * y + z * z - r * r), k = -b - Math.sqrt(Math.max(0, q)); return q >= 0 && k > 0 && k < t ? ((t = k), true) : false; };
+    for (const [l, r] of LYING) ball(l, lift + r * 0.9, r); if (ball(wet ? 0.5 : 0.46, headH(p), 0.19)) head = true; return t < max ? { t, head } : null;
   }
   const hy = p.y + headH(p), rx = ox - p.x, rz = oz - p.z, ry = oy - hy;
   const b = rx * d.x + ry * d.y + rz * d.z, c = rx * rx + ry * ry + rz * rz - 0.19 * 0.19, q = b * b - c;
@@ -265,7 +268,7 @@ function damage(m, p, dmg, by, w, head = false, at = null) {
 }
 const DOWN_HP = 100, BLEED = 2.6;
 function knock(m, p, by, w, head) {
-  leave(m, p); Object.assign(p, { down: true, vault: null, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
+  leave(m, p); Object.assign(p, { down: true, swim: false, vault: null, hp: DOWN_HP, healT: 0, reloadT: 0, skillT: 0, ads: false, crouch: true, prone: false, lie: 0, helpId: null, downBy: by ? by.id : null, downW: w }); m.events.push({ t: 'down', id: p.id, by: by ? by.id : null, w, head });
 }
 function crawl(m, p, wx, wz, dt) {
   const k = Math.min(1, dt * 8), held = m.players.some(q => q.helpId === p.id); p.crouch = true; p.vx += (wx * (held ? 0 : 1.2) - p.vx) * k; p.vz += (wz * (held ? 0 : 1.2) - p.vz) * k; p.x += p.vx * dt; p.z += p.vz * dt; m.world.collide(p, RADIUS, 1); p.y = Math.max(-1.15, m.world.groundAt(p.x, p.z, p.y));

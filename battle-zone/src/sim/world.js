@@ -1,3 +1,4 @@
+import { fitOut } from './rooms.js';
 import { rng, clamp, smooth, noise2 } from './rng.js'; import { space } from './space.js'; import { createCity } from './city.js'; import { ZONES } from './config.js';
 
 export const HALF = 240, CELL = 3, N = (HALF * 2) / CELL;
@@ -62,7 +63,7 @@ export function createWorld(seed, { empty = false } = {}) {
     H[j * (N + 1) + i] = y;
   }
   space(w, { half: HALF, cell: CELL, H });
-  if (!empty) furnish(w, rnd, nz);
+  if (!empty) { furnish(w, rnd, nz); fitOut(w); }
   return w.seal();
 }
 

@@ -73,7 +73,7 @@ export function botInput(m, b, dt) {
     if (ai.goal && dist(b, ai.goal) > 0.8) {
       const h = steer(m, b, ai, toward(m, b, ai), dt);
       out.yaw = b.yaw + clamp(wrap(h - b.yaw), -5 * dt, 5 * dt); out.pitch = b.pitch * 0.9; walk(out, h, 1);
-      if (ai.dodge > 0.6 && b.grounded) out.jump = out.hop = true; // a plain jump: through the windows only people go, or everybody meets too soon
+      if (ai.dodge > 0.6 && b.grounded && m.world.ceilingAt(b.x, b.z, b.y) === Infinity) out.jump = out.hop = true; // a plain jump: through the windows only people go, or everybody meets too soon; so under a roof nobody jumps
     } else ai.goal = null;
   }
   if (b.skillCd <= 0 && foe && ai.sees && r() < 0.02) out.skill = true;

@@ -6,7 +6,7 @@ function burst(t, dur, vol, freq, q, type, to, dest) { const s = ac.createBuffer
 function tone(t, dur, vol, a, b, type, dest) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02); }
 /** pos: { d: metres away, pan: -1..1 } */
 export function play(name, pos = { d: 0, pan: 0 }) {
-  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
+  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' || name === 'stroke' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
   switch (name) {
     case 'gun-ar': burst(t, 0.13, 0.75 * v, 3800, 0.6, 'lowpass', 500, D); burst(t, 0.35, 0.16 * v, 900, 0.5, 'lowpass', 180, D); tone(t, 0.09, 0.6 * v, 190, 55, 'triangle', D); break;
     case 'gun-smg': burst(t, 0.08, 0.6 * v, 4600, 0.7, 'lowpass', 900, D); burst(t, 0.2, 0.1 * v, 1200, 0.5, 'lowpass', 260, D); tone(t, 0.06, 0.4 * v, 260, 90, 'triangle', D); break;
@@ -25,6 +25,8 @@ export function play(name, pos = { d: 0, pan: 0 }) {
     case 'empty': burst(t, 0.03, 0.25, 3200, 4, 'bandpass', 0, D); break;
     case 'reload': for (const [o, f] of [[0.1, 1800], [0.75, 1300], [1.5, 2400], [1.62, 1700]]) burst(t + o, 0.05, 0.28 * v, f, 3, 'bandpass', 0, D); break;
     case 'step': burst(t, 0.09, 0.16 * v, 420, 0.8, 'lowpass', 160, D); burst(t, 0.05, 0.05 * v, 2400, 0.8, 'highpass', 0, D); break;
+    case 'splash': burst(t, 0.5, 0.5 * v, 2200, 0.5, 'lowpass', 320, D); burst(t + 0.05, 0.6, 0.18 * v, 3600, 0.7, 'bandpass', 900, D); break;
+    case 'stroke': burst(t, 0.28, 0.2 * v, 900, 0.7, 'bandpass', 380, D); burst(t + 0.05, 0.22, 0.06 * v, 3000, 0.8, 'bandpass', 1300, D); break;
     case 'land': burst(t, 0.2, 0.45 * v, 350, 0.7, 'lowpass', 90, D); break;
     case 'hit': tone(t, 0.05, 0.25, 1500, 1100, 'square', D); break;
     case 'head': tone(t, 0.06, 0.3, 2300, 1700, 'square', D); tone(t + 0.06, 0.08, 0.2, 3000, 2400, 'square', D); break;

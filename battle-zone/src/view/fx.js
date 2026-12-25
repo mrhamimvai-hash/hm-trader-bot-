@@ -8,6 +8,8 @@ const glow = (() => { const c = document.createElement('canvas'); c.width = c.he
 const std = o => new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, ...o });
 const V = () => new THREE.Vector3(), up = new THREE.Vector3(0, 0, 1);
 
+/** a soft ring: clear at both edges */
+const RING = (() => { const g = new THREE.RingGeometry(0.72, 1, 40, 2).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 4); for (let i = 0; i < p.count; i++) { const e = Math.abs(Math.hypot(p.getX(i), p.getZ(i)) - 0.86) < 0.05 ? 1 : 0; c.set([1, 1, 1, e], i * 4); } g.setAttribute('color', new THREE.BufferAttribute(c, 4)); return g; })();
 export class Effects {
   constructor(scene, tex) {
     this.scene = scene; this.group = new THREE.Group(); scene.add(this.group);
@@ -37,6 +39,8 @@ export class Effects {
     this.pin = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 90, 8, 1, true), new THREE.MeshBasicMaterial({ color: 0xffd23c, transparent: true, opacity: 0.3, depthWrite: false, side: THREE.DoubleSide, fog: false })); this.pin.visible = false; scene.add(this.pin);
   }
   puff(x, y, z, n, col, { spread = 1.2, up = 1, size = 0.22, life = 0.6, grav = 3 } = {}) { for (let i = 0; i < n; i++) { const q = this.p[this.pi]; this.pi = (this.pi + 1) % this.p.length; Object.assign(q, { x, y, z, vx: (Math.random() - 0.5) * spread * 2, vy: Math.random() * up * 2, vz: (Math.random() - 0.5) * spread * 2, life: life * (0.6 + Math.random() * 0.6), max: life, col, size: size * (0.6 + Math.random() * 0.8), grav }); } }
+  /** a ring that runs over the water (its surface is at 0) and fades */
+  ripple(x, z, size) { this.rings ||= Array.from({ length: 24 }, () => { const o = new THREE.Mesh(RING, new THREE.MeshBasicMaterial({ color: 0xdfeef2, transparent: true, depthWrite: false, vertexColors: true })); o.visible = false; o.renderOrder = 4; this.scene.add(o); return o; }); const o = this.rings[(this.ri = ((this.ri || 0) + 1) % 24)]; o.visible = true; o.position.set(x, 0.07, z); o.userData = { t: 0, size }; }
   shot(from, e, own) {
     const melee = e.w === 'fist'; if (!melee) { const f = this.flashes[this.fi++ % 8]; f.s.position.copy(from); f.s.scale.setScalar(own ? 0.45 : 0.8); f.life = 0.045; f.s.material.rotation = Math.random() * 6; this.light.position.copy(from); this.light.intensity = 26; }
     for (const p of e.ends) {
@@ -53,6 +57,7 @@ export class Effects {
     for (const k in this.loot) { this.loot[k].count = n[k] || 0; this.loot[k].instanceMatrix.needsUpdate = true; } this.ring.count = r; this.ring.instanceMatrix.needsUpdate = true; if (this.ring.instanceColor) this.ring.instanceColor.needsUpdate = true;
   }
   update(m, dt, time, cam) {
+    for (const o of this.rings || []) if (o.visible) { const u = (o.userData.t += dt / 1.5); o.visible = u < 1; o.scale.setScalar(o.userData.size * (0.25 + 0.75 * Math.sqrt(u))); o.material.opacity = 0.5 * (1 - u) ** 1.3; }
     for (const t of this.trails) { t.life -= dt; t.m.visible = t.life > 0; if (t.life > 0) t.m.material.opacity = (t.life / 0.07) * 0.75; }
     for (const f of this.flashes) { f.life -= dt; f.s.visible = f.life > 0; } this.light.intensity *= Math.exp(-dt * 40);
     this.p.forEach((q, i) => { if (q.life <= 0) { this.ps[i] = 0; return; } q.life -= dt; q.vy -= q.grav * dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; const k = Math.max(0, q.life / q.max); this.pa.set([q.x, q.y, q.z], i * 3); this.pc.set([q.col[0], q.col[1], q.col[2], q.col[3] * Math.min(1, k * 1.5)], i * 4); this.ps[i] = q.size * (1.6 - k * 0.6) * 1.6; }); for (const k of ['position', 'tone', 'size']) this.points.geometry.attributes[k].needsUpdate = true;
@@ -73,7 +78,7 @@ export class Effects {
     }
   }
   mark(p) { this.pin.visible = !!p; if (p) this.pin.position.set(p.x, p.y + 44, p.z); }
-  reset() { for (const g of this.walls.values()) this.scene.remove(g); this.walls.clear(); this.lootKey = ''; for (const q of this.p) q.life = 0; this.zone.visible = false; this.plane.visible = this.cargo.visible = false; for (const g of this.crates.values()) this.scene.remove(g); this.crates.clear(); this.mark(null); for (const k in this.loot) this.loot[k].count = 0; this.ring.count = 0; }
+  reset() { for (const o of this.rings || []) o.visible = false; for (const g of this.walls.values()) this.scene.remove(g); this.walls.clear(); this.lootKey = ''; for (const q of this.p) q.life = 0; this.zone.visible = false; this.plane.visible = this.cargo.visible = false; for (const g of this.crates.values()) this.scene.remove(g); this.crates.clear(); this.mark(null); for (const k in this.loot) this.loot[k].count = 0; this.ring.count = 0; }
 }
 
 function makePlane() {
