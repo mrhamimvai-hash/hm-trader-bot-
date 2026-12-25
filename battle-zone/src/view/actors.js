@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { forward } from '../sim/match.js';
 import { KINDS } from '../sim/cars.js'; import { CHARS } from '../sim/config.js';
-import { makeGun, detail } from './guns.js';
+import { makeGun, detail, openGun, makeShell } from './guns.js'; import { SHELLS, track, shells } from '../sim/reload.js';
 import { makeHuman, makeClips } from './humans.js'; import { Gait, hand, reach, spin, wrap } from './gait.js'; import { Shape } from './shape.js'; import { Head } from './heads.js';
 
 const V = () => new THREE.Vector3(), T1 = V(), T2 = V(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4(), FINE = 26, FQ = new THREE.Quaternion(), XA = new THREE.Vector3(1, 0, 0);
@@ -40,7 +40,7 @@ class Actor {
       let most = 0; g.updateMatrixWorld(true); for (const h of [-0.28, -0.12, 0.04, 0.18]) { const d = this.shape.push(T1.set(0, 0, h).applyMatrix4(g.matrixWorld), 0.035, T2, B).length(); if (d > most) most = d; } g.position.addScaledVector(B, Math.min(most, 0.45)); g.updateMatrixWorld(true);
     });
   }
-  hold(id) { for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } detail(this.guns[id], this.close ? 0 : 1); return this.guns[id]; }
+  hold(id) { if (this.shellMesh) this.shellMesh.visible = false; for (const k in this.guns) this.guns[k].visible = k === id; if (!id) return null; if (!this.guns[id]) { this.guns[id] = makeGun(id, this.skin); this.scene.add(this.guns[id]); this.root.userData.guns = this.guns; } detail(this.guns[id], this.close ? 0 : 1); return this.guns[id]; }
 
   update(p, pos, dt, time, view = {}) {
     if (p.swim) p = Object.assign((this.wet ||= {}), p, { cur: 2, face: p.id === 0 ? p.yaw : undefined }); // both guns on the back
@@ -97,13 +97,25 @@ class Actor {
     // nothing of the gun goes through the jacket: it is moved forward until it is free
     this.shape.pose(); if (!seated) for (let i = 0; i < 3; i++) { gun.updateMatrixWorld(true); let most = 0; for (const [gy, gz, gr] of a > 0.5 ? CLEAR.slice(2) : CLEAR) { const d = this.shape.push(T1.set(0, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (a < 0.5) for (const [gx, gy, gz, gr] of FINGERS) { const d = this.shape.push(T1.set(gx, gy, gz).applyMatrix4(gun.matrixWorld), gr, T2, f).length(); if (d > most) most = d; } if (most < 0.003) break; gun.position.addScaledVector(f, most); } gun.updateMatrixWorld(true);
     const sh = V().setFromMatrixPosition(b.UpperArmL.matrixWorld), arm = this.arm ||= sh.distanceTo(T1.setFromMatrixPosition(b.LowerArmL.matrixWorld)) + T1.distanceTo(T2.setFromMatrixPosition(b.WristL.matrixWorld)), low = p.lie || 0, under = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(look, -0.045 - gun.userData.slack * low).addScaledVector(y, -0.04).addScaledVector(x, -0.033);
-    const fore = under(p.reloadT > 0 ? V().set(0, -0.15 - Math.abs(Math.sin(time * 5)) * 0.16, -0.12) : gun.userData.fore.clone());
+    const fore = under(gun.userData.fore.clone()), load = this.load(p, gun, fore, { x, y, look, f, right });
     if (p.reloadT <= 0 && !seated) for (let i = 0; i < 3; i++) { const lack = sh.distanceTo(fore) - arm * 0.93; if (lack <= 0 || a > 0.98) break; const to = V().subVectors(sh, fore); to.addScaledVector(f, -to.dot(f)).normalize().multiplyScalar(Math.min(0.12, lack * 1.4) * (1 - a)); gun.position.add(to); fore.add(to); } gun.updateMatrixWorld(true); // a thick vest pushes the gun away: bring it up to the left hand
     if (p.reloadT <= 0) { const along = T1.subVectors(fore, sh).dot(look), off = Math.sqrt(Math.max(0, T1.lengthSq() - along * along)), free = arm * 0.97, back = off < free ? along - Math.sqrt(free * free - off * off) : along; if (back > 0) fore.addScaledVector(look, -Math.min(back, 0.3)); }
     const grip = V().copy(gun.position).addScaledVector(look, -0.07).addScaledVector(y, -0.05).addScaledVector(x, 0.02), out = 1 - 0.75 * low, arm1 = low > 0.6 ? (s, to, pole) => reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], to, pole) : (s, to, pole) => g.limb(s, to, pole, false); arm1('R', grip, V().copy(right).multiplyScalar(1.1 - 0.95 * low).add(T2.set(0, -1, 0)).normalize()); arm1('L', fore, V().copy(right).multiplyScalar(-out).add(T2.set(0, -1, 0)).normalize()); // lying down the elbows stand on the ground
     // palms on the gun: the right hand points along the barrel, the left one lies under the fore-end, open to the sky, its fingers going up on the far side
-    hand(b, 'R', V().copy(look).addScaledVector(y, 0.12), V().copy(y)); if (p.reloadT <= 0) hand(b, 'L', V().copy(look).multiplyScalar(0.55).addScaledVector(x, 0.8).addScaledVector(y, 0.2), V().copy(look).multiplyScalar(0.8).addScaledVector(x, -0.55)); this.curl(1.1);
+    hand(b, 'R', V().copy(look).addScaledVector(y, 0.12), V().copy(y)); if (load) hand(b, 'L', load.dir, load.side); else hand(b, 'L', V().copy(look).multiplyScalar(0.55).addScaledVector(x, 0.8).addScaledVector(y, 0.2), V().copy(look).multiplyScalar(0.8).addScaledVector(x, -0.55)); this.curl(1.1);
     this.muzzle.copy(gun.userData.muzzle).applyMatrix4(gun.matrixWorld);
+  }
+  /** loading: moves the point the left hand goes to (and with it the magazine or a shell); gives how the hand is turned, or nothing when it is not loading */
+  load(p, gun, fore, { x, y, look, f, right }) {
+    const u = gun.userData, on = p.reloadT > 0, lod = this.close ? 0 : 1; if (!on) { if (u.mag?.visible) openGun(gun, false, lod); if (this.shellMesh) this.shellMesh.visible = false; return null; }
+    const t = 1 - p.reloadT / p.reloadN, n = SHELLS[u.id], k = n ? shells(u.id, t) : track(t), low = p.lie || 0, wrist = v => v.applyMatrix4(gun.matrixWorld).addScaledVector(x, -0.075).addScaledVector(look, 0.035).addScaledVector(y, -0.02);
+    const belt = V().setFromMatrixPosition(this.bones.Hips.matrixWorld).addScaledVector(right, -0.2 - 0.12 * low).addScaledVector(f, 0.13 + 0.25 * low).add(T1.set(0, 0.06 + 0.05 * low, 0)), at = V(), bolt = u.bolt.clone(); bolt.z += k.pull * 0.055;
+    if (n) { at.copy(belt).lerp(wrist(u.port.clone().add(T1.set(0, -0.02, 0))), k.port); if (k.port > 0 && k.port < 1) at.addScaledVector(y, -0.05 * Math.sin(k.port * Math.PI)); const s = (this.shellMesh ||= makeShell()); if (!s.parent) this.scene.add(s); s.visible = k.shell && this.root.visible; s.quaternion.copy(gun.quaternion); s.position.copy(at).addScaledVector(x, 0.075).addScaledVector(look, -0.01).addScaledVector(y, 0.045); }
+    else {
+      openGun(gun, true, lod); const m = u.mag, { axis, hold } = m.userData, off = V().copy(axis).multiplyScalar(0.12 * k.out), free = V().copy(belt).addScaledVector(x, 0.075).addScaledVector(look, -0.035).addScaledVector(y, 0.02); gun.worldToLocal(free).sub(hold); off.lerp(free, k.belt); m.position.copy(off); m.visible = k.shown; at.copy(wrist(hold.clone().add(off)));
+    }
+    at.lerp(wrist(bolt.add(T1.set(-0.01, 0.02, 0))), k.bolt); fore.lerp(at, k.hand);
+    return { dir: V().copy(look).multiplyScalar(0.55 - 0.35 * k.hand).addScaledVector(x, 0.8 + 0.1 * k.hand).addScaledVector(y, 0.2), side: V().copy(look).multiplyScalar(0.8 * (1 - k.hand)).addScaledVector(x, -0.55 * (1 - k.hand)).addScaledVector(y, k.hand) };
   }
   /** the gun goes up to the shoulder and down again with a soft start and a soft end */
   raise(on, dt) { const k = (this.aimT = Math.max(0, Math.min(1, (this.aimT || 0) + (on ? dt / 0.26 : -dt / 0.36)))); this.aim = k * k * (3 - 2 * k); }
@@ -119,4 +131,4 @@ class Actor {
     this.chute.visible = open; this.chute.position.set(pos.x, pos.y, pos.z); this.chute.rotation.y = p.yaw;
   }
 }
-Actor.prototype.dispose = function () { for (const g of this.backs || []) g?.removeFromParent(); this.scarf?.dispose(); this.head?.dispose(); this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };
+Actor.prototype.dispose = function () { this.shellMesh?.removeFromParent(); for (const g of this.backs || []) g?.removeFromParent(); this.scarf?.dispose(); this.head?.dispose(); this.root.removeFromParent(); this.chute?.removeFromParent(); for (const k in this.guns) this.guns[k].removeFromParent(); this.gait.mixer.stopAllAction(); };

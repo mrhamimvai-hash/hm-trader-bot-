@@ -34,7 +34,7 @@ async function boot() {
   try { [assets, still] = await Promise.all([loadAssets(p => { $('#loadbar').style.width = p * 90 + '%'; $('#loadtext').textContent = `${t('গেম লোড হচ্ছে')} ${Math.round(p * 90)}%`; }), new THREE.TextureLoader().loadAsync(file('ui/stage.webp'))]); } catch (e) { console.error(e); return fail(t('ফাইল নামেনি। নেট দেখে পেজটা রিফ্রেশ করো।')); }
   await Promise.all([document.fonts.load('800 40px "Anek Bangla"', 'গ্রাম'), document.fonts.load('500 20px "Anek Bangla"', 'গ্রাম')]).catch(() => {});
   $('#loadtext').textContent = t('ম্যাপ সাজানো হচ্ছে'); await new Promise(r => setTimeout(r, 30));
-  newWorld(); audio.engineFiles(Object.fromEntries(['bike', 'sport', 'diesel'].map(k => [k, file(`audio/engine_${k}.mp3`)]))); audio.birdFile(file('audio/birds.mp3')); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%'; enter({ save, keep, play }).then(() => board.draw()); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
+  newWorld(); audio.engineFiles(Object.fromEntries(['bike', 'sport', 'diesel'].map(k => [k, file(`audio/engine_${k}.mp3`)]))); audio.birdFile(file('audio/birds.mp3')); audio.gunFiles(Object.fromEntries(audio.GUN_SOUNDS.map(k => [k, file(`audio/g_${k}.mp3`)]))); buildScene(); bindUi(); lobby(); addEventListener('resize', resize); resize(); renderer.compile(scene, camera); $('#loadbar').style.width = '100%'; enter({ save, keep, play }).then(() => board.draw()); requestAnimationFrame(n => { last = n; requestAnimationFrame(loop); });
 }
 function newWorld() { built = save.map; world = createWorld(built === 'city' ? 'city' : 7); song = new Birdsong(world); if (world.parking) world.nav = makeNav(world); }
 function buildScene() {
@@ -103,7 +103,7 @@ function handle(events) {
       case 'crash': audio.play('crash', ear(e)); fx.puff(e.x, e.y, e.z, 10, [1, 0.75, 0.3, 1], { spread: 3, size: 0.06, life: 0.4, grav: 9 }); if (me.state === 'car' && carOf(match, me)?.hurt) shake = 1; break;
       case 'boom': audio.play('boom', ear(e)); song.scare(ear(e).d); view.scare?.(e.x, e.z); fx.boom(e.x, e.y, e.z); shake = Math.max(shake, 1 - ear(e).d / 40); break;
       case 'pickup': if (own) { audio.play('pickup'); hud.note(t('{0} পেলে', t(ITEMS[e.item])), 1300); } break;
-      case 'reload': audio.play('reload', own ? undefined : ear(p)); break;
+      case 'load': audio.play('load-' + e.s, own ? undefined : ear(p)); break;
       case 'empty': if (own) { audio.play('empty'); hud.note(t('গুলি শেষ'), 900); } break;
       case 'land': audio.play('land', ear(p)); fx.puff(p.x, p.y + 0.1, p.z, 10, [0.5, 0.42, 0.3, 0.5], { up: 0.5, size: 0.35 }); if (own && e.first) hud.note(t('বাড়ির ভেতর গান খোঁজো'), 3000); break;
       case 'chute': case 'jump': audio.play('chute', ear(p)); break;
@@ -194,7 +194,7 @@ const sharp = () => (match ? ratio : Math.min(devicePixelRatio || 1, fine));
 function adapt(raw) { if (raw > 0.5) return; slow = slow * 0.97 + (raw > 0.034 ? 1 : 0) * 0.03; if (slow > 0.72 && !match && fine > 1.2) { fine = Math.min(fine, devicePixelRatio || 1) - 0.4; slow = 0; return resize(); } if (slow > 0.72 && match && ratio > 0.65 && !window.__dw?.fixed) { ratio = Math.max(0.65, ratio - 0.2); slow = 0; resize(); } }
 
 /** hooks for test/smoke.mjs: it steps the game itself instead of waiting for a slow software renderer */
-window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get stage() { return stage; }, get song() { return song; }, get world() { return world; }, get view() { return view; }, get scene() { return scene; }, birds: audio.birdState, get motor() { return audio.engineState(); }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
+window.__dw = { manual: false, render() { renderer.render(scene, camera); }, get match() { return match; }, get state() { return state; }, get controls() { return controls; }, get camera() { return camera; }, get cars() { return cars; }, get stage() { return stage; }, get song() { return song; }, get world() { return world; }, get view() { return view; }, get scene() { return scene; }, birds: audio.birdState, guns: audio.gunState, get motor() { return audio.engineState(); }, get info() { return renderer.info.render; }, start(m) { mode = m; start(); }, frame(dt, draw) { time += dt; quiet = !draw; frame(dt); quiet = false; } };
 let quiet = false;
 /** the back button of a phone; true when it closed or asked something here */
 window.__back = () => { for (const [box, button] of [['#gift', '#gclose'], ['#editbar', '#eexit'], ['#panel', '#pclose'], ['#settings', '#closesettings'], ['#page', '#pagex'], ['#map', '#closemap'], ['#result', '#tolobby']]) if (!$(box).hidden) { $(button).click(); return true; } if (state === 'play') { $('#leave').click(); return true; } return false; };

@@ -1,4 +1,4 @@
-import { createWorld } from './world.js';
+import { stages } from './reload.js'; import { createWorld } from './world.js';
 import { rng, clamp } from './rng.js';
 import { WEAPONS, CHARS, BOT_NAMES, MAX_HP, HEAL_TIME, HEAL_HP, WALL_HP, WALL_LIFE } from './config.js';
 import { botInput } from './bots.js';
@@ -48,7 +48,7 @@ export function createMatch({ mode = 'br', seed = 1, map = 7, bots = 9, char = '
     id: i, team: Math.floor(i / squad), down: false, helpId: null, helpT: 0, name: i ? names[(i - 1) % names.length] : name, isBot: i > 0, char: i ? rnd.pick(ids) : char,
     x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, yaw: 0, pitch: 0, hp: MAX_HP, armor: 0, alive: true, state: 'ground', crouch: false, prone: false, lie: 0, lay: 0, vault: null, ads: false, grounded: true,
     weapons: [null, null], cur: 0, medkits: 1, walls: 2, kills: 0, dealt: 0, place: 0,
-    skillT: 0, skillCd: 0, reloadT: 0, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
+    skillT: 0, skillCd: 0, reloadT: 0, reloadN: 1, healT: 0, fireCd: 0, heat: 0, lastHit: -99, lastShot: -99, trigger: false,
   });
   if (mode === 'br') {
     m.phase = 'plane';
@@ -156,8 +156,8 @@ function stepPlayer(m, p, inp, dt) {
   if (p.healT && (p.healT -= dt) <= 0) { p.healT = 0; p.medkits--; p.hp = Math.min(MAX_HP, p.hp + HEAL_HP); m.events.push({ t: 'heal', id: p.id }); }
   if (inp.wall && p.walls > 0) putWall(m, p);
   if (w) {
-    if (p.reloadT > 0) { if ((p.reloadT -= dt) <= 0) { p.reloadT = 0; const n = Math.min(spec.mag - w.mag, w.reserve); w.mag += n; if (!(m.free && p.id === 0)) w.reserve -= n; } }
-    else if (!p.healT && !p.swim && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = spec.reload / (p.skillT > 0 && p.char === 'neel' ? 3 : 1); m.events.push({ t: 'reload', id: p.id }); }
+    if (p.reloadT > 0) { const was = 1 - p.reloadT / p.reloadN, now = 1 - (p.reloadT - dt) / p.reloadN; for (const [at, s] of stages(w.id)) if (at > was && at <= now) m.events.push({ t: 'load', id: p.id, s }); if ((p.reloadT -= dt) <= 0) { p.reloadT = 0; const n = Math.min(spec.mag - w.mag, w.reserve); w.mag += n; if (!(m.free && p.id === 0)) w.reserve -= n; } }
+    else if (!p.healT && !p.swim && w.reserve > 0 && (w.mag === 0 || (inp.reload && w.mag < spec.mag))) { p.reloadT = p.reloadN = spec.reload / (p.skillT > 0 && p.char === 'neel' ? 3 : 1); m.events.push({ t: 'reload', id: p.id }); }
   }
   if (inp.fire && p.fireCd <= 0 && p.reloadT <= 0 && !p.healT) {
     if (w && w.mag <= 0) { if (!p.trigger) m.events.push({ t: 'empty', id: p.id }); } else fire(m, p, w, spec, inp.direct);

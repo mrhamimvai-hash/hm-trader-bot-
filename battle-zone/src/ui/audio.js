@@ -1,19 +1,22 @@
-/** every sound is synthesised here, except the birds and the engines: those are real recordings (public/audio) */
+/** every sound is synthesised here, except the birds, the engines and the guns: those are real recordings (public/audio) */
+import { WEAPONS } from '../sim/config.js';
 let ac, out, noise, on = true, hum, song, songUrl;
-export function unlock() { if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(comp).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience(); sing(); motors(); }
+export function unlock() { if (ac) return ac.resume(); ac = new (window.AudioContext || window.webkitAudioContext)(); const comp = ac.createDynamicsCompressor(); out = ac.createGain(); out.gain.value = on ? 0.8 : 0; out.connect(comp).connect(ac.destination); noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; ambience(); sing(); motors(); guns(); }
 export function setSound(v) { on = v; if (out) out.gain.value = v ? 0.8 : 0; }
 function burst(t, dur, vol, freq, q, type, to, dest) { const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = noise; s.loop = true; f.type = type; f.frequency.setValueAtTime(freq, t); if (to) f.frequency.exponentialRampToValueAtTime(to, t + dur); f.Q.value = q; g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); s.connect(f).connect(g).connect(dest); s.start(t, Math.random()); s.stop(t + dur + 0.02); }
 function tone(t, dur, vol, a, b, type, dest) { const o = ac.createOscillator(), g = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, t); o.frequency.exponentialRampToValueAtTime(b, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0008, t + dur); o.connect(g).connect(dest); o.start(t); o.stop(t + dur + 0.02); }
-/** what each gun sounds like: the crack [s, loudness, Hz, falls to], the roll after it [s, loudness, Hz, falls to], the thump [s, loudness, Hz, falls to], and after how many seconds the action is worked by hand */
-const SHOT = {
-  ak: [[0.15, 0.85, 3300, 420], [0.42, 0.2, 800, 150], [0.11, 0.75, 170, 48]], m4: [[0.11, 0.72, 4600, 700], [0.32, 0.15, 1100, 210], [0.08, 0.5, 215, 65]], m14: [[0.17, 0.95, 4200, 430], [0.75, 0.24, 950, 105], [0.14, 0.8, 190, 43]], m7: [[0.12, 0.5, 1700, 260], [0.5, 0.16, 520, 95], [0.15, 0.7, 150, 42]],
-  ump: [[0.1, 0.62, 3000, 520], [0.24, 0.12, 850, 200], [0.09, 0.6, 180, 62]], mp5: [[0.08, 0.58, 4400, 900], [0.2, 0.1, 1200, 260], [0.06, 0.4, 250, 88]], skorp: [[0.055, 0.5, 5600, 1400], [0.14, 0.08, 1600, 380], [0.045, 0.3, 330, 120]], mp40: [[0.09, 0.62, 3700, 680], [0.24, 0.12, 950, 220], [0.07, 0.48, 215, 72]],
-  m1887: [[0.3, 1, 2300, 220], [0.75, 0.28, 560, 100], [0.22, 1, 120, 34], 0.3], m10: [[0.22, 0.88, 2900, 300], [0.45, 0.2, 700, 140], [0.16, 0.8, 145, 42]], m590: [[0.27, 0.98, 2600, 250], [0.6, 0.25, 600, 120], [0.2, 0.9, 130, 38], 0.36],
-};
+/** the guns: real recordings (tools/sounds), gunFiles({ name: address }) once; the names are the guns and the steps of loading */
+export const GUN_SOUNDS = [...Object.keys(WEAPONS).filter(k => k !== 'fist'), 'rifle_out', 'rifle_in', 'rifle_bolt', 'smg_out', 'smg_in', 'smg_bolt', 'shell_in', 'pump', 'lever'];
+let shotUrls = {}; const shot = {}, LOUD = { m7: 0.8, skorp: 0.8 }; let voices = 0;
+export function gunFiles(o) { shotUrls = o; }
+export const gunState = () => Object.keys(shot);
+async function guns() { await Promise.all(Object.entries(shotUrls).map(async ([k, url]) => { try { const b = await ac.decodeAudioData(await (await fetch(url)).arrayBuffer()), d = b.getChannelData(0); let i = 0; while (i < d.length && Math.abs(d[i]) < 0.02) i++; shot[k] = { b, at: Math.max(0, i / b.sampleRate - 0.001) }; } catch (e) { console.warn('no sound', k, e); } })); }
+/** v: loudness, d: metres away. Far shots lose their crack and come a little later, as in the open */
+function real(k, v, d, dest) { const s = shot[k]; if (!s || voices > 26) return false; const n = ac.createBufferSource(), g = ac.createGain(); n.buffer = s.b; n.playbackRate.value = 0.97 + Math.random() * 0.06; g.gain.value = v * (LOUD[k] || 1); n.connect(g).connect(dest); voices++; n.onended = () => voices--; n.start(ac.currentTime + Math.min(0.5, d / 340), s.at); return true; }
 /** pos: { d: metres away, pan: -1..1 } */
 export function play(name, pos = { d: 0, pan: 0 }) {
-  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' || name === 'stroke' ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
-  const gun = name.startsWith('gun-') && SHOT[name.slice(4)]; if (gun) { const [a, b, c, work] = gun; for (const q of [a, b]) burst(t, q[0], q[1] * v, q[2], 0.55, 'lowpass', q[3], D); tone(t, c[0], c[1] * v, c[2], c[3], 'triangle', D); if (work) { burst(t + work, 0.05, 0.12 * v, 2500, 2, 'bandpass', 0, D); burst(t + work + 0.13, 0.05, 0.14 * v, 1900, 2, 'bandpass', 0, D); } return; }
+  if (!ac || !on || ac.state !== 'running') return; const far = { shot: 170, step: 24, boom: 60 }[name.startsWith('gun') || name === 'boom' ? 'shot' : name === 'step' || name === 'stroke' || name.startsWith('load-') ? 'step' : 'boom']; const k = Math.max(0, 1 - pos.d / far); if (k <= 0) return; const v = k * k, t = ac.currentTime, lp = ac.createBiquadFilter(), pan = ac.createStereoPanner(); lp.type = 'lowpass'; lp.frequency.value = 900 + 15000 * v; pan.pan.value = pos.pan * Math.min(1, pos.d / 6); lp.connect(pan).connect(out); const D = lp;
+  if (name.startsWith('gun-')) { real(name.slice(4), v * 1.1, pos.d, D); return; } if (name.startsWith('load-')) { real(name.slice(5), 0.55 * v, 0, D); return; }
   switch (name) {
     case 'drop': for (const o of [0, 0.28]) tone(t + o, 0.22, 0.2, 740, 740, 'square', D); tone(t + 0.56, 0.4, 0.22, 990, 980, 'square', D); break;
     case 'open': burst(t, 0.09, 0.4 * v, 1400, 1.5, 'bandpass', 500, D); burst(t + 0.12, 0.3, 0.35 * v, 500, 0.8, 'bandpass', 200, D); tone(t + 0.12, 0.2, 0.3 * v, 120, 60, 'triangle', D); break;
@@ -24,7 +27,6 @@ export function play(name, pos = { d: 0, pan: 0 }) {
     case 'up': [440, 660, 880].forEach((f, i) => tone(t + i * 0.09, 0.2, 0.2, f, f, 'triangle', D)); break;
     case 'fist': burst(t, 0.12, 0.3 * v, 700, 1, 'bandpass', 250, D); break;
     case 'empty': burst(t, 0.03, 0.25, 3200, 4, 'bandpass', 0, D); break;
-    case 'reload': for (const [o, f] of [[0.1, 1800], [0.75, 1300], [1.5, 2400], [1.62, 1700]]) burst(t + o, 0.05, 0.28 * v, f, 3, 'bandpass', 0, D); break;
     case 'step': burst(t, 0.09, 0.16 * v, 420, 0.8, 'lowpass', 160, D); burst(t, 0.05, 0.05 * v, 2400, 0.8, 'highpass', 0, D); break;
     case 'splash': burst(t, 0.5, 0.5 * v, 2200, 0.5, 'lowpass', 320, D); burst(t + 0.05, 0.6, 0.18 * v, 3600, 0.7, 'bandpass', 900, D); break;
     case 'stroke': burst(t, 0.28, 0.2 * v, 900, 0.7, 'bandpass', 380, D); burst(t + 0.05, 0.22, 0.06 * v, 3000, 0.8, 'bandpass', 1300, D); break;

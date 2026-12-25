@@ -19,6 +19,38 @@ export function loadGun(id, buf, map) {
   if (map) { map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8; } KIT[id] = { lods, map, size: [L, H], mats: {} };
 }
 export const gunGeo = (id, lod = 0) => KIT[id].lods[lod];
+/** the magazines: where the gun is cut open (a line [x, y, x, y] in the side picture, everything below it), and how far back the magazine reaches */
+export const MAGS = { ak: [[300, 180, 486, 180], 486], m4: [[360, 132, 485, 126], 485], m14: [[560, 134, 681, 127], 681], m7: [[460, 104, 592, 97], 592], ump: [[160, 182, 260, 173], 260], mp5: [[130, 186, 275, 167], 275], skorp: [[60, 141, 153, 132], 153], mp40: [[220, 216, 297, 216], 297] };
+/** where shells go in, and for all guns where the left hand works the bolt */
+const PORT = { m1887: [430, 84], m10: [520, 128], m590: [650, 92] }, BOLT = { ak: [470, 224], m4: [600, 226], m14: [690, 212], m7: [680, 215], ump: [180, 262], mp5: [130, 256], skorp: [90, 180], mp40: [345, 312], m1887: [560, 60], m10: [500, 196], m590: [395, 94] };
+/** cuts a shape along a line through the side view; gives what is on the far side (n · p > d) and on the near side, and the edges of the cut */
+function cut(T, nz, ny, d) {
+  const A = [], B = [], rim = [], s = v => v[2] * nz + v[1] * ny - d, mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t);
+  for (const t of T) { const k = t.map(s), up = k.map(x => x > 0), n = up.filter(Boolean).length; if (n === 3) { A.push(t); continue; } if (!n) { B.push(t); continue; }
+    const i = up.findIndex(u => u === (n === 1)), [a, b, c] = [t[i], t[(i + 1) % 3], t[(i + 2) % 3]], [ka, kb, kc] = [k[i], k[(i + 1) % 3], k[(i + 2) % 3]], p = mix(a, b, ka / (ka - kb)), q = mix(a, c, ka / (ka - kc)), [one, two] = n === 1 ? [A, B] : [B, A]; one.push([a, p, q]); two.push([p, b, c], [p, c, q]); rim.push([p, q]); }
+  return [A, B, rim];
+}
+function pack(T) { const g = new THREE.BufferGeometry(), n = T.length * 3, P = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2); let i = 0; for (const t of T) for (const v of t) { P.set(v.slice(0, 3), i * 3); N.set(v.slice(3, 6), i * 3); U.set(v.slice(6), i++ * 2); } g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setIndex([...Array(n).keys()]); return g; }
+/** the gun without its magazine, the magazine, the dark hole it leaves and the top of the magazine with the first cartridges; made at the first loading */
+function parts(id, lod) {
+  const K = (KIT[id].open ||= []); if (K[lod]) return K[lod]; const g = gunGeo(id, lod), P = g.attributes.position, N = g.attributes.normal, U = g.attributes.uv, I = g.index, v = i => [P.getX(i), P.getY(i), P.getZ(i), N.getX(i), N.getY(i), N.getZ(i), U.getX(i), U.getY(i)], T = []; for (let i = 0; i < I.count; i += 3) T.push([v(I.getX(i)), v(I.getX(i + 1)), v(I.getX(i + 2))]);
+  const [[x0, y0, x1, y1], end] = MAGS[id], [, ay, az] = mm(id, x0, y0), [, by, bz] = mm(id, x1, y1), L = Math.hypot(by - ay, bz - az), nz = -(by - ay) / L, ny = (bz - az) / L, front = mm(id, x0, 0)[2], back = mm(id, end, 0)[2];
+  const [up, low, rim] = cut(T, nz, ny, az * nz + ay * ny), [behind, rest] = cut(low, 1, 0, back), [mag, before] = cut(rest, 1, 0, front), edge = rim.flat().filter(p => p[2] < back && p[2] > front), min = k => Math.min(...edge.map(p => p[k])), max = k => Math.max(...edge.map(p => p[k])), z0 = min(2), z1 = max(2), w = max(0) - min(0), top = z => ay + ((by - ay) * (z - az)) / (bz - az), mid = new THREE.Vector3(0, top((z0 + z1) / 2), (z0 + z1) / 2);
+  const q = new THREE.Vector3(); let n = 0; for (const t of mag) for (const p of t) if (p[1] < mid.y - 0.05 && p[1] > mid.y - 0.075) { q.z += p[2]; n++; } const axis = n ? new THREE.Vector3(0, -0.0625, q.z / n - mid.z).normalize() : new THREE.Vector3(0, -1, 0), W = w * 0.42, A = z0 + 0.003, B = z1 - 0.003;
+  const hole = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([[-W, A], [W, A], [W, B], [-W, A], [W, B], [-W, B]].flatMap(([x, z]) => [x, top(z) - 0.0006, z]), 3)), len = z1 - z0;
+  return (K[lod] = { body: pack([...up, ...behind, ...before]), mag: pack(mag), hole, axis, mid, len, w });
+}
+const HOLE = new THREE.MeshBasicMaterial({ color: 0x040404, side: THREE.DoubleSide }), TIN = new THREE.MeshStandardMaterial({ color: 0x34363a, metalness: 0.7, roughness: 0.45 }), BRASS = new THREE.MeshStandardMaterial({ color: 0xb8893a, metalness: 0.85, roughness: 0.32 }), RED = new THREE.MeshStandardMaterial({ color: 0xa31d14, roughness: 0.5 });
+/** opens the gun for loading (its magazine becomes a part of its own, userData.mag) or closes it again */
+export function openGun(gun, on, lod = 0) {
+  const u = gun.userData; if (!on || !MAGS[u.id]) { if (u.mag) u.mag.visible = u.well.visible = false; const g = gunGeo(u.id, lod); if (gun.geometry !== g) gun.geometry = g; return; } const p = parts(u.id, lod);
+  if (!u.mag) { u.mag = new THREE.Mesh(p.mag, gun.material); u.mag.castShadow = true; u.well = new THREE.Mesh(p.hole, HOLE); gun.add(u.mag, u.well);
+    const lips = new THREE.Mesh(new THREE.BoxGeometry(p.w * 0.72, 0.03, p.len * 0.86), TIN), t = new THREE.Group(); lips.position.y = 0.008; t.add(lips); for (const [x, y] of [[-0.12, 0.024], [0.14, 0.0205]]) { const r = Math.min(0.0055, p.w * 0.24), c = new THREE.Mesh(new THREE.CylinderGeometry(r, r, p.len * 0.5, 8).rotateX(Math.PI / 2), BRASS), b = new THREE.Mesh(new THREE.ConeGeometry(r * 0.75, p.len * 0.24, 8).rotateX(-Math.PI / 2), BRASS); c.position.set(x * p.w, y, p.len * 0.13); b.position.set(x * p.w, y, -p.len * 0.24); t.add(c, b); }
+    t.position.copy(p.mid); t.rotation.x = Math.atan2(-p.axis.z, -p.axis.y); u.mag.add(t); }
+  u.mag.visible = u.well.visible = true; u.mag.material = gun.material; u.mag.geometry = p.mag; u.well.geometry = p.hole; u.mag.userData = { axis: p.axis, hold: p.mid.clone().addScaledVector(p.axis, 0.075) }; gun.geometry = p.body;
+}
+/** a shotgun shell for the hand */
+export function makeShell() { const g = new THREE.Group(), a = new THREE.Mesh(new THREE.CylinderGeometry(0.0095, 0.0095, 0.048, 10).rotateX(Math.PI / 2), RED), b = new THREE.Mesh(new THREE.CylinderGeometry(0.0102, 0.0102, 0.014, 10).rotateX(Math.PI / 2), BRASS); b.position.z = 0.03; g.add(a, b); return g; }
 /** gun skins are painted over the whole gun, following its length; the picture of the gun stays visible in them */
 const PAINT = {
   bagh: 'float w = sin(p.y * 60. + sin(p.z * 26.) * 2.2) * .5 + p.z * 34.; c = mix(vec3(.80, .27, .03), vec3(.012, .009, .007), smoothstep(.15, .45, sin(w)));',
@@ -36,9 +68,9 @@ ${PAINT[p] ? `vec3 p = vG, c; ${PAINT[p]} float l = dot(k, vec3(.3, .6, .1)); di
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(.46, .58, gWood) - .12 * smoothstep(.1, .4, gLit);').replace('#include <metalnessmap_fragment>', `float metalnessFactor = mix(${PAINT[p] ? '.25' : '.55'}, 0., gWood);`);
   }; return (k.mats[p] = m);
 }
-export function makeGun(id, skin) { const m = new THREE.Mesh(gunGeo(id), gunMaterial(id, skin)), D = DEF[id]; m.castShadow = true; m.userData = { id, fore: new THREE.Vector3(...mm(id, ...D.fore)), muzzle: new THREE.Vector3(...mm(id, 0, D.bore)), slack: Math.max(0, Math.min(0.13, (D.back - D.fore[0]) / 1000 - 0.045)) }; return m; }
+export function makeGun(id, skin) { const m = new THREE.Mesh(gunGeo(id), gunMaterial(id, skin)), D = DEF[id]; m.castShadow = true; m.userData = { id, fore: new THREE.Vector3(...mm(id, ...D.fore)), muzzle: new THREE.Vector3(...mm(id, 0, D.bore)), port: PORT[id] && new THREE.Vector3(...mm(id, ...PORT[id])), bolt: new THREE.Vector3(...mm(id, ...BOLT[id])), slack: Math.max(0, Math.min(0.13, (D.back - D.fore[0]) / 1000 - 0.045)) }; return m; }
 /** 0 near, 1 far */
-export function detail(gun, lod) { const g = gunGeo(gun.userData.id, lod); if (gun.geometry !== g) gun.geometry = g; }
+export function detail(gun, lod) { if (gun.userData.mag?.visible) return; const g = gunGeo(gun.userData.id, lod); if (gun.geometry !== g) gun.geometry = g; }
 /** the gun from the side as a picture, for the screen: its own photograph cut out along its shape, a little brighter, with a light edge */
 export function gunIcon(id, w = 150, h = 52) {
   const c = document.createElement('canvas'), W = (c.width = w * 2), H = (c.height = h * 2), g = c.getContext('2d'), { size: [L, T], map } = KIT[id], G = gunGeo(id), P = G.attributes.position, I = G.index, k = Math.min((W - 10) / L, (H - 10) / T), [ax, ay] = DEF[id].at, X = i => W / 2 + (P.getZ(i) * 1000 + ax - L / 2) * k, Y = i => H / 2 - (P.getY(i) * 1000 + ay - T / 2) * k;

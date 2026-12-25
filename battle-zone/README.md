@@ -20,6 +20,7 @@
 - Font: Anek Bangla, SIL Open Font License
 - Bird song (`public/audio/birds.mp3`): real recordings from freesound.org, all CC0; the list is in `samples/birdsong/README.md`
 - Sports car: "Car Concept" by Eric Chadwick, CC BY 4.0, changed; the other four vehicles were made for this game, see `tools/cars/README.md`
+- Gunshots and reloading (`public/audio/g_*.mp3`): recordings from freesound.org, all CC0, mixed with `tools/sounds/guns.py` (the list is in that file)
 - Engine sounds (`public/audio/engine_*.mp3`): real recordings from freesound.org, all CC0
 - Furniture, goods and machines in the houses (`public/models/rooms*`): models from Poly Haven (https://polyhaven.com), CC0 1.0: vintage_day_bed, dining_table, metal_office_desk, plastic_monobloc_chair_01, painted_wooden_chair_02, painted_wooden_cabinet, WoodenTable_01/02/03, steel_frame_shelves_01, wooden_bookshelf_worn, sofa_02, ceiling_fan, Television_01, wall_clock, brass_pot_01, metal_jug, book_encyclopedia_set_01, cardboard_box_01, plastic_jerrycan, long_life_food, cement_bag, old_military_compressor, tool_cart, portable_generator, drill_press_01; made light with `tools/rooms/bake.py`
 - Cover and lobby pictures (`public/ui/cover.webp`, `stage.webp`): rendered for this game from its own people and vehicles and the Mymensingh sample town, with CC0 surfaces and sky from Poly Haven
