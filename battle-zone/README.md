@@ -1,12 +1,19 @@
 # Final Rush
 
-3D ব্যাটল রয়্যাল, ব্রাউজার আর Android এ চলে (এখন: একা বা বট স্কোয়াড নিয়ে)।
+3D ব্যাটল রয়্যাল, ব্রাউজার আর Android এ চলে (একা, বট স্কোয়াড নিয়ে, বা অনলাইনে বন্ধুদের সাথে)।
 
 - `npm install`, তারপর `npm run dev` : চালানো
 - `npm test` : খেলার নিয়ম, চরিত্র, ভাষা ও স্ক্রিন সাজানোর টেস্ট
 - `npm run build && npm run smoke -- laptop` (বা `phone`) : আসল ব্রাউজারে পুরো খেলা টেস্ট (Playwright লাগে)
 - `npm run onefile` : এক ফাইলের অফলাইন গেম, `dist/Final-Rush.html`
 - `KEY_PASS=... npm run apk` : Android অ্যাপ, `dist/Final-Rush.apk` (কী লাগবে দেখো `tools/android/build.sh` এ)
+
+## অনলাইন
+- `server/` : একাউন্ট, বন্ধু আর রুমের সার্ভার (Vercel Functions + Neon Postgres, লগইন Clerk দিয়ে)। Vercel প্রজেক্টের নাম `final-rush-game`; root directory `battle-zone/server`। ঠিকানাটা `package.json` এর `server` এ
+- লাগবে এই environment variable: `DATABASE_URL`, `DATABASE_URL_UNPOOLED` (Neon দেয়), `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` (Clerk দেয়)
+- নিজের কম্পিউটারে: `PG=postgres://... node server/dev.mjs 5600`, তারপর `FR_SERVER=http://127.0.0.1:5600 npm run dev`। এখানে লগইনের পাতাটা শুধু পরীক্ষার
+- টেস্ট: `cd server && PGTEST=postgres://... npm test`; দুই ব্রাউজারে পুরো খেলা: `test/online.mjs`
+- ম্যাচ চলে হোস্টের ফোনে (`src/net/host.js`), বাকিরা দেখে আর নিজের চলাফেরা পাঠায় (`src/net/guest.js`); হোস্ট চলে গেলে আরেকজন হোস্ট হয়
 
 `src/sim` খেলার নিয়ম (গ্রাফিক্স ছাড়া), `src/view` 3D, `src/ui` স্ক্রিন, কন্ট্রোল, ভাষা ও সাউন্ড। `tools/textures.py` টেক্সচার আর `tools/humans.py` চরিত্র বানায়।
 নতুন লেখা যোগ করলে কোডে বাংলায় লেখো, ইংরেজিটা `src/ui/lang.js` এ দাও (টেস্ট বাদ পড়া লেখা ধরে)।
