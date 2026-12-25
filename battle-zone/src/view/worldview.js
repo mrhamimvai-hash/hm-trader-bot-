@@ -165,7 +165,7 @@ function makeGrass(scene, world, mask, tex, quality) {
       const a = bi + i, b = bj + j, x = (a + hash(a, b, 1) - 0.5) * S, z = (b + hash(a, b, 2) - 0.5) * S, dd = Math.hypot(x - i0 * 4, z - j0 * 4); if (dd > R) continue;
       if (world.lines && (world.roadDist(x, z) < 3.3 || world.railDist(x, z) < 2.3 || (world.roadDist(x, z) < 9 && world.floor(x, z, world.height(x, z) + 5) > world.height(x, z) + 0.05))) continue; const bare = mask.at(x, z, 0) * 1.15 + mask.at(x, z, 1) * 1.6 + mask.at(x, z, 2); if (bare + hash(a, b, 3) * 0.55 > 0.78 || inHouse(x, z)) continue;
       const big = mask.at(x, z, 3), s = (0.42 + hash(a, b, 4) * 0.5) * smooth(R, R * 0.6, dd) * (Math.hypot(x - world.field.x, z - world.field.z) < 24 ? 0.45 : 0.75 + big * 0.7); if (s < 0.08) continue;
-      d.position.set(x, world.height(x, z) - 0.02, z); d.rotation.set(0, hash(a, b, 5) * 6.28, 0); d.scale.set(s * 1.8, s, s * 1.8); d.updateMatrix(); m.setMatrixAt(n, d.matrix); const dry = smooth(0.42, 0.72, big); which.setX(n, wild(hash(a, b, 8))); c.setRGB(0.72 + dry * 0.28, 0.7 + dry * 0.05, 0.62); m.setColorAt(n, c); n++;
+      d.position.set(x, world.height(x, z) - 0.02, z); d.rotation.set(0, hash(a, b, 5) * 6.28, 0); d.scale.set(s * 1.8, s, s * 1.8); d.updateMatrix(); m.setMatrixAt(n, d.matrix); const dry = smooth(0.42, 0.72, big); which.setX(n, wild(hash(a, b, 8))); c.setRGB(0.62 + dry * 0.28, 0.58 + dry * 0.05, 0.53); m.setColorAt(n, c); n++;
     }
     m.count = n; m.instanceMatrix.needsUpdate = which.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true;
   } };

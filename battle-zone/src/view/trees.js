@@ -60,7 +60,7 @@ export function bananaPlant() {
 }
 /** a clump of bamboo; its leaves are tex/bamboo */
 export function bambooClump() {
-  const r = rng(21), wood = [], leaf = []; for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = r() * 0.55, x = Math.cos(a) * d, z = Math.sin(a) * d, ox = x * 2.6 + (r() - 0.5), oz = z * 2.6 + (r() - 0.5), h = 5.5 + r() * 2.5; wood.push(limb([[x, -0.6, z], [x * 1.2, h * 0.5, z * 1.2], [x + ox, h, z + oz]], 0.055, 0.02, 5)); for (let k = 0; k < 6; k++) { const t = 0.45 + r() * 0.55, q = put(new THREE.PlaneGeometry(1.5, 1.5), x + ox * t * t + (r() - 0.5) * 0.9, h * t, z + oz * t * t + (r() - 0.5) * 0.9, r() * 6, r() * 6, r() * 6); up(q, 0, 3, 0, 0.3); leaf.push(tint(q)); } } return [merge(wood), merge(leaf)];
+  const r = rng(21), wood = [], leaf = []; for (let i = 0; i < 11; i++) { const a = r() * 6.28, d = r() * 0.55, x = Math.cos(a) * d, z = Math.sin(a) * d, ox = x * 4.4 + (r() - 0.5) * 1.6, oz = z * 4.4 + (r() - 0.5) * 1.6, h = 5.5 + r() * 2.8; wood.push(limb([[x, -0.6, z], [x * 1.2, h * 0.5, z * 1.2], [x + ox, h, z + oz]], 0.055, 0.02, 5)); for (let k = 0; k < 7; k++) { const t = 0.38 + r() * 0.62, q = put(new THREE.PlaneGeometry(1.5, 1.5), x + ox * t * t + (r() - 0.5) * 1.5, h * t, z + oz * t * t + (r() - 0.5) * 1.5, r() * 6, r() * 6, r() * 6); up(q, 0, 3, 0, 0.3); leaf.push(tint(q)); } } return [merge(wood), merge(leaf)];
 }
 /** three pictures of a bush through one another: 4 round, 5 a trimmed hedge, 6 hibiscus, 7 bougainvillea */
 export function bush(k, w = 1.25, h = 1.15) { return merge([0, 1, 2].map(i => { const a = (i * Math.PI) / 3 + 0.2, g = cell(new THREE.PlaneGeometry(w, h).translate(0, h / 2 - 0.05, 0).rotateY(a), 'plants', k); return tint(up(g, 0, h * 0.1, 0, 0.5)); })); }
