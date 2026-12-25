@@ -7,7 +7,7 @@ from multiprocessing import Pool
 from shapely import wkb, STRtree
 from shapely.geometry import Polygon, LineString, Point, shape, box as rect
 from shapely.ops import substring, split, unary_union
-LON, LAT = 90.405, 24.755; KX, KZ = math.cos(math.radians(LAT)) * 111319.5, 110750; CHUNK, CELL = 128, 1024
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); LON, LAT = 90.405, 24.755; KX, KZ = math.cos(math.radians(LAT)) * 111319.5, 110750; CHUNK, CELL = 128, 1024
 T0 = time.time(); say = lambda *a: print(round(time.time() - T0), 's', *a, flush=True)
 flat = lambda g: shapely.transform(g, lambda c: np.column_stack(((c[:, 0] - LON) * KX, -(c[:, 1] - LAT) * KZ))); geoms = lambda g: list(getattr(g, 'geoms', [g])); name = lambda d: (d.get('names') or {}).get('primary'); bangla = lambda d: dict((d.get('names') or {}).get('common') or []).get('bn')
 STATION = (560, 165)   # the junction itself has no name in the data
@@ -159,8 +159,9 @@ def main(IN, NAMES, OUT):
     names = []
     for n, bn, k, px, pz in sorted(named, key=lambda q: (q[2], q[0])):
         if not any(math.hypot(px - o[3], pz - o[4]) < (700 if o[2] == k else 250) and (o[0].lower()[:5] == n.lower()[:5] or math.hypot(px - o[3], pz - o[4]) < 120) for o in names): names.append([n, bn, k, round(px), round(pz)])
-    here = os.path.dirname(os.path.abspath(__file__)); BN = json.load(open(here + '/names_bn.json')); names = [[n, bn if bn and not bn.isascii() else BN.get(n, bn), k, x, z] for n, bn, k, x, z in names]
+    from bangla import villages, latin; here = os.path.dirname(os.path.abspath(__file__)); BN = json.load(open(here + '/names_bn.json')); names = [[n, bn if bn and not bn.isascii() else BN.get(n, bn), k, x, z] for n, bn, k, x, z in names]; names = [[latin(n) if not n.isascii() else n, bn or n, k, x, z] for n, bn, k, x, z in names]
     for n, bn, lon, lat in json.load(open(here + '/unions.json')): names.append([n, bn, 2, round((lon - LON) * KX), round(-(lat - LAT) * KZ)])
+    names = villages(names, [[n, *q] for n, *q in json.load(open(here + '/villages_bn.json')) + json.load(open(here + '/villages.json'))], lambda lon, lat: ((lon - LON) * KX, -(lat - LAT) * KZ))
     pts = lambda g, s: [[round(v) for c in q.simplify(s).exterior.coords[:-1] for v in c] for q in geoms(g)]
     road_names = sorted({l['n'] for l in lines if l['n']}); ix = {n: i for i, n in enumerate(road_names)}
     js = dict(box=[X0, Z0, X1, Z1], count=len(x), houses=inside, names=road_names, kinds=ORDER, lines=[[ORDER.index(l['k']), ix.get(l['n'], -1), int(l['up']), path(np.asarray(l['g'].coords) * 2.5)] for l in lines], water=water, canals=canals, land=land, marks=marks, places=names, upazilas=[[bn, en, pts(g, 60)[0]] for bn, en, g in upa], border=pts(D, 25)[0])
