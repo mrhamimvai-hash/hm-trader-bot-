@@ -56,12 +56,12 @@ function terrain(scene, world, mask, tex, paint) {
         vec3 g1 = texture2D(map, q / 3.1).rgb, g2 = texture2D(map, q.yx / 13.7).rgb, gr = g1 * (g2 / vec3(.10, .13, .035)) * .62; gr = mix(gr, g1, .4) * 1.5;
         gr = mix(gr, gr * vec3(1.75, 1.35, .95), smoothstep(.42, .72, k.a) * .7);
         vec3 di = texture2D(tD, q / 3.7).rgb * (.65 + .7 * texture2D(tD, q.yx / 17.).g * 3.2), sa = texture2D(tS, q / 4.3).rgb * (.7 + .5 * texture2D(tS, q / 19.).g), ro = texture2D(tR, vec2(q.x + q.y, vP.y * 1.4) / 5.).rgb;
-        float bl = dot(g1, vec3(3.2)); float kd = smoothstep(.25, .75, k.r + (bl - .45) * -.28), wet = smoothstep(.7, 1., k.r) * smoothstep(.10, .045, texture2D(tD, q / 9.).g);
+        float bl = dot(g1, vec3(3.2)); float kd = smoothstep(.25, .75, k.r + (bl - .45) * -.28), wet = smoothstep(.7, 1., k.r) * smoothstep(.45, .3, texture2D(tS, q / 47.).g * 1.25) * .6;
         vec3 col = mix(gr, di, kd); col = mix(col, ro, k.b); col = mix(col, sa, k.g); col *= mix(1., .52, smoothstep(.5, .02, vP.y)); col *= 1. - wet * .45;
         ${paint ? PAVE : ''} wetK = max(wet, smoothstep(.45, .1, vP.y));
         diffuseColor.rgb = col;`)
       .replace('#include <normal_fragment_maps>', 'vec3 n0 = normal;\n#include <normal_fragment_maps>\nnormal = normalize(mix(normal, n0, flatK));')
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .55, wetK);');
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, .72, wetK * (1. - flatK));');
   };
   const add = g => { const m = new THREE.Mesh(g, mat); m.receiveShadow = true; scene.add(m); }, { half, cell, n } = world, S = 25;
   if (!paint) return add(patch(world, -half, -half, n, cell, world.height));
@@ -104,7 +104,7 @@ function buildings(scene, world, tex, quality) {
       for (const q of [-1, 1]) { const w = at(cyl(0.07, 0.08, 2.9, 8, 0x9c7a50), h, q * (hx + 0.4), 1.4, hz + 0.45); parts.planks.push(w); } // veranda posts
     }
   }
-  const mats = { tin: std({ map: tex.tin, metalness: 0.35, roughness: 0.55, side: THREE.DoubleSide }), roof: std({ map: tex.tin, metalness: 0.4, roughness: 0.5 }), plaster: std({ map: tex.plaster, normalMap: tex.n_rough, normalScale: new THREE.Vector2(0.25, 0.25) }), brick: std({ map: tex.brick, normalMap: tex.n_rough, normalScale: new THREE.Vector2(0.5, 0.5) }), planks: std({ map: tex.planks }), concrete: std({ map: tex.concrete, normalMap: tex.n_ground, normalScale: new THREE.Vector2(0.3, 0.3) }) };
+  const mats = { tin: std({ map: tex.tin, normalMap: tex.n_tin, metalness: 0.3, roughness: 0.55, side: THREE.DoubleSide }), roof: std({ map: tex.tin, normalMap: tex.n_tin, metalness: 0.35, roughness: 0.5 }), plaster: std({ map: tex.plaster, normalMap: tex.n_plaster }), brick: std({ map: tex.brick, normalMap: tex.n_brick }), planks: std({ map: tex.planks, normalMap: tex.n_planks }), concrete: std({ map: tex.concrete, normalMap: tex.n_wall }) };
   for (const k in parts) blocks(scene, parts[k], mats[k], parts[k].cut ? 100 : 1e4);
 }
 

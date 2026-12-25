@@ -4,7 +4,7 @@ import { readCars } from './cars.js';
 import { readHuman, readRig, humanMaterial } from './humans.js';
 
 const COLOR = ['grass', 'dirt', 'sand', 'rock', 'bark', 'tin', 'brick', 'plaster', 'concrete', 'planks', 'hay', 'leaves', 'bamboo', 'palm', 'tuft'];
-const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth'];
+const NORMAL = ['n_ground', 'n_rock', 'n_bark', 'n_rough', 'n_cloth', 'n_wall', 'n_brick', 'n_planks', 'n_tin', 'n_plaster'];
 /** the one-file build (tools/onefile.mjs) carries its files inside the page */
 export const file = p => window.__FILES?.[p] || import.meta.env.BASE_URL + p;
 
@@ -20,7 +20,7 @@ export async function loadAssets(onProgress) {
   const tl = new THREE.TextureLoader();
   await Promise.all([
     ...[...COLOR, ...NORMAL].map(async n => {
-      const t = await tl.loadAsync(file(`tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; if (!n.startsWith('n_')) t.colorSpace = THREE.SRGBColorSpace;
+      const t = await tl.loadAsync(file(`tex/${n}.webp`)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 6; t.name = n; if (!n.startsWith('n_')) t.colorSpace = THREE.SRGBColorSpace;
       if (['leaves', 'bamboo', 'palm', 'tuft'].includes(n)) t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
       tex[n] = t; tick();
     }),

@@ -107,7 +107,7 @@ export class Gait {
     // ---- chest and head
     this.chestGoal = wrap(p.yaw - (still === 'Idle_Neutral' ? 0 : 0.3)); if (this.fight > 0.01) { const t = clamp(wrap(this.chestGoal - this.chestYaw()), -1.5, 1.5) * this.fight; for (const [n, q] of [['Abdomen', 0.3], ['Torso', 0.35], ['Chest', 0.35]]) spin(b[n], Q1.setFromAxisAngle(UP, t * q), n === 'Chest' ? 4 : 1); const tip = (p.pitch || 0) * 0.45 * this.fight; if (Math.abs(tip) > 0.01) spin(b.Chest, Q1.setFromAxisAngle(T1.set(Math.cos(p.yaw), 0, -Math.sin(p.yaw)), tip), 3); }
     const chest = this.chestYaw(), see = clamp(wrap(p.yaw - chest), -1.1, 1.1), nod = wrap(chest + see * (fight ? 1 : 0.6) - this.yawOf('Head')) * 0.8; this.look += (nod - this.look) * ease(12, dt); spin(b.Neck, Q1.setFromAxisAngle(UP, this.look * 0.4), 1); spin(b.Head, Q1.setFromAxisAngle(UP, this.look * 0.6));
-    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos, dt);
+    if (p.lie > 0 || this.prone > 0) this.lie(p, pos, arms, speed, dt, ground); else this.legs(p, pos, near, ground, moving, dt); this.free += ((arms && !(p.lie > 0) ? 1 : 0) - this.free) * ease(16, dt); if (this.free > 0.02) this.arms(pos, dt);
   }
 
   legs(p, pos, near, ground, moving, dt) {
@@ -186,7 +186,7 @@ export class Gait {
   }
 
   /** down on the belly: the hands go to the ground first, the legs stretch out behind, and the same way back */
-  lie(p, pos, arms, speed, dt) {
+  lie(p, pos, arms, speed, dt, ground) {
     const b = this.b, r = this.root, raw = clamp(p.lie ?? 0, 0, 1), k = smooth(raw); this.prone = raw; this.crouch = 1; this.move = Math.min(this.move, 1 - k); const yaw = p.lay ?? p.yaw; this.hip = wrap(this.hip + wrap(yaw - this.hip) * Math.min(1, raw * 2)); if (raw === 0) return this.legs(p, pos, false, null, false, dt);
     const F = V().set(-Math.sin(this.hip), 0, -Math.cos(this.hip)), R = V().set(-F.z, 0, F.x); this.crawlT = (this.crawlT || 0) + speed * dt * 5.2; const go = Math.min(1, speed) * k, wave = Math.sin(this.crawlT);
     r.position.set(pos.x, pos.y, pos.z); r.rotation.set(k * 78 * DEG, this.hip + Math.PI, wave * 0.05 * go); r.updateMatrixWorld(true);
@@ -194,11 +194,14 @@ export class Gait {
     const hip = V().copy(pos).addScaledVector(F, -0.3 * k).addScaledVector(R, wave * 0.03 * go); hip.y = pos.y + 0.48 + (0.155 - 0.48) * k + Math.sin(Math.PI * raw) * 0.09; b.Body.position.copy(b.Body.parent.worldToLocal(hip)); refresh(b.Body, 9);
     if (k > 0.05) { spin(b.Abdomen, Q1.setFromAxisAngle(R, 9 * DEG * k), 6); spin(b.Chest, Q1.setFromAxisAngle(R, 12 * DEG * k), 4); const see = clamp(wrap(p.yaw - this.hip), -1.1, 1.1); spin(b.Neck, Q1.setFromAxisAngle(R, 26 * DEG * k), 2); spin(b.Head, Q1.setFromAxisAngle(R, 30 * DEG * k), 1); if (Math.abs(see) > 0.02) { spin(b.Neck, Q1.setFromAxisAngle(UP, see * 0.4 * k), 2); spin(b.Head, Q1.setFromAxisAngle(UP, see * 0.5 * k), 1); } }
     for (const [s, q] of [['L', -1], ['R', 1]]) {
-      const foot = b['Foot' + s], pull = Math.max(0, wave * q) * go, z0 = s === 'L' ? 0.2 : -0.25, at = V().copy(pos).addScaledVector(F, z0 + (-1.13 + pull * 0.3 - z0) * k).addScaledVector(R, q * (0.13 + (0.11 + pull * 0.16) * k)); at.y = pos.y + 0.09 + Math.sin(Math.PI * raw) * 0.1;
-      const pole = V().copy(F).multiplyScalar(1 - k * 0.8).addScaledVector(R, q * (0.1 + 0.5 * k + pull)).addScaledVector(UP, -0.7 * k); reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, pole.normalize());
-      const toe = V().setFromMatrixPosition(b['PT' + s].matrixWorld).sub(T1.setFromMatrixPosition(foot.matrixWorld)).normalize(), want = V().copy(F).multiplyScalar(1 - k * 1.55).addScaledVector(R, q * (0.12 + 0.8 * k)).addScaledVector(UP, -0.35 + k * 0.17).normalize(); spin(foot, new THREE.Quaternion().setFromUnitVectors(toe, want), 1);
+      const foot = b['Foot' + s], pull = Math.max(0, wave * q) * go, z0 = s === 'L' ? 0.2 : -0.25, h0 = A.setFromMatrixPosition(b['UpperLeg' + s].matrixWorld), kn = B.setFromMatrixPosition(b['LowerLeg' + s].matrixWorld), leg = h0.distanceTo(kn) + kn.distanceTo(C.setFromMatrixPosition(foot.matrixWorld)), back = (h0.x - pos.x) * F.x + (h0.z - pos.z) * F.z - leg * 0.997, at = V().copy(pos).addScaledVector(F, z0 + (back + pull * 0.3 - z0) * k).addScaledVector(R, q * (0.13 + (0.04 + pull * 0.2) * k)); at.y = pos.y + 0.09 + 0.025 * k + Math.sin(Math.PI * raw) * 0.1;
+      const pole = V().copy(F).multiplyScalar(1 - k * 0.8).addScaledVector(R, q * (0.1 + 0.1 * k + pull * 1.4)).addScaledVector(UP, -1.1 * k); reach(b['UpperLeg' + s], b['LowerLeg' + s], foot, at, pole.normalize());
+      const n = this.flat[s], turn = new THREE.Quaternion().setFromAxisAngle(UP, this.hip + Math.PI - n.yaw - q * 0.1).multiply(n.q).premultiply(Q1.setFromAxisAngle(R, -(168 * DEG + n.tip - pull * 0.9) * k)).premultiply(Q1.setFromAxisAngle(UP, q * 0.24 * k)); foot.quaternion.copy(b['LowerLeg' + s].getWorldQuaternion(Q2).invert().multiply(turn)); refresh(foot, 1); // on the instep: toes back and down, the sole to the sky
       if (!arms) continue; const sh = V().setFromMatrixPosition(b['UpperArm' + s].matrixWorld), pull2 = -wave * q * go * 0.16, hold = V().copy(sh).addScaledVector(F, 0.36 + pull2).addScaledVector(R, -q * 0.1); hold.y = pos.y + 0.06 + Math.max(0, -wave * q) * go * 0.05; const dive = V().copy(sh).addScaledVector(F, 0.3).addScaledVector(UP, -0.45); if (dive.y < pos.y + 0.06) dive.y = pos.y + 0.06; const to = dive.lerp(hold, k); reach(b['UpperArm' + s], b['LowerArm' + s], b['Wrist' + s], to, V().copy(R).multiplyScalar(q * 0.8).addScaledVector(UP, -0.7).addScaledVector(F, -0.2).normalize()); hand(b, s, V().copy(F).addScaledVector(R, -q * 0.5).addScaledVector(UP, -0.1).normalize(), V().copy(R).multiplyScalar(-q), k);
     }
+    // the whole body lies along the slope under it
+    let up = 0, side = 0, high = 0; if (ground) { const g = (f, l) => ground(pos.x + F.x * f + R.x * l, pos.z + F.z * f + R.z * l, pos.y + 0.3); const a = g(0.5, 0), z = g(-0.9, 0); up = clamp(Math.atan2(a - z, 1.4), -0.6, 0.6); high = clamp((a * 0.9 + z * 0.5) / 1.4 - pos.y, -0.15, 0.15); side = clamp(Math.atan2(g(-0.2, 0.3) - g(-0.2, -0.3), 0.6), -0.5, 0.5); }
+    const tilt = (this.tip ||= { up, side, high }), e = ease(10, dt); if (raw < 0.1) { tilt.up = up; tilt.side = side; tilt.high = high; } tilt.high += (high - tilt.high) * e; tilt.up += (up - tilt.up) * e; tilt.side += (side - tilt.side) * e; if (Math.abs(tilt.up) + Math.abs(tilt.side) + Math.abs(tilt.high) > 0.004) { r.position.y += tilt.high * k; r.quaternion.premultiply(Q1.setFromAxisAngle(R, tilt.up * k)).premultiply(Q1.setFromAxisAngle(F, -tilt.side * k)); r.updateMatrixWorld(true); }
   }
 }
 /** turn a hand so that its fingers point along `dir` and the side of the index finger towards `side` */

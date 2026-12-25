@@ -20,7 +20,7 @@ export function softFoliage(mat, sway) {
   const u = { time: { value: 0 } };
   mat.onBeforeCompile = s => {
     s.uniforms.time = u.time;
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .10;');
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\nmaterial.specularColor *= .3; material.specularColorBlended *= .3; material.specularF90 = .12;').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * .10;');
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float time;').replace('#include <begin_vertex>', `#include <begin_vertex>
       #ifdef USE_INSTANCING
       { float ph = instanceMatrix[3].x * .7 + instanceMatrix[3].z * .9; float a = ${sway}; transformed.x += (sin(time * 1.7 + ph + position.y) + sin(time * 4.1 + ph * 2. + position.x * 2.) * .35) * a; transformed.z += cos(time * 1.3 + ph + position.x) * a * .7; }
