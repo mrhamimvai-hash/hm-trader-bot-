@@ -25,7 +25,9 @@ if (!['city', 'village'].includes(save.map)) save.map = 'city'; if (!CHARS[save.
 let renderer, scene, camera, composer, sun, view, actors, fx, rooms, hud, controls, assets, world, quality, match = null, mode = 'squad', cars, life = null, watchYaw = null, state = 'load', marker = null, time = 0, acc = 0, last = 0, shake = 0, board, stage, still, eyeY = null, stepT = {}, endT = 0, built = null, ratio = 1, fine = 3, slow = 0, deadCam = 0, song;
 
 // ---------------------------------------------------------------- friends and accounts
-const net = new Online({ url: __SERVER__, version: __VERSION__, save, keep, card: () => ({ char: save.char, skin: save.p.skin, rp: save.p.rp, xp: save.p.xp }), profile: () => ({ p: save.p, char: save.char, matches: save.matches, wins: save.wins, kills: save.kills }), on: heard });
+/** phones play together when this is the same: change it when the rules of a match or its messages change, not with every version */
+const RULES = '0.12.1';
+const net = new Online({ url: __SERVER__, version: RULES, save, keep, card: () => ({ char: save.char, skin: save.p.skin, rp: save.p.rp, xp: save.p.xp }), profile: () => ({ p: save.p, char: save.char, matches: save.matches, wins: save.wins, kills: save.kills }), on: heard });
 let party = null, inside = false, pals, going = 0, lastGame = { n: 0, dead: false }; const roomPlays = () => net.room?.state === 'play';
 function heard(what, data) {
   if (what === 'frame') return party?.frame(data); if (what === 'room') party?.take(data); if (what === 'call' && state !== 'play') pals?.ring(data);

@@ -2,7 +2,7 @@ import { WEAPONS } from '../sim/config.js';
 /** What goes over the line between the phones of one match. One phone (the host) works the match out; it sends the others what has changed since its last message.
  *  On the line everybody has his number from the list of the room; in his own phone each one is number 0, see `createMatch({ me })`. */
 const r = (v, k) => (typeof v === 'number' ? Math.round(v * k) / k : v ?? null);
-const gun = g => (g ? [g.id, g.mag, g.reserve].join() : null), ungun = s => { if (!s) return null; const [id, mag, reserve] = String(s).split(','); if (!Object.hasOwn(WEAPONS, id)) return null; return { id, mag: +mag, reserve: +reserve }; };
+const gun = g => (g ? [g.id, g.mag, g.reserve].join() : null), ungun = s => { if (!s) return null; const [id, mag, reserve] = String(s).split(','); if (!Object.prototype.hasOwnProperty.call(WEAPONS, id)) return null; return { id, mag: +mag, reserve: +reserve }; };
 /** [name, how fine]; `time` fields are moments of the host's clock */
 const N = (k, ...names) => names.map(n => [n, k]);
 export const PLAYER = [...N(1000, 'x', 'y', 'z', 'yaw', 'pitch', 'face', 'lay'), ...N(100, 'vx', 'vy', 'vz', 'lie'), ...N(10, 'hp', 'armor', 'dealt'), ...N(1, 'state', 'alive', 'down', 'crouch', 'prone', 'ads', 'grounded', 'swim', 'cur', 'last', 'medkits', 'walls', 'kills', 'place', 'inZone', 'downW', 'g0', 'g1'), ...N(1000, 'reloadT', 'reloadN', 'healT', 'helpT', 'lastShot', 'lastHit', 'landT', 'wallT'), ...N(1, 'helpId', 'hitBy', 'downBy', 'climb'), ...N(1000, 'skillT', 'skillCd', 'fireCd', 'heat', 'trigger')];

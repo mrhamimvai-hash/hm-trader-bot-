@@ -24,7 +24,7 @@ export class Host {
   }
   /** he shoots at what he sees, and that is a moment ago: put the others back there for this shot */
   back(p, rt, shoot) {
-    const old = this.past.findLast(s => s.t <= rt) || this.past[0]; if (!old || !(rt > 0)) return shoot(); const was = []; for (const q of this.m.players) { if (q === p || !q.alive || q.state !== 'ground') continue; const a = old.at[q.id]; if (Math.hypot(a[0] - q.x, a[2] - q.z) > 9) continue; was.push([q, q.x, q.y, q.z, a]); [q.x, q.y, q.z] = a; }
+    const old = [...this.past].reverse().find(s => s.t <= rt) || this.past[0]; if (!old || !(rt > 0)) return shoot(); const was = []; for (const q of this.m.players) { if (q === p || !q.alive || q.state !== 'ground') continue; const a = old.at[q.id]; if (Math.hypot(a[0] - q.x, a[2] - q.z) > 9) continue; was.push([q, q.x, q.y, q.z, a]); [q.x, q.y, q.z] = a; }
     shoot(); for (const [q, x, y, z, a] of was) if (q.x === a[0] && q.z === a[2]) { q.x = x; q.y = y; q.z = z; }
   }
   after() {

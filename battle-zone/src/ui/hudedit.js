@@ -10,7 +10,7 @@ export function applyLayout(l) {
 }
 /** the editing screen: drag a part, change its size and strength, then save */
 export function openEditor(saved, done) {
-  const $ = s => document.querySelector(s), hud = $('#hud'), bar = $('#editbar'), size = $('#esize'), fade = $('#efade'); let l = structuredClone(saved), on = null, drag = null;
+  const $ = s => document.querySelector(s), hud = $('#hud'), bar = $('#editbar'), size = $('#esize'), fade = $('#efade'); let l = JSON.parse(JSON.stringify(saved ?? null)), on = null, drag = null;
   const was = hud.hidden, lobby = $('#lobby').hidden; hud.hidden = bar.hidden = false; $('#lobby').hidden = true; document.body.classList.add('editing'); hud.classList.remove('air', 'scoped', 'incar', 'driver', 'out'); applyLayout(l);
   const now = id => { if (l[id]) return l[id]; const r = document.getElementById(id).getBoundingClientRect(); return { x: (r.left + r.width / 2) / innerWidth, y: (r.top + r.height / 2) / innerHeight, s: 1, o: 1 }; };
   const pick = id => { on = id; for (const p of PARTS) document.getElementById(p)?.classList.toggle('picked', p === id); size.disabled = fade.disabled = !id; if (id) { const v = now(id); size.value = v.s; fade.value = v.o; } $('#ehelp').textContent = id ? t('টেনে সরাও, এখান থেকে মাপ বদলাও') : t('যেটা বদলাতে চাও, সেটায় চাপ দাও'); };

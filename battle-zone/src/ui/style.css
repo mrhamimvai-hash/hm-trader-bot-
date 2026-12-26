@@ -138,3 +138,5 @@ body.editcar :is(#b-exit, .pedal) { display: grid; } body.editcar :is(#base, #gu
 #tside { position: absolute; right: calc(12px + var(--sr)); top: 8px; display: grid; gap: 10px; justify-items: end; } #tside button:not(.x) { width: 46px; height: 46px; border-radius: 6px; background: rgba(12, 18, 12, .82); font-size: 26px; font-weight: 800; line-height: 1; } #tside .x { position: static; } #tme svg { width: 26px; height: 26px; fill: #35c5ff; }
 #tgo { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); } #tgo:disabled { opacity: .45; }
 @media (max-height: 460px) { #b-call { top: 128px; } #where b { font-size: 16px; } #where i { font-size: 12px; } }
+
+.bad small { display: block; margin-top: 5px; font-size: 11px; opacity: .75; user-select: text; -webkit-user-select: text; }

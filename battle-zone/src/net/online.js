@@ -8,12 +8,13 @@ const RENEW = 240e3, PING = 4000, DEAD = 11000;
 /** `save`: { acc, ... } as kept on this phone; `card()`: what others see of me; `profile()`: what is stored for me;
  *  `on(what, data)` hears: people, room, call, line, account, frame */
 export class Online {
-  constructor({ url, version, save, keep, card, profile, on, renew = RENEW }) { Object.assign(this, { url, version, save, keep, card, profile, on, renew }); this.up = null; this.ways = []; this.friends = []; this.asks = []; this.sent = []; this.room = null; this.ws = null; this.tries = 0; this.lag = 0; }
+  constructor({ url, version, save, keep, card, profile, on, renew = RENEW }) { Object.assign(this, { url, version, save, keep, card, profile, on, renew }); this.up = null; this.fault = ''; this.ways = []; this.friends = []; this.asks = []; this.sent = []; this.room = null; this.ws = null; this.tries = 0; this.lag = 0; }
   get id() { return this.save.acc?.id; }
   get boss() { return !!this.room && this.room.host === this.id; }
   async post(a, b = {}) {
-    let r; try { r = await fetch(`${this.url}/api/server`, { method: 'POST', body: JSON.stringify({ a, ...b }), signal: AbortSignal.timeout(25000) /* the server may have to wake up first */ }); r = { code: r.status, ...(await r.json()) }; } catch { this.set(false); throw new No('net'); }
-    this.set(true); if (r.no) throw new No(r.no); return r;
+    let r; const ask = async () => { const stop = new AbortController(), slow = setTimeout(() => stop.abort(), 25000); /* the server may have to wake up first; AbortSignal.timeout is missing in the browser inside older phones */ try { const q = await fetch(`${this.url}/api/server`, { method: 'POST', body: JSON.stringify({ a, ...b }), signal: stop.signal }), text = await q.text(); try { return { code: q.status, ...JSON.parse(text) }; } catch { throw new Error(`HTTP ${q.status}`); } } catch (e) { throw stop.signal.aborted ? new Error('25s') : e; } finally { clearTimeout(slow); } };
+    try { try { r = await ask(); } catch (e) { if (!(e instanceof TypeError)) throw e; await new Promise(f => setTimeout(f, 700)); r = await ask(); } } catch (e) { this.fault = String(e?.message || e).slice(0, 80); this.set(false); throw new No('net'); }
+    this.fault = ''; this.set(true); if (r.no) throw new No(r.no); return r;
   }
   set(up) { if (this.up !== up) { this.up = up; this.on('people'); } }
   /** ask as the person of this phone; a guest who is not known to the server yet is made known first */
@@ -43,7 +44,7 @@ export class Online {
 
   // ---- friends
   /** say that I am here, now and again; `idle()` is true while the page is out of sight */
-  start(idle, busy) { const go = async () => { clearTimeout(this.timer); if (!idle() && this.save.acc) await this.beat().catch(() => {}); const some = this.friends.length + this.asks.length + this.sent.length; this.timer = setTimeout(go, busy() || !some ? 30e3 : 9e3); }; this.go = go; go(); }
+  start(idle, busy) { const go = async () => { clearTimeout(this.timer); if (!idle() && this.save.acc) await this.beat().catch(() => {}); const some = this.friends.length + this.asks.length + this.sent.length; this.timer = setTimeout(go, this.up === false ? 6e3 : busy() || !some ? 30e3 : 9e3); }; this.go = go; go(); }
   async beat() { const r = await this.api('beat'); Object.assign(this, { friends: r.friends, asks: r.asks, sent: r.sent }); this.on('people'); for (const c of r.calls) this.on('call', c); if (r.room && !this.room && !this.ws && !this.busy) this.connect(); return r; }
   async ask(id) { const r = await this.api('ask', { id }); this.beat().catch(() => {}); return r; }
   async drop(id) { await this.api('drop', { id }); await this.beat().catch(() => {}); }

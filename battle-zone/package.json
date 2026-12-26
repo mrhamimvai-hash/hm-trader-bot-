@@ -1,7 +1,7 @@
 {
   "name": "final-rush",
   "private": true,
-  "version": "0.12.1",
+  "version": "0.12.2",
   "server": "https://final-rush-game.vercel.app",
   "type": "module",
   "scripts": {

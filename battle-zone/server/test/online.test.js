@@ -12,6 +12,12 @@ test('a guest is made known by himself, friends meet by number, and one calls th
   await a.net.call(b.net.id); assert.equal(a.net.room.people.length, 1); await b.net.beat(); assert.equal(b.calls[0].name, 'রহিম'); await b.net.join(b.calls[0].room); await wait(() => a.net.room.people.length === 2); assert.ok(a.net.boss && !b.net.boss); await assert.rejects(b.net.join('ZZZZZ'), { why: 'noroom' }); assert.ok(b.net.room, 'a wrong code does not throw me out');
   await b.net.quit(); assert.equal(b.net.room, null); await wait(() => a.net.room.people.length === 1); const far = new Online({ url: 'http://127.0.0.1:9', save: a.save, keep() {}, card: () => ({}), on() {} }); await assert.rejects(far.beat(), { why: 'net' }); assert.equal(far.up, false);
 });
+test('a phone with an old browser inside gets through, and so does one whose first try is lost; a failure says why', async () => {
+  const old = AbortSignal.timeout, real = globalThis.fetch; try {
+    AbortSignal.timeout = undefined; const a = phone('পুরনো'); await a.net.ensure(); assert.ok(a.save.acc.token); let n = 0; globalThis.fetch = (...x) => (n++ ? real(...x) : Promise.reject(new TypeError('Failed to fetch'))); assert.ok((await a.net.beat()).friends); assert.equal(n, 2); assert.equal(a.net.up, true); assert.equal(a.net.fault, '');
+    globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch')); await assert.rejects(a.net.beat(), e => e.why === 'net'); assert.equal(a.net.up, false); assert.match(a.net.fault, /Failed to fetch/); globalThis.fetch = async () => new Response('<html>blocked</html>', { status: 403 }); await assert.rejects(a.net.beat(), e => e.why === 'net'); assert.match(a.net.fault, /403/);
+  } finally { AbortSignal.timeout = old; globalThis.fetch = real; }
+});
 test('the code of an account opens it on a new phone', async () => {
   const a = phone('মিনা'); await a.net.ensure(); const key = await a.net.key(); assert.equal(a.save.acc.code, key); assert.equal(await a.net.key(), key, 'the same one is shown again'); const b = phone('নতুন', 1); b.save.acc = null; await assert.rejects(b.net.bring('ZZZZ-ZZZZ'), e => e.why === 'key'); const r = await b.net.bring(key.toLowerCase()); assert.equal(r.known, true); assert.equal(b.net.id, a.net.id); assert.equal(b.save.acc.name, 'মিনা'); assert.equal(b.save.acc.code, key); assert.deepEqual(b.save.acc.ways, []);
 });
