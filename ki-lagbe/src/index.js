@@ -135,6 +135,23 @@ async function riderSpot(c) {
 const SPOT_FRESH = 10 * 60000;
 const kmBetween = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.round(Math.hypot(x, y) * 63710) / 10; };
 
+// ---------- উপহার: প্রতি N টা ডেলিভারি শেষ হলে একবার ডেলিভারি ফ্রি ----------
+// নম্বর যাচাই হয় না, তাই শুধু নম্বর দিয়ে হিসাব দেখাই না: ওই নম্বরের পৌঁছানো অর্ডারের গোপন টোকেনও লাগে
+const DONE_SQL = `(SELECT count(*) FROM orders WHERE phone=?1 AND status='delivered')`;
+const USED_SQL = `(SELECT count(*) FROM free_rides f JOIN orders o ON o.id=f.order_id WHERE f.phone=?1 AND o.status<>'cancelled')`;
+async function loyalty(db, phone, tokens, every) {
+  const list = (Array.isArray(tokens) ? tokens : []).filter(t => typeof t === 'string').slice(0, 10);
+  if (!every || !phone || !list.length) return null;
+  const mine = await db.prepare(`SELECT token FROM orders WHERE phone=? AND status='delivered' AND token IN (${list.map(() => '?').join()}) LIMIT 1`).bind(phone, ...list).first();
+  if (!mine) return null;
+  const { done, used } = await db.prepare(`SELECT ${DONE_SQL} done, ${USED_SQL} used`).bind(phone).first();
+  return { token: mine.token, every, step: done % every, free: Math.max(0, Math.floor(done / every) - used) };
+}
+async function myLoyalty(c) {
+  const b = await body(c);
+  return { loyal: await loyalty(c.db, normPhone(b.phone), b.tokens, (await getRules(c.db)).loyalEvery) };
+}
+
 async function placeOrder(c) {
   const b = await body(c), db = c.db, r = await getRules(db);
   if (!r.open) throw new HttpError(409, 'দোকান এখন বন্ধ, একটু পরে দেখুন');
@@ -171,7 +188,8 @@ async function placeOrder(c) {
   });
   for (const e of extra) lines.push({ product_id: null, name: text(e, 100, 'জিনিসের নাম'), unit: '', qty: 1, price: null, cost: null, weight: 0 });
 
-  const q = quote(lines, zone, slot.slot === 'urgent', r);
+  const gift = b.gift ? await loyalty(db, phone, [b.gift], r.loyalEvery) : null;
+  const q = quote(lines, zone, slot.slot === 'urgent', r, gift?.free > 0);
   if (q.belowMin) bad(`কমপক্ষে ৳${r.minOrder} টাকার বাজার লাগবে`);
   if (b.total !== q.total) throw new HttpError(409, `দাম বদলেছে, এখন মোট ৳${q.total}। দেখে আবার অর্ডার দিন`, { reload: true });
 
@@ -180,14 +198,15 @@ async function placeOrder(c) {
 
   const token = randomToken();
   const code = randomFrom('0123456789', 4);
-  // অর্ডার আর তার জিনিস একসাথে ঢোকে, অর্ধেক অর্ডার থাকে না
+  // অর্ডার আর তার জিনিস একসাথে ঢোকে, অর্ধেক অর্ডার থাকে না। একই উপহার দুই অর্ডারে লাগলে CHECK পুরোটা আটকায়
   await db.batch([
     db.prepare(`INSERT INTO orders(token,created_at,name,phone,area,address,zone_charge,zone_urgent,slot_date,slot,payer_name,payer_phone,pay_method,trx,note,subtotal,delivery,heavy,total,asked,code) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(token, Date.now(), name, phone, `${zone.village}, ${zone.para}`, address, zone.charge, zone.urgent, slot.date, slot.slot, payerName, payerPhone, pay, trx, note, q.subtotal, q.delivery, q.heavy, q.total, q.total, code),
     ...lines.map(l => db.prepare(`INSERT INTO items(order_id,product_id,name,unit,qty,price,cost,weight) VALUES((SELECT id FROM orders WHERE token=?),?,?,?,?,?,?,?)`)
       .bind(token, l.product_id, l.name, l.unit, l.qty, l.price, l.cost, l.weight)),
     ...(loc ? [db.prepare(`INSERT INTO locations VALUES((SELECT id FROM orders WHERE token=?),?,?,?,?)`).bind(token, ...loc, Date.now())] : []),
-  ]);
+    ...(q.gifted ? [db.prepare(`INSERT INTO free_rides SELECT id,?1,${DONE_SQL}/?2 > ${USED_SQL} FROM orders WHERE token=?3`).bind(phone, r.loyalEvery, token)] : []),
+  ]).catch(e => { if (/CHECK/i.test(e.message)) throw new HttpError(409, 'ফ্রি ডেলিভারিটা আগেই ব্যবহার হয়েছে, দেখে আবার দিন', { reload: true }); throw e; });
   const { id } = await db.prepare(`SELECT id FROM orders WHERE token=?`).bind(token).first();
   c.ctx.waitUntil(telegram(db, `নতুন অর্ডার #${id}\n${zone.village}, ${zone.para}\n${lines.length} পদ, মোট ৳${q.total}${q.unpriced ? ' + দাম বসাতে হবে' : ''}\n${{ am: 'সকাল', pm: 'বিকাল', urgent: 'জরুরি!' }[slot.slot]} ${slot.date}\n${c.url.origin}/admin`).catch(e => console.error('telegram', e.message)));
   return { token, id };
@@ -270,7 +289,7 @@ async function adminOrders(c) {
   const today = dhakaDate(Date.now());
   const where = date === today ? `(o.slot_date=?1 OR (o.slot_date<?1 AND o.status IN ('new','confirmed','out')))` : `o.slot_date=?1`;
   const [orders, items, upcoming] = await Promise.all([
-    all(c.db.prepare(`SELECT o.*, l.lat, l.lng, l.acc, l.at loc_at, (SELECT count(*) FROM orders x WHERE x.phone=o.phone AND x.status='delivered') past,
+    all(c.db.prepare(`SELECT o.*, EXISTS(SELECT 1 FROM free_rides f WHERE f.order_id=o.id) gift, (SELECT count(*) FROM free_rides f JOIN orders x ON x.id=f.order_id WHERE f.phone=o.phone AND x.status<>'cancelled') gifts_used, l.lat, l.lng, l.acc, l.at loc_at, (SELECT count(*) FROM orders x WHERE x.phone=o.phone AND x.status='delivered') past,
       (SELECT count(*) FROM orders x WHERE x.trx=o.trx AND x.id<>o.id) trx_dup FROM orders o LEFT JOIN locations l ON l.order_id=o.id WHERE ${where} ORDER BY o.area, o.id`).bind(date)),
     all(c.db.prepare(`SELECT i.* FROM items i JOIN orders o ON o.id=i.order_id WHERE ${where} ORDER BY i.id`).bind(date)),
     c.db.prepare(`SELECT count(*) n FROM orders WHERE status='new' AND slot_date>?`).bind(date).first(),
@@ -287,8 +306,9 @@ async function adminOrder(c, id) {
   if (!o) throw new HttpError(404, 'অর্ডার নেই');
   const closed = o.status === 'delivered' || o.status === 'cancelled';
   const run = [];
-  if (b.items) {
+  if (b.items || 'gift' in b) {
     if (closed) throw new HttpError(409, 'শেষ হওয়া অর্ডার বদলানো যায় না');
+    const gift = 'gift' in b ? !!b.gift : !!await db.prepare(`SELECT 1 FROM free_rides WHERE order_id=?`).bind(o.id).first();
     const items = await all(db.prepare(`SELECT * FROM items WHERE order_id=?`).bind(o.id));
     for (const e of Array.isArray(b.items) ? b.items : []) {
       const it = items.find(x => x.id === e.id) || bad('জিনিস মেলেনি');
@@ -297,7 +317,9 @@ async function adminOrder(c, id) {
       it.cost = e.cost == null ? null : int(e.cost, 'কেনা দাম');
       run.push(db.prepare(`UPDATE items SET qty=?,price=?,cost=? WHERE id=?`).bind(it.qty, it.price, it.cost, it.id));
     }
-    const q = quote(items, { charge: o.zone_charge, urgent: o.zone_urgent }, o.slot === 'urgent', await getRules(db));
+    const q = quote(items, { charge: o.zone_charge, urgent: o.zone_urgent }, o.slot === 'urgent', await getRules(db), gift);
+    if (b.gift && !q.gifted) bad('এই অর্ডারে ডেলিভারি আগেই ফ্রি, বা জরুরি অর্ডার');
+    if ('gift' in b) run.push(b.gift ? db.prepare(`INSERT OR IGNORE INTO free_rides VALUES(?,?,1)`).bind(o.id, o.phone) : db.prepare(`DELETE FROM free_rides WHERE order_id=?`).bind(o.id));
     run.push(db.prepare(`UPDATE orders SET subtotal=?,delivery=?,heavy=?,total=? WHERE id=?`).bind(q.subtotal, q.delivery, q.heavy, q.total, o.id));
   }
   if ('rider_id' in b) {
@@ -374,7 +396,7 @@ async function savePhoto(c, kind, id) {
 async function saveSettings(c) {
   const b = await body(c), r = await getRules(c.db), n = { ...r };
   for (const k of ['open', 'urgentOn']) if (k in b) n[k] = !!b[k];
-  for (const k of ['minOrder', 'freeOver', 'heavyKg', 'heavyFee']) if (k in b) n[k] = int(b[k], 'সংখ্যা', 100000);
+  for (const k of ['minOrder', 'freeOver', 'heavyKg', 'heavyFee', 'loyalEvery']) if (k in b) n[k] = int(b[k], 'সংখ্যা', 100000);
   for (const k of ['amTime', 'amCutoff', 'pmTime', 'pmCutoff', 'urgentFrom', 'urgentTo']) if (k in b) n[k] = /^([01]\d|2[0-3]):[0-5]\d$/.test(b[k]) ? b[k] : bad('সময় ঠিক নেই');
   if ('phone' in b) n.phone = normPhone(b.phone) || bad('অর্ডারের নম্বর ঠিক নেই');
   for (const k of ['bkash', 'nagad']) if (k in b) n[k] = b[k] ? normPhone(b[k]) || bad('bKash/Nagad নম্বর ঠিক নেই') : '';
@@ -440,6 +462,7 @@ const ROUTES = [
   ['POST', new RegExp(`^/api/orders/${T}/cancel$`), null, cancelOwn],
   ['POST', new RegExp(`^/api/orders/${T}/location$`), null, setLoc],
   ['POST', new RegExp(`^/api/orders/${T}/review$`), null, saveReview],
+  ['POST', /^\/api\/loyalty$/, null, myLoyalty],
   ['GET', /^\/api\/reviews$/, null, c => listReviews(c.db, 50)],
   ['GET', /^\/api\/admin\/reviews$/, 'admin', adminReviews],
   ['POST', /^\/api\/admin\/reviews\/(\d+)$/, 'admin', adminReview],

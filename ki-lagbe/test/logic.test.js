@@ -45,3 +45,10 @@ test('ঠিক করা চার্জগুলো', () => {
   assert.equal(c('বাইনজান', 'উত্তর').active, 0);
   assert.ok(ZONES.every(z => z.urgent >= z.charge && z.urgent >= 50));
 });
+
+test('উপহারে ডেলিভারি ফ্রি, তবে জরুরি বা এমনিতেই ফ্রি হলে খরচ হয় না', () => {
+  const q = (...k) => quote(...k, RULES, true);
+  assert.deepEqual([q([L(300, 1)], far, false).total, q([L(300, 1)], far, false).gifted], [300, true]);
+  assert.deepEqual([q([L(300, 1)], far, true).total, q([L(300, 1)], far, true).gifted], [360, false]);
+  assert.equal(q([L(1000, 1)], far, false).gifted, false);
+});

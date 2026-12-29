@@ -168,6 +168,29 @@ test('রিভিউ: জিনিস পৌঁছানোর পর, প্�
   assert.equal((await A('reviews')).b.list[0].hidden, 1);
   await call(`orders/${open.token}/cancel`, {});
 });
+test('কয়েকটা ডেলিভারির পর একবার ডেলিভারি ফ্রি', async () => {
+  await A('settings', { loyalEvery: 2 });
+  const phone = '01912345670', mk = over => call('orders', order({ slot, phone, ...over })), full = 290, less = 240;
+  const loyal = async (tokens, p = phone) => (await call('loyalty', { phone: p, tokens })).b.loyal;
+  const a = (await mk()).b, b = (await mk()).b;
+  assert.equal(await loyal([a.token]), null, 'পৌঁছানোর আগে কিছু না');
+  await A('orders/' + a.id, { status: 'confirmed' }); await A('orders/' + a.id, { status: 'delivered' });
+  assert.deepEqual([(await loyal([a.token])).step, (await loyal([a.token])).free], [1, 0]);
+  assert.equal((await mk({ gift: a.token, total: less })).s, 409, 'পাওনা নেই');
+  await A('orders/' + b.id, { status: 'confirmed' }); await A('orders/' + b.id, { status: 'delivered' });
+  assert.equal((await loyal([a.token])).free, 1);
+  assert.equal(await loyal([]), null); assert.equal(await loyal([a.token], '01912345671'), null, 'অন্য নম্বরে দেখা যায় না');
+  assert.equal((await mk({ phone: '01912345671', gift: a.token, total: less })).s, 409, 'অন্য নম্বরে চলে না');
+  const two = await Promise.all([mk({ gift: a.token, total: less }), mk({ gift: a.token, total: less })]);
+  assert.deepEqual(two.map(x => x.s).sort(), [200, 409], 'এক উপহার একবারই');
+  const g = two.find(x => x.s === 200).b, row = async () => (await A('orders?date=' + slot.slice(0, 10))).b.orders.find(x => x.id === g.id);
+  assert.deepEqual([(await row()).gift, (await row()).total, (await loyal([a.token])).free], [1, less, 0]);
+  await A('orders/' + g.id, { items: [] }); assert.equal((await row()).total, less, 'ফর্দ বদলালেও উপহার থাকে');
+  await A('orders/' + g.id, { gift: false }); assert.deepEqual([(await row()).total, (await loyal([a.token])).free], [full, 1]);
+  await A('orders/' + g.id, { gift: true }); assert.equal((await row()).total, less);
+  await call(`orders/${g.token}/cancel`, {}); assert.equal((await loyal([a.token])).free, 1, 'বাতিল হলে উপহার ফেরত');
+  await A('settings', { loyalEvery: 10 });
+});
 test('ছবি: শুধু JPEG', async () => {
   const up = (data, type) => fetch(B + '/api/admin/photo/product/1', { method: 'POST', headers: { cookie: admin, 'content-type': type }, body: data });
   assert.equal((await up('<svg/>', 'image/jpeg')).status, 400);

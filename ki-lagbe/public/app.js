@@ -4,7 +4,7 @@ import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
 import { liveMap, pinMap } from './map.js';
 import { intro } from './intro.js';
 
-let loc = null;
+let loc = null, loyal = null;
 let S, cat = 'সব', find = '';
 let cart = store.get('cart', { items: {}, extra: [] });
 let form = store.get('form', {});
@@ -13,7 +13,7 @@ const rows = () => S.products.filter(p => cart.items[p.id]).map(p => ({ ...p, qt
 const count = () => rows().length + cart.extra.length;
 const zone = () => S.zones.find(z => z.id === form.zone);
 const slot = () => S.slots.find(s => s.id === form.slot);
-const bill = () => quote([...rows(), ...cart.extra.map(() => ({ price: null, qty: 1 }))], zone() || { charge: 0, urgent: 0 }, slot()?.slot === 'urgent', S.rules);
+const bill = () => quote([...rows(), ...cart.extra.map(() => ({ price: null, qty: 1 }))], zone() || { charge: 0, urgent: 0 }, slot()?.slot === 'urgent', S.rules, loyal?.free > 0);
 const wa = p => 'https://wa.me/88' + p;
 
 function setQty(p, q) {
@@ -181,6 +181,26 @@ function reviewBox(token, old) {
   return box;
 }
 
+// ---------- উপহার: কয়েকটা ডেলিভারির পর একবার ফ্রি ----------
+async function getLoyal() {
+  const tokens = store.get('mine', []).map(m => m.token), phone = normPhone(form.phone);
+  loyal = S.rules.loyalEvery && tokens.length && phone ? (await api('loyalty', { phone, tokens }).catch(() => ({}))).loyal || null : null;
+  return loyal;
+}
+function loyalCard() {
+  const n = S.rules.loyalEvery, box = h('section', { class: 'loyal' });
+  if (!n) return null;
+  const paint = l => {
+    const free = l?.free > 0, on = free ? n : l?.step || 0;
+    box.className = 'loyal' + (free ? ' won' : '');
+    box.replaceChildren(h('h2', {}, free ? `আপনার ${bn(l.free)} বার ডেলিভারি ফ্রি!` : `${bn(n)}টা ডেলিভারি নিলে একবার ডেলিভারি ফ্রি`),
+      h('p', {}, free ? 'পরের অর্ডারে নিজে থেকেই বসে যাবে' : on ? `আর ${bn(n - on)}টা বাকি` : 'প্রতিটা অর্ডার পৌঁছালে একটা ঘর ভরবে'),
+      ...(n <= 12 ? [h('div', { class: 'stamps', 'aria-hidden': 'true' }, Array.from({ length: n }, (_, i) => h('i', { class: i < on ? 'on' : '' }, i === n - 1 ? 'ফ্রি' : bn(i + 1))))] : []));
+  };
+  paint(loyal); getLoyal().then(paint);
+  return box;
+}
+
 function home() {
   const list = h('div', { class: 'goods' });
   const cats = ['সব', ...new Set(S.products.map(p => p.cat))];
@@ -217,6 +237,7 @@ function home() {
       } }, 'আগের বাজার আবার দিন'),
       mine.length > 0 && h('a', { href: '#t=' + mine[0].token }, `অর্ডার ${bn(mine[0].id)} কোথায়?`)),
     strip,
+    loyalCard(),
     list,
     S.reviews?.n > 0 && h('section', { class: 'said' }, h('h2', {}, 'কাস্টমাররা যা বলছেন'), score(S.reviews), h('ul', { class: 'reviews' }, S.reviews.list.map(reviewItem)), h('a', { class: 'back', href: '#reviews' }, 'সব রিভিউ দেখুন')),
     h('ul', { class: 'facts' }, h('li', {}, h('b', {}, 'হাতে পেয়ে টাকা'), 'আগে দেখে নিন, তারপর দিন'),
@@ -269,16 +290,18 @@ function fordo() {
       h('li', { class: 'write' }, write, h('button', { type: 'button', class: 'link', onclick: add }, 'লিখুন'))));
     drawSum();
   };
+  const payAsk = h('span'); // টাকার অঙ্কটা মোটের সাথে সাথেই বদলায়
   const drawSum = () => {
     const q = bill(), z = zone();
     const row = (a, b, c) => [h('dt', { class: c }, a), h('dd', { class: c }, b)];
     sum.replaceChildren(...row('জিনিসের দাম', taka(q.subtotal)),
-      ...row('ডেলিভারি', !z ? 'গ্রাম বাছুন' : q.free ? 'ফ্রি' : taka(q.delivery)),
+      ...row(q.gifted ? 'ডেলিভারি (আপনার উপহার)' : 'ডেলিভারি', q.gifted ? 'ফ্রি' : !z ? 'গ্রাম বাছুন' : q.free ? 'ফ্রি' : taka(q.delivery)),
       ...(q.heavy ? row(`ভারী মাল (${bn(q.weight)} কেজি)`, taka(q.heavy)) : []),
       ...row('মোট', taka(q.total), 'grand'));
     if (q.unpriced) sum.append(h('p', {}, 'লিখে দেওয়া জিনিসের দাম এর সাথে যোগ হবে। কেনার আগে ফোনে জানাব।'));
     submit.textContent = !S.rules.open ? 'দোকান এখন বন্ধ' : q.belowMin ? `কমপক্ষে ${taka(S.rules.minOrder)} টাকার বাজার লাগবে` : `অর্ডার দিন, ${taka(q.total)}`;
     submit.disabled = !S.rules.open || q.belowMin;
+    payAsk.textContent = z ? `${taka(q.total)} টাকা এই নম্বরে Send Money করুন: ` : 'আগে উপরে গ্রাম ও পাড়া বাছুন, তারপর মোট টাকা এই নম্বরে Send Money করুন: ';
   };
   const drawParas = v => {
     const zs = S.zones.filter(z => z.village === v);
@@ -287,7 +310,7 @@ function fordo() {
     remember(); drawSum();
   };
   const drawPay = () => payBox.replaceChildren(...(form.pay === 'cod' ? [] : [
-    h('p', { class: 'hint' }, `${taka(bill().total)} টাকা এই ${PAY[form.pay]} নম্বরে Send Money করুন: `, h('b', {}, S.rules[form.pay]), '। PIN কাউকে দেবেন না, আমরাও কখনো চাই না।'),
+    h('p', { class: 'hint' }, payAsk, h('b', {}, `${PAY[form.pay]} `), h('b', {}, S.rules[form.pay]), '। PIN কাউকে দেবেন না, আমরাও কখনো চাই না।'),
     field('TrxID (টাকা পাঠানোর মেসেজে আছে)', input('trx', { maxlength: 14, autocapitalize: 'characters', autocomplete: 'off' }))]));
   const locBox = h('div', { class: 'locbox' });
   const takeLoc = act(async () => {
@@ -310,7 +333,7 @@ function fordo() {
     let r;
     try {
       r = await api('orders', { name: form.name, phone: form.phone, address: form.address, note: form.note || '', zone: form.zone, slot: form.slot, pay: form.pay, trx: form.trx,
-        payer: form.payer ? { name: form.payerName, phone: form.payerPhone } : null, items, extra, loc, total: bill().total });
+        payer: form.payer ? { name: form.payerName, phone: form.payerPhone } : null, items, extra, loc, gift: bill().gifted ? loyal.token : null, total: bill().total });
     } catch (e) {
       if (e.reload) { S = await api('shop'); route(); }
       throw e;
@@ -329,7 +352,7 @@ function fordo() {
       field('বাড়ির ঠিকানা', input('address', { placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে', maxlength: 200 })),
       locBox,
       field('নাম', input('name', { maxlength: 60, autocomplete: 'name' })),
-      field('মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: 'tel' }), 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
+      field('মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: 'tel', onchange: () => getLoyal().then(drawSum) }), 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
     h('fieldset', {}, h('legend', {}, 'কখন লাগবে'), h('div', { class: 'picks' }, S.slots.map(s => radio('slot', s.id,
       s.slot === 'urgent' ? 'জরুরি, এখনই' : `${s.day ? 'কাল' : 'আজ'} ${SLOT[s.slot]}`, s.slot === 'urgent' ? 'চার্জ বেশি লাগবে' : `${clock(s.time)} রাউন্ড`, s.id === form.slot, () => { form.slot = s.id; remember(); drawSum(); drawPay(); })))),
     h('fieldset', {}, h('legend', {}, 'টাকা'),
@@ -338,6 +361,7 @@ function fordo() {
       h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!form.payer, onchange: e => { form.payer = e.target.checked; if (form.payer) loc = null; remember(); drawPayer(); drawLoc(); } }), 'বিদেশ বা দূর থেকে বাড়ির জন্য দিচ্ছি'), payerBox,
       field('কিছু বলার থাকলে', h('input', { value: form.note || '', maxlength: 300, oninput: e => { form.note = e.target.value; remember(); } }))),
     sum, submit);
+  getLoyal().then(drawSum); // নম্বর বদলালে উপহারও সেই নম্বরের
   drawPaper(); drawPay(); drawPayer(); drawLoc(); if (zone()) drawParas(zone().village);
   return [h('a', { class: 'back', href: '#' }, 'আরও জিনিস বাছুন'), f];
 }
@@ -393,6 +417,7 @@ async function trackView(token) {
     o.status === 'cancelled' ? h('p', { class: 'notice' }, 'এই অর্ডার বাতিল হয়েছে।') :
       h('ol', { class: 'steps' }, STEPS.map(([, t], i) => h('li', { class: i <= at ? 'done' : '', 'aria-current': i === at ? 'step' : null }, t))),
     o.status === 'delivered' && reviewBox(token, o.review),
+    o.status === 'delivered' && loyalCard(),
     o.status === 'out' && h('section', { class: 'where' }, h('h2', {}, o.spot ? `${o.rider.name} আসছেন` : 'ডেলিভারির লোক রাস্তায়'),
       o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), `${ago(o.spot.at)} দেখা গেছে`), map.el,
         h('a', { class: 'back', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}` }, 'Google Maps এ দেখুন')]

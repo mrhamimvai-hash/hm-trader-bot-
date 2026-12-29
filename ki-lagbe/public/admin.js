@@ -55,6 +55,7 @@ async function orders() {
 }
 function orderCard(o) {
   const live = !['delivered', 'cancelled'].includes(o.status);
+  const every = D.rules.loyalEvery, due = every ? Math.floor(o.past / every) - o.gifts_used : 0;
   const wait = o.items.some(i => i.price == null && i.qty > 0);
   const status = (s, label, cls = '') => h('button', { class: 'btn ' + cls, onclick: act(async () => {
     if (['cancelled', 'delivered'].includes(s) && !confirm(`অর্ডার ${bn(o.id)}: ${label}?`)) return;
@@ -63,6 +64,7 @@ function orderCard(o) {
   return h('article', { class: 'order' },
     h('header', {}, h('div', {}, h('b', {}, `#${bn(o.id)} ${o.name}`), h('p', {}, o.area)), h('b', {}, taka(o.total))),
     h('p', {}, h('span', { class: 'tag' + (o.slot === 'urgent' ? ' bad' : '') }, SLOT[o.slot]), h('span', { class: 'tag' }, STATUS[o.status]),
+      o.gift > 0 && h('span', { class: 'tag' }, 'উপহারের ফ্রি ডেলিভারি'), due > 0 && live && !o.gift && h('span', { class: 'tag warn' }, `${bn(due)}টা ফ্রি ডেলিভারি পাওনা`),
       !o.past && live && h('span', { class: 'tag warn' }, 'নতুন কাস্টমার'), wait && h('span', { class: 'tag warn' }, 'দাম বসান'),
       o.slot_date < D.today && live && h('span', { class: 'tag bad' }, `আগের দিনের: ${dateText(o.slot_date)}`),
       o.code_fails >= 5 && live && h('span', { class: 'tag bad' }, 'কোড ৫ বার ভুল')),
@@ -78,6 +80,7 @@ function orderCard(o) {
       o.status === 'confirmed' && status('out', 'রাস্তায় বেরিয়েছে'),
       ['confirmed', 'out'].includes(o.status) && status('delivered', 'পৌঁছে গেছে', 'plain'),
       o.trx && h('button', { class: 'btn plain', onclick: act(async () => { const v = prompt(`${PAY[o.pay_method]} এ আসলে কত টাকা এসেছে?`, o.paid || o.asked); if (v === null) return; await api('admin/orders/' + o.id, { paid: n(v) }); await draw(); toast('টাকা সেভ হয়েছে'); }) }, o.paid ? 'টাকা বদলান' : 'টাকা মিলেছে'),
+      (o.gift > 0 || o.delivery > 0) && o.slot !== 'urgent' && h('button', { class: 'btn plain', onclick: act(async () => { await api('admin/orders/' + o.id, { gift: !o.gift }); await draw(); toast('সেভ হয়েছে'); }) }, o.gift ? 'ডেলিভারি চার্জ আবার বসান' : 'ডেলিভারি ফ্রি করে দিন'),
       status('cancelled', 'বাতিল', 'red')),
     o.status === 'cancelled' && h('div', { class: 'acts' }, status('new', 'আবার চালু করুন', 'plain')));
 }
@@ -202,11 +205,11 @@ function settings() {
   return h('div', { class: 'settings' },
     h('form', { onsubmit: act(async () => {
       const b = { open: open.i.checked, urgentOn: urgent.i.checked };
-      for (const k in f) b[k] = ['minOrder', 'freeOver', 'heavyKg', 'heavyFee'].includes(k) ? n(f[k].value) : f[k].value;
+      for (const k in f) b[k] = ['minOrder', 'freeOver', 'heavyKg', 'heavyFee', 'loyalEvery'].includes(k) ? n(f[k].value) : f[k].value;
       await api('admin/settings', b); await refresh('সেটিংস সেভ হয়েছে');
     }) }, open.el, t('phone', 'অর্ডারের ফোন ও WhatsApp', { required: true, type: 'tel' }), t('notice', 'কাস্টমারের জন্য নোটিশ', { maxlength: 200 }),
       h('div', { class: 'grid2' }, t('bkash', 'bKash নম্বর', { type: 'tel' }), t('nagad', 'Nagad নম্বর', { type: 'tel' })), h('p', { class: 'hint' }, 'নম্বর না দিলে কাস্টমার শুধু হাতে নগদ দেখবে।'),
-      h('div', { class: 'grid2' }, t('minOrder', 'সর্বনিম্ন অর্ডার', num), t('freeOver', 'এত টাকায় ডেলিভারি ফ্রি (০ = বন্ধ)', num), t('heavyKg', 'এত কেজির বেশি হলে ভারী', num), t('heavyFee', 'ভারী মালের বাড়তি চার্জ', num)),
+      h('div', { class: 'grid2' }, t('minOrder', 'সর্বনিম্ন অর্ডার', num), t('freeOver', 'এত টাকায় ডেলিভারি ফ্রি (০ = বন্ধ)', num), t('heavyKg', 'এত কেজির বেশি হলে ভারী', num), t('heavyFee', 'ভারী মালের বাড়তি চার্জ', num), t('loyalEvery', 'এতটা ডেলিভারির পর একবার ফ্রি (০ = বন্ধ)', num)),
       h('div', { class: 'grid2' }, t('amTime', 'সকালের রাউন্ড', time), t('amCutoff', 'সকালের অর্ডার নেওয়া শেষ', time), t('pmTime', 'বিকালের রাউন্ড', time), t('pmCutoff', 'বিকালের অর্ডার নেওয়া শেষ', time)),
       urgent.el, h('div', { class: 'grid2' }, t('urgentFrom', 'জরুরি শুরু', time), t('urgentTo', 'জরুরি শেষ', time)), h('button', { class: 'btn big', type: 'submit' }, 'সেটিংস সেভ করুন')),
     h('form', { onsubmit: act(async () => { await api('admin/telegram', { token: token.value.trim(), chat: chat.value.trim() }); await refresh('Telegram চালু হয়েছে, মেসেজ দেখুন'); }) },

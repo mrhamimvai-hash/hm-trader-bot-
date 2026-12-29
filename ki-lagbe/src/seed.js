@@ -1,6 +1,6 @@
 export const RULES = {
   open: false, phone: '01611307003', bkash: '', nagad: '', notice: '',
-  minOrder: 200, freeOver: 1000, heavyKg: 20, heavyFee: 20,
+  minOrder: 200, freeOver: 1000, heavyKg: 20, heavyFee: 20, loyalEvery: 10,
   amTime: '10:00', amCutoff: '08:00', pmTime: '17:00', pmCutoff: '14:00',
   urgentOn: true, urgentFrom: '08:00', urgentTo: '19:00',
 };

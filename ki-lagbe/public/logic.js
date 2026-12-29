@@ -20,7 +20,8 @@ export const validQty = (q, step) =>
 export const lineTotal = (price, qty) => Math.round(price * qty);
 
 // lines: [{price, qty, weight}]; price null মানে দাম এখনো বসেনি
-export function quote(lines, zone, urgent, rules) {
+// gift = কয়েকটা ডেলিভারির পর পাওয়া উপহার। এমনিতেই ফ্রি বা জরুরি হলে উপহার খরচ হয় না
+export function quote(lines, zone, urgent, rules, gift = false) {
   let subtotal = 0, weight = 0, unpriced = 0;
   for (const l of lines) {
     if (l.price == null) { unpriced++; continue; }
@@ -29,10 +30,11 @@ export function quote(lines, zone, urgent, rules) {
   }
   weight = Math.round(weight * 100) / 100;
   const free = !urgent && rules.freeOver > 0 && subtotal >= rules.freeOver;
-  const delivery = urgent ? zone.urgent : free ? 0 : zone.charge;
+  const gifted = !!gift && !urgent && !free;
+  const delivery = urgent ? zone.urgent : free || gifted ? 0 : zone.charge;
   const heavy = weight > rules.heavyKg ? rules.heavyFee : 0;
   return {
-    subtotal, weight, delivery, heavy, free, unpriced,
+    subtotal, weight, delivery, heavy, free, gifted, unpriced,
     total: subtotal + delivery + heavy,
     belowMin: unpriced === 0 && subtotal < rules.minOrder,
   };
