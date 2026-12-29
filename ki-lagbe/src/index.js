@@ -75,6 +75,24 @@ async function shop(c) {
   return { rules: r, zones, products, slots: openSlots(Date.now(), r) };
 }
 
+// ---------- লোকেশন: শুধু চলতি অর্ডারের জন্য থাকে, শেষ হলে মুছে যায় ----------
+function readLoc(l) {
+  const { lat, lng, acc } = l || {};
+  if (![lat, lng, acc].every(Number.isFinite) || acc < 0) bad('লোকেশন ঠিক আসেনি, আবার চেষ্টা করুন');
+  if (lat < 20.5 || lat > 26.7 || lng < 88 || lng > 92.7) bad('লোকেশন বাংলাদেশের বাইরে দেখাচ্ছে। যে বাড়িতে জিনিস যাবে, সেখান থেকে দিন');
+  return [lat, lng, Math.min(Math.round(acc), 99999)];
+}
+const dropLoc = (db, id) => db.prepare(`DELETE FROM locations WHERE order_id=?`).bind(id);
+async function setLoc(c, token) {
+  const b = await body(c), o = await byToken(c, token);
+  if (b.stop) { await dropLoc(c.db, o.id).run(); return; }
+  const l = readLoc(b);
+  // অর্ডার চলতি থাকলেই বসে, আর ৫ সেকেন্ডের কমে বারবার লেখে না
+  const r = await c.db.prepare(`INSERT INTO locations SELECT id,?,?,?,? FROM orders WHERE id=? AND status IN ('new','confirmed','out')
+    ON CONFLICT(order_id) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,acc=excluded.acc,at=excluded.at WHERE excluded.at-at>5000`).bind(...l, Date.now(), o.id).run();
+  if (!r.meta.changes && !['new', 'confirmed', 'out'].includes(o.status)) throw new HttpError(409, 'এই অর্ডার শেষ হয়ে গেছে');
+}
+
 async function placeOrder(c) {
   const b = await body(c), db = c.db, r = await getRules(db);
   if (!r.open) throw new HttpError(409, 'দোকান এখন বন্ধ, একটু পরে দেখুন');
@@ -91,6 +109,8 @@ async function placeOrder(c) {
     payerName = text(b.payer.name, 60, 'যিনি টাকা দেবেন তার নাম');
     payerPhone = normAnyPhone(b.payer.phone) || bad('যিনি টাকা দেবেন তার নম্বর দেশের কোডসহ লিখুন');
   }
+  // দূর থেকে অন্যের বাড়ির জন্য দিলে নিজের লোকেশন ভুল পথ দেখাবে, তাই নিই না
+  const loc = b.loc && !b.payer ? readLoc(b.loc) : null;
   const pay = b.pay;
   if (!(pay === 'cod' || ((pay === 'bkash' || pay === 'nagad') && r[pay]))) bad('টাকা দেওয়ার উপায় বাছুন');
   const trx = pay === 'cod' ? null : toEnDigits(b.trx).trim().toUpperCase();
@@ -124,6 +144,7 @@ async function placeOrder(c) {
       .bind(token, Date.now(), name, phone, `${zone.village}, ${zone.para}`, address, zone.charge, zone.urgent, slot.date, slot.slot, payerName, payerPhone, pay, trx, note, q.subtotal, q.delivery, q.heavy, q.total, q.total, code),
     ...lines.map(l => db.prepare(`INSERT INTO items(order_id,product_id,name,unit,qty,price,cost,weight) VALUES((SELECT id FROM orders WHERE token=?),?,?,?,?,?,?,?)`)
       .bind(token, l.product_id, l.name, l.unit, l.qty, l.price, l.cost, l.weight)),
+    ...(loc ? [db.prepare(`INSERT INTO locations VALUES((SELECT id FROM orders WHERE token=?),?,?,?,?)`).bind(token, ...loc, Date.now())] : []),
   ]);
   const { id } = await db.prepare(`SELECT id FROM orders WHERE token=?`).bind(token).first();
   c.ctx.waitUntil(telegram(db, `নতুন অর্ডার #${id}\n${zone.village}, ${zone.para}\n${lines.length} পদ, মোট ৳${q.total}${q.unpriced ? ' + দাম বসাতে হবে' : ''}\n${{ am: 'সকাল', pm: 'বিকাল', urgent: 'জরুরি!' }[slot.slot]} ${slot.date}\n${c.url.origin}/admin`).catch(e => console.error('telegram', e.message)));
@@ -145,9 +166,10 @@ const byToken = async (c, token) =>
 
 async function track(c, token) {
   const o = await byToken(c, token);
-  const [items, rider] = await Promise.all([
+  const [items, rider, loc] = await Promise.all([
     all(c.db.prepare(`SELECT product_id,name,unit,qty,price FROM items WHERE order_id=? ORDER BY id`).bind(o.id)),
     o.rider_id ? c.db.prepare(`SELECT name,phone,photo FROM riders WHERE id=?`).bind(o.rider_id).first() : null,
+    c.db.prepare(`SELECT at FROM locations WHERE order_id=?`).bind(o.id).first(),
   ]);
   const live = o.status === 'confirmed' || o.status === 'out';
   const { id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid } = o;
@@ -155,6 +177,7 @@ async function track(c, token) {
     id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid, items,
     code: live || status === 'new' ? o.code : null,
     rider: live && rider ? { name: rider.name, phone: rider.phone, photo: !!rider.photo } : null,
+    loc_at: loc?.at || null, // কখন দিয়েছে শুধু এটুকু, জায়গাটা এখানে দেখাই না
   };
 }
 async function trackRiderPhoto(c, token) {
@@ -165,6 +188,7 @@ async function trackRiderPhoto(c, token) {
 async function cancelOwn(c, token) {
   const r = await c.db.prepare(`UPDATE orders SET status='cancelled', done_at=?, done_by='customer' WHERE token=? AND status='new'`).bind(Date.now(), token).run();
   if (!r.meta.changes) throw new HttpError(409, 'এখন আর বাতিল করা যাবে না, ফোন করুন');
+  await c.db.prepare(`DELETE FROM locations WHERE order_id=(SELECT id FROM orders WHERE token=?)`).bind(token).run();
   c.ctx.waitUntil(telegram(c.db, `একটা অর্ডার কাস্টমার বাতিল করেছে\n${c.url.origin}/admin`).catch(() => {}));
 }
 async function photo(c, kind, id, cache) {
@@ -201,8 +225,8 @@ async function adminOrders(c) {
   const today = dhakaDate(Date.now());
   const where = date === today ? `(o.slot_date=?1 OR (o.slot_date<?1 AND o.status IN ('new','confirmed','out')))` : `o.slot_date=?1`;
   const [orders, items, upcoming] = await Promise.all([
-    all(c.db.prepare(`SELECT o.*, (SELECT count(*) FROM orders x WHERE x.phone=o.phone AND x.status='delivered') past,
-      (SELECT count(*) FROM orders x WHERE x.trx=o.trx AND x.id<>o.id) trx_dup FROM orders o WHERE ${where} ORDER BY o.area, o.id`).bind(date)),
+    all(c.db.prepare(`SELECT o.*, l.lat, l.lng, l.acc, l.at loc_at, (SELECT count(*) FROM orders x WHERE x.phone=o.phone AND x.status='delivered') past,
+      (SELECT count(*) FROM orders x WHERE x.trx=o.trx AND x.id<>o.id) trx_dup FROM orders o LEFT JOIN locations l ON l.order_id=o.id WHERE ${where} ORDER BY o.area, o.id`).bind(date)),
     all(c.db.prepare(`SELECT i.* FROM items i JOIN orders o ON o.id=i.order_id WHERE ${where} ORDER BY i.id`).bind(date)),
     c.db.prepare(`SELECT count(*) n FROM orders WHERE status='new' AND slot_date>?`).bind(date).first(),
   ]);
@@ -242,6 +266,7 @@ async function adminOrder(c, id) {
     if (['out', 'delivered'].includes(b.status) && await db.prepare(`SELECT 1 FROM items WHERE order_id=? AND price IS NULL AND qty>0`).bind(o.id).first())
       throw new HttpError(409, 'আগে লিখে দেওয়া জিনিসের দাম বসান');
     const done = ['delivered', 'cancelled'].includes(b.status);
+    if (done) run.push(dropLoc(db, o.id));
     run.push(db.prepare(`UPDATE orders SET status=?,done_at=?,done_by=?,code_fails=0 WHERE id=? AND status=?`).bind(b.status, done ? Date.now() : null, done ? 'admin' : null, o.id, o.status));
   }
   if (run.length) await db.batch(run);
@@ -329,7 +354,7 @@ async function riderLogin(c) {
   return json({ ok: true }, 200, { 'set-cookie': await startSession(c.db, 'rider', r.id, c.secure) });
 }
 async function riderOrders(c) {
-  const orders = await all(c.db.prepare(`SELECT id,name,phone,area,address,note,slot_date,slot,total,status,max(total-paid,0) due,code_fails FROM orders WHERE rider_id=? AND status IN ('confirmed','out') ORDER BY slot_date,slot,area`).bind(c.rider.id));
+  const orders = await all(c.db.prepare(`SELECT id,name,phone,area,address,note,slot_date,slot,total,status,max(total-paid,0) due,code_fails,l.lat,l.lng,l.acc,l.at loc_at FROM orders LEFT JOIN locations l ON l.order_id=id WHERE rider_id=? AND status IN ('confirmed','out') ORDER BY slot_date,slot,area`).bind(c.rider.id));
   const items = await all(c.db.prepare(`SELECT i.order_id,i.name,i.unit,i.qty FROM items i JOIN orders o ON o.id=i.order_id WHERE o.rider_id=? AND o.status IN ('confirmed','out') AND i.qty>0`).bind(c.rider.id));
   return { rider: c.rider.name, orders: orders.map(o => ({ ...o, items: items.filter(i => i.order_id === o.id) })) };
 }
@@ -344,7 +369,7 @@ async function riderDeliver(c, id) {
   const o = await c.db.prepare(`UPDATE orders SET code_fails=code_fails+1 WHERE id=? AND rider_id=? AND status='out' AND code_fails<5 RETURNING code,code_fails`).bind(Number(id), c.rider.id).first();
   if (!o) throw new HttpError(409, 'কোড বন্ধ হয়ে গেছে বা অর্ডার বদলেছে, দোকানে ফোন দিন');
   if (code !== o.code) throw new HttpError(400, `কোড মেলেনি, আর ${5 - o.code_fails} বার চেষ্টা করা যাবে`);
-  await c.db.prepare(`UPDATE orders SET status='delivered',done_at=?,done_by=? WHERE id=? AND status='out'`).bind(Date.now(), `rider:${c.rider.id}`, Number(id)).run();
+  await c.db.batch([c.db.prepare(`UPDATE orders SET status='delivered',done_at=?,done_by=? WHERE id=? AND status='out'`).bind(Date.now(), `rider:${c.rider.id}`, Number(id)), dropLoc(c.db, Number(id))]);
 }
 
 const T = '([\\w-]{32})';
@@ -354,6 +379,7 @@ const ROUTES = [
   ['GET', new RegExp(`^/api/orders/${T}$`), null, track],
   ['GET', new RegExp(`^/api/orders/${T}/rider\\.jpg$`), null, trackRiderPhoto],
   ['POST', new RegExp(`^/api/orders/${T}/cancel$`), null, cancelOwn],
+  ['POST', new RegExp(`^/api/orders/${T}/location$`), null, setLoc],
   ['GET', /^\/img\/p\/(\d+)$/, null, (c, id) => photo(c, 'product', id, 'public, max-age=31536000, immutable')],
   ['POST', /^\/api\/admin\/login$/, null, adminLogin],
   ['POST', /^\/api\/admin\/logout$/, null, logout('admin')],

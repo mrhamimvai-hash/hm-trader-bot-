@@ -115,6 +115,22 @@ test('বিদেশ থেকে bKash অর্ডার, একই TrxID ধ
   assert.deepEqual([ro.total, ro.due], [530, 240]);
   assert.equal((await A('orders/' + x.id, { paid: -5 })).s, 400);
 });
+test('লোকেশন: শুধু অ্যাডমিন ও নিজের ডেলিভারির লোক দেখে, শেষ হলে মুছে যায়', async () => {
+  const here = { lat: 24.75, lng: 90.4, acc: 12 }, mk = over => call('orders', order({ slot, phone: '01812345699', ...over }));
+  assert.equal((await mk({ loc: { lat: 24.7, lng: 46.7, acc: 9 } })).s, 400); // সৌদি থেকে
+  const o = (await mk({ loc: here })).b, far = (await mk({ loc: here, payer: { name: 'করিম', phone: '+966501234567' } })).b;
+  const track = async t => (await call('orders/' + t)).b, row = async id => (await A('orders?date=' + slot.slice(0, 10))).b.orders.find(x => x.id === id);
+  const t = await track(o.token); assert.ok(t.loc_at); assert.ok(!('lat' in t) && !JSON.stringify(t).includes('24.75'));
+  assert.equal((await track(far.token)).loc_at, null);
+  assert.equal((await row(o.id)).lat, 24.75);
+  assert.equal((await call(`orders/${far.token}/location`, { ...here, lat: 24.8 })).s, 200); assert.equal((await row(far.id)).lat, 24.8);
+  assert.equal((await call(`orders/${far.token}/location`, { lat: 'x', lng: 1, acc: 1 })).s, 400);
+  assert.equal((await call(`orders/${far.token}/location`, { stop: true })).s, 200); assert.equal((await row(far.id)).lat, null);
+  assert.equal((await call(`orders/${o.token}/cancel`, {})).s, 200); assert.equal((await row(o.id)).lat, null);
+  assert.equal((await call(`orders/${o.token}/location`, here)).s, 409);
+  assert.equal((await call(`orders/${far.token}/location`, here)).s, 200);
+  await A('orders/' + far.id, { status: 'cancelled' }); assert.equal((await row(far.id)).lat, null);
+});
 test('ছবি: শুধু JPEG', async () => {
   const up = (data, type) => fetch(B + '/api/admin/photo/product/1', { method: 'POST', headers: { cookie: admin, 'content-type': type }, body: data });
   assert.equal((await up('<svg/>', 'image/jpeg')).status, 400);

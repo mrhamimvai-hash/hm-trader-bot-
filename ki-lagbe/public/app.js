@@ -1,6 +1,9 @@
-import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic } from './common.js';
-import { quote } from './logic.js';
+import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS } from './common.js';
+import { quote, normPhone } from './logic.js';
+import { scooter, icon, tick } from './scooter.js';
+import { intro } from './intro.js';
 
+let loc = null;
 let S, cat = 'সব', find = '';
 let cart = store.get('cart', { items: {}, extra: [] });
 let form = store.get('form', {});
@@ -22,7 +25,7 @@ function stepper(p, after) {
   const box = h('div', { class: 'step' });
   const draw = focus => {
     const q = cart.items[p.id] || 0;
-    const go = d => () => { setQty(p, q + d * p.step); draw(d); after?.(); };
+    const go = d => e => { if (d > 0) fly(e.currentTarget); setQty(p, q + d * p.step); draw(d); after?.(); };
     box.replaceChildren(...(q ? [
       h('button', { type: 'button', 'aria-label': `${p.name} কমান`, onclick: go(-1) }, '−'),
       h('b', {}, qtyText(q, p.unit)),
@@ -34,6 +37,28 @@ function stepper(p, after) {
   return box;
 }
 
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
+// ছবিটা ছোট হয়ে নিচের ব্যাগে গিয়ে পড়ে
+function fly(btn) {
+  const img = btn.closest('article,.detail')?.querySelector('.pic img'), to = $('#nav [href="#fordo"]');
+  if (!img || !to || calm) return;
+  const a = img.getBoundingClientRect(), b = to.getBoundingClientRect(), c = h('img', { class: 'fly', src: img.src, alt: '' });
+  Object.assign(c.style, { left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', height: a.height + 'px' });
+  (btn.closest('dialog') || document.body).append(c);
+  c.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px,${b.top + b.height / 2 - a.top - a.height / 2}px) scale(.1)`, opacity: .6 }], { duration: 480, easing: 'cubic-bezier(.5,0,.7,.4)' })
+    .finished.finally(() => { c.remove(); to.animate([{ transform: 'scale(1.18)' }, { transform: 'none' }], 220); });
+}
+function detail(p) {
+  const total = h('b'), after = () => { const q = cart.items[p.id]; total.textContent = q ? `মোট ${taka(Math.round(q * p.price))}` : ''; draw?.(); };
+  const d = h('dialog', { class: 'detail', 'aria-label': p.name, onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() },
+    h('button', { type: 'button', class: 'close', 'aria-label': 'বন্ধ করুন', onclick: () => d.close() }, '×'), h('div', { class: 'pic' }, pic(p)),
+    h('div', { class: 'about' }, h('h2', {}, p.name), h('p', { class: 'price' }, h('b', {}, taka(p.price)), ` / ${p.unit}`),
+      h('p', { class: 'hint' }, `প্রতি চাপে ${qtyText(p.step, p.unit)}। হাতে পেয়ে দেখে নেবেন।`),
+      h('div', { class: 'buy' }, stepper(p, after), total)));
+  const draw = redraw; after(); document.body.append(d); d.showModal();
+}
+let redraw = null;
+
 function addExtra(t) {
   t = t.trim().slice(0, 100);
   if (!t) return false;
@@ -44,38 +69,44 @@ function addExtra(t) {
 
 function drawBar() {
   const n = count();
+  drawNav(n);
   $('#bar').replaceChildren(...(n && !location.hash ? [h('a', { class: 'openlist', href: '#fordo' },
     h('span', {}, `ব্যাগে ${bn(n)} পদ, ${taka(bill().subtotal)}`), h('b', {}, 'ব্যাগ দেখুন'))] : []));
 }
 
+const TAB = [['', 'home', 'হোম'], ['orders', 'list', 'অর্ডার'], ['fordo', 'bag', 'ব্যাগ'], ['me', 'me', 'আমি']];
+function drawNav(n) {
+  const at = location.hash.slice(1), on = at.startsWith('t=') ? 'orders' : at;
+  $('#nav').replaceChildren(...TAB.map(([k, i, t]) => h('a', { href: '#' + k, 'aria-current': on === k ? 'page' : null }, h('span', {}, icon(i), k === 'fordo' && n > 0 && h('i', {}, bn(n))), t)));
+}
+const first = () => (form.name || '').trim().split(/\s+/)[0].slice(0, 14);
+
 function home() {
   const list = h('div', { class: 'goods' });
   const cats = ['সব', ...new Set(S.products.map(p => p.cat))];
-  const tabs = h('div', { class: 'tabs', role: 'group', 'aria-label': 'বিভাগ' });
+  const tabs = h('div', { class: 'cats', role: 'group', 'aria-label': 'বিভাগ' });
   // বিভাগের বোতামে সেই বিভাগের একটা ছবি
   const FACE = { 'সবজি': 6, 'মাছ-মাংস': 16, 'মুদি': 19, 'ঘরের জিনিস': 29, 'ফল': 33 };
   const face = c => { const own = S.products.filter(p => p.cat === c), p = own.find(p => p.id === FACE[c]) || own[0]; return p && pic(p); };
   const draw = () => {
-    tabs.replaceChildren(...cats.map(c => h('button', { type: 'button', 'aria-pressed': String(c === cat), onclick: () => { cat = c; if (find) { find = ''; box.value = ''; } draw(); } }, face(c), c)));
+    tabs.replaceChildren(...cats.map(c => h('button', { type: 'button', 'aria-pressed': String(c === cat), onclick: () => { cat = c; if (find) { find = ''; box.value = ''; } draw(); } }, h('span', {}, c === 'সব' ? h('img', { src: '/logo.svg', alt: '' }) : face(c)), c)));
     const q = find.trim().toLowerCase();
     const show = S.products.filter(p => q ? p.name.toLowerCase().includes(q) : cat === 'সব' || p.cat === cat);
-    const card = p => h('article', {}, h('div', { class: 'pic' }, pic(p)), h('h3', {}, p.name),
+    const card = p => h('article', {}, h('button', { type: 'button', class: 'pic', 'aria-label': `${p.name} বড় করে দেখুন`, onclick: () => detail(p) }, pic(p)), h('h3', {}, p.name),
       h('p', { class: 'price' }, h('b', {}, taka(p.price)), ` / ${p.unit}`), stepper(p));
     list.replaceChildren(...(q || cat !== 'সব' ? show.map(card) : cats.slice(1).flatMap(c => [h('h2', {}, c), ...show.filter(p => p.cat === c).map(card)])),
       ...(q ? [h('button', { type: 'button', class: 'writein', onclick: () => { if (addExtra(find)) { find = ''; box.value = ''; draw(); } } }, h('b', {}, `“${find.trim()}”`), show.length ? ' অন্য রকম লাগলে এখানে চাপুন, ব্যাগে লিখে দিচ্ছি' : ' লিস্টে নেই। চাপুন, ব্যাগে লিখে দিচ্ছি')] : []));
   };
   const box = h('input', { id: 'find', type: 'search', placeholder: 'যেমন আলু, ডিম, সাবান', value: find, maxlength: 100, autocomplete: 'off', oninput: e => { find = e.target.value; draw(); } });
-  draw();
+  draw(); redraw = draw;
   const last = store.get('last'), mine = store.get('mine', []);
   return [
+    h('section', { class: 'ask' }, h('label', { for: 'find' }, first() ? `আজ কি লাগবে, ${first()}?` : 'আজ কি লাগবে?'), h('div', { class: 'findbox' }, icon('find'), box)),
     !S.rules.open && h('p', { class: 'notice' }, h('b', {}, 'দোকান এখন বন্ধ। '), 'দাম দেখে রাখতে পারেন, অর্ডার নেওয়া শুরু হলে এখান থেকেই দিতে পারবেন।'),
     S.rules.notice && h('p', { class: 'notice' }, S.rules.notice),
-    h('section', { class: 'hero' }, h('img', { src: '/photos/hero.webp', alt: '', width: 1000, height: 574, fetchpriority: 'high' }),
-      h('div', { class: 'ask' }, h('label', { for: 'find' }, 'আজ কি লাগবে?'), h('p', {}, 'তাজা বাজার আর ঘরের জিনিস, ছনধরা বাজার থেকে আপনার দরজায়।'), box)),
-    h('ul', { class: 'facts' },
-      h('li', {}, h('b', {}, `ডেলিভারি ${taka(Math.min(...S.zones.map(z => z.charge)))} থেকে`), S.rules.freeOver ? `${taka(S.rules.freeOver)} টাকার বাজারে ফ্রি` : 'গ্রাম অনুযায়ী'),
-      h('li', {}, h('b', {}, 'হাতে পেয়ে টাকা'), 'আগে দেখে নিন'),
-      h('li', {}, h('b', {}, 'দিনে দুইবার'), `সকাল ${clock(S.rules.amTime)}, বিকাল ${clock(S.rules.pmTime)}`)),
+    tabs,
+    h('section', { class: 'banner' }, h('div', {}, h('h2', {}, S.rules.freeOver ? `${taka(S.rules.freeOver)} টাকার বাজারে ডেলিভারি ফ্রি` : 'বাজার পৌঁছে যাবে দরজায়'),
+      h('p', {}, `নাহলে মাত্র ${taka(Math.min(...S.zones.map(z => z.charge)))} থেকে`)), scooter()),
     (last || mine.length > 0) && h('div', { class: 'quick' },
       last && h('button', { type: 'button', onclick: () => {
         const ok = last.items.filter(([id]) => S.products.some(p => p.id === id));
@@ -83,8 +114,29 @@ function home() {
         if (ok.length < last.items.length) toast('কিছু জিনিস এখন নেই, বাকিগুলো ব্যাগে তুলেছি');
       } }, 'আগের বাজার আবার দিন'),
       mine.length > 0 && h('a', { href: '#t=' + mine[0].token }, `অর্ডার ${bn(mine[0].id)} কোথায়?`)),
-    tabs, list,
+    list,
+    h('ul', { class: 'facts' }, h('li', {}, h('b', {}, 'হাতে পেয়ে টাকা'), 'আগে দেখে নিন, তারপর দিন'),
+      h('li', {}, h('b', {}, 'দিনে দুইবার ডেলিভারি'), `সকাল ${clock(S.rules.amTime)}, বিকাল ${clock(S.rules.pmTime)}`),
+      h('li', {}, h('b', {}, 'কোড মিলিয়ে ডেলিভারি'), 'জিনিস অন্যের হাতে যায় না')),
   ];
+}
+
+const LOC_ERR = { 1: 'লোকেশনের অনুমতি বন্ধ। ব্রাউজারের ঠিকানার পাশের তালা চেপে Location চালু করুন। ফেসবুকের ভেতর থেকে খুললে Chrome এ খুলে নিন', 2: 'লোকেশন পাওয়া যাচ্ছে না, ফোনের Location (GPS) চালু করুন', 3: 'লোকেশন পেতে দেরি হচ্ছে, খোলা জায়গায় গিয়ে আবার চাপুন' };
+const locError = e => new Error(LOC_ERR[e.code] || 'লোকেশন পাওয়া যাচ্ছে না');
+const point = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+const GPS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
+const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(point(p)), e => no(locError(e)), GPS) : no(new Error('এই ফোনে লোকেশন চলে না')));
+let live = null;
+function stopLive() { if (live) { navigator.geolocation.clearWatch(live.id); live = null; } }
+// পাতা খোলা থাকা পর্যন্ত নতুন জায়গা পাঠায়, ১৫ সেকেন্ডে একবারের বেশি না
+function startLive(token) {
+  stopLive();
+  const me = live = { token, sent: Date.now() };
+  me.id = navigator.geolocation.watchPosition(p => {
+    if (live !== me || Date.now() - me.sent < 15000) return;
+    me.sent = Date.now();
+    api(`orders/${token}/location`, point(p)).catch(e => { if (e.status === 409 || e.status === 404) stopLive(); });
+  }, () => {}, GPS);
 }
 
 const radio = (name, value, label, extra, checked, onpick) => h('label', { class: 'pick' },
@@ -132,6 +184,10 @@ function fordo() {
   const drawPay = () => payBox.replaceChildren(...(form.pay === 'cod' ? [] : [
     h('p', { class: 'hint' }, `${taka(bill().total)} টাকা এই ${PAY[form.pay]} নম্বরে Send Money করুন: `, h('b', {}, S.rules[form.pay]), '। PIN কাউকে দেবেন না, আমরাও কখনো চাই না।'),
     field('TrxID (টাকা পাঠানোর মেসেজে আছে)', input('trx', { maxlength: 14, autocapitalize: 'characters', autocomplete: 'off' }))]));
+  const locBox = h('div', { class: 'locbox' });
+  const drawLoc = () => locBox.replaceChildren(...(form.payer ? [h('p', { class: 'hint' }, 'দূর থেকে দিচ্ছেন, তাই আপনার লোকেশন লাগবে না। অর্ডারের পর লিংকটা বাড়ির লোককে পাঠান, তিনি সেখান থেকে বাড়ির লোকেশন দিতে পারবেন।')] : [
+    h('button', { type: 'button', class: 'locbtn' + (loc ? ' on' : ''), onclick: act(async () => { if (loc) loc = null; else { loc = await whereAmI(); toast('বাড়ির লোকেশন নেওয়া হয়েছে'); } drawLoc(); }) }, icon('pin'),
+      h('span', {}, h('b', {}, loc ? 'লোকেশন যোগ হয়েছে' : 'বাড়ির লোকেশন দিন'), h('small', {}, loc ? `${bn(Math.max(5, Math.round(loc.acc)))} মিটারের মধ্যে। বাদ দিতে আবার চাপুন` : 'বাড়িতে থাকলে চাপুন, ডেলিভারির লোক সহজে চিনবে')))]));
   const drawPayer = () => payerBox.replaceChildren(...(form.payer ? [
     field('যিনি টাকা দেবেন তার নাম', input('payerName', { maxlength: 60 })),
     field('তার WhatsApp নম্বর, দেশের কোডসহ', input('payerPhone', { type: 'tel', placeholder: '+966...', maxlength: 20 }))] : []));
@@ -142,7 +198,7 @@ function fordo() {
     let r;
     try {
       r = await api('orders', { name: form.name, phone: form.phone, address: form.address, note: form.note || '', zone: form.zone, slot: form.slot, pay: form.pay, trx: form.trx,
-        payer: form.payer ? { name: form.payerName, phone: form.payerPhone } : null, items, extra, total: bill().total });
+        payer: form.payer ? { name: form.payerName, phone: form.payerPhone } : null, items, extra, loc, total: bill().total });
     } catch (e) {
       if (e.reload) { S = await api('shop'); route(); }
       throw e;
@@ -150,6 +206,7 @@ function fordo() {
     store.set('last', { items: items.map(i => [i.id, i.qty]), extra });
     store.set('mine', [{ token: r.token, id: r.id }, ...store.get('mine', [])].slice(0, 10));
     cart = { items: {}, extra: [] }; saveCart(); delete form.trx; remember();
+    loc = null; await placed(r.id);
     location.hash = 't=' + r.token;
   }) },
     paper,
@@ -157,6 +214,7 @@ function fordo() {
       field('গ্রাম', h('select', { required: true, onchange: e => { form.zone = null; drawParas(e.target.value); } }, h('option', { value: '' }, 'গ্রাম বাছুন'), villages.map(v => h('option', { value: v, selected: zone()?.village === v }, v)))),
       paraBox,
       field('বাড়ির ঠিকানা', input('address', { placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে', maxlength: 200 })),
+      locBox,
       field('নাম', input('name', { maxlength: 60, autocomplete: 'name' })),
       field('মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: 'tel' }), 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
     h('fieldset', {}, h('legend', {}, 'কখন লাগবে'), h('div', { class: 'picks' }, S.slots.map(s => radio('slot', s.id,
@@ -164,11 +222,40 @@ function fordo() {
     h('fieldset', {}, h('legend', {}, 'টাকা'),
       pays.length > 1 ? h('div', { class: 'picks' }, pays.map(p => radio('pay', p, PAY[p], null, p === form.pay, () => { form.pay = p; remember(); drawPay(); }))) : h('p', { class: 'hint' }, 'জিনিস হাতে পেয়ে টাকা দেবেন।'),
       payBox,
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!form.payer, onchange: e => { form.payer = e.target.checked; remember(); drawPayer(); } }), 'বিদেশ বা দূর থেকে বাড়ির জন্য দিচ্ছি'), payerBox,
+      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!form.payer, onchange: e => { form.payer = e.target.checked; if (form.payer) loc = null; remember(); drawPayer(); drawLoc(); } }), 'বিদেশ বা দূর থেকে বাড়ির জন্য দিচ্ছি'), payerBox,
       field('কিছু বলার থাকলে', h('input', { value: form.note || '', maxlength: 300, oninput: e => { form.note = e.target.value; remember(); } }))),
     sum, submit);
-  drawPaper(); drawPay(); drawPayer(); if (zone()) drawParas(zone().village);
+  drawPaper(); drawPay(); drawPayer(); drawLoc(); if (zone()) drawParas(zone().village);
   return [h('a', { class: 'back', href: '#' }, 'আরও জিনিস বাছুন'), f];
+}
+
+// অর্ডার হয়ে গেলে সবুজ পর্দা
+async function placed(id) {
+  const el = h('div', { class: 'placed', role: 'status' }, tick(), h('b', {}, 'অর্ডার হয়ে গেছে!'), h('p', {}, `অর্ডার নম্বর ${bn(id)}। একটু পরে ফোন করে নিশ্চিত করব।`), h('div', { class: 'road' }, scooter()));
+  document.body.append(el);
+  await new Promise(r => setTimeout(r, calm ? 900 : 2300));
+  setTimeout(() => el.animate([{ opacity: 1 }, { opacity: 0 }], 300).finished.finally(() => el.remove()), 250);
+}
+async function ordersView() {
+  const mine = store.get('mine', []);
+  if (!mine.length) return [h('h1', {}, 'আমার অর্ডার'), h('div', { class: 'empty' }, h('p', {}, 'এই ফোন থেকে এখনো কোনো অর্ডার দেননি।'), h('a', { class: 'btn', href: '#' }, 'জিনিস বাছুন'))];
+  const got = await Promise.all(mine.map(m => api('orders/' + m.token).then(o => ({ ...o, token: m.token }), e => { if (e.status === 404) return null; throw e; })));
+  return [h('h1', {}, 'আমার অর্ডার'), h('ul', { class: 'mine' }, got.filter(Boolean).map(o => h('li', {}, h('a', { href: '#t=' + o.token },
+    h('span', {}, h('b', {}, `অর্ডার ${bn(o.id)}`), h('small', {}, `${dateText(o.slot_date)}, ${bn(o.items.length)} পদ`)), h('span', {}, h('b', {}, taka(o.total)), h('small', { class: 'st ' + o.status }, STATUS[o.status]))))))];
+}
+function meView() {
+  const f = { name: h('input', { value: form.name || '', maxlength: 60, required: true, autocomplete: 'name' }), phone: h('input', { type: 'tel', value: form.phone || '', maxlength: 18, required: true, autocomplete: 'tel' }), address: h('input', { value: form.address || '', maxlength: 200, placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে' }) };
+  return [h('h1', {}, first() ? `আসসালামু আলাইকুম, ${first()}` : 'আমার তথ্য'),
+    h('form', { onsubmit: act(async () => {
+      const phone = normPhone(f.phone.value);
+      if (!phone) throw new Error('মোবাইল নম্বর ১১ সংখ্যার হতে হবে, যেমন ০১৭...');
+      Object.assign(form, { name: f.name.value.trim(), phone, address: f.address.value.trim() }); store.set('form', form); route(); toast('সেভ হয়েছে');
+    }) }, field('নাম', f.name), field('মোবাইল নম্বর', f.phone), field('বাড়ির ঠিকানা', f.address), h('button', { type: 'submit', class: 'btn big' }, 'সেভ করুন')),
+    h('div', { class: 'quick help' }, h('a', { href: 'tel:' + S.rules.phone }, 'দোকানে কল করুন'), h('a', { href: wa(S.rules.phone), rel: 'noopener' }, 'WhatsApp করুন')),
+    h('button', { type: 'button', class: 'link', onclick: () => {
+      if (!confirm('এই ফোন থেকে আপনার নাম, নম্বর, ঠিকানা আর অর্ডারের লিস্ট মুছে যাবে। মুছবেন?')) return;
+      ['form', 'mine', 'last', 'cart', 'seen'].forEach(k => store.set(k, null)); location.hash = ''; location.reload();
+    } }, 'লগআউট করুন, এই ফোন থেকে সব মুছুন')];
 }
 
 const STEPS = [['new', 'অর্ডার পেয়েছি'], ['confirmed', 'নিশ্চিত হয়েছে, বাজার হচ্ছে'], ['out', 'রাস্তায় আছে'], ['delivered', 'পৌঁছে গেছে']];
@@ -177,6 +264,12 @@ async function trackView(token) {
   const o = await api('orders/' + token), at = STEPS.findIndex(s => s[0] === o.status);
   clearInterval(poll);
   if (at >= 0 && at < 3) poll = setInterval(() => { if (!document.hidden && location.hash === '#t=' + token) trackView(token).then(v => show(v)).catch(() => {}); }, 30000);
+  if (at < 0 || at > 2) stopLive();
+  const on = live?.token === token, sendLoc = act(async () => {
+    if (on) { stopLive(); await api(`orders/${token}/location`, { stop: true }); toast('লোকেশন বন্ধ, মুছেও দিয়েছি'); }
+    else { await api(`orders/${token}/location`, await whereAmI()); startLive(token); toast('লোকেশন পাঠানো হয়েছে'); }
+    show(await trackView(token));
+  });
   return [
     h('h1', {}, `অর্ডার ${bn(o.id)}`), h('p', {}, `${o.name}, ${o.area}। ${dateText(o.slot_date)}, ${SLOT[o.slot]}।`),
     o.status === 'cancelled' ? h('p', { class: 'notice' }, 'এই অর্ডার বাতিল হয়েছে।') :
@@ -184,6 +277,8 @@ async function trackView(token) {
     o.code && h('section', { class: 'code' }, h('p', {}, 'জিনিস হাতে পেয়ে এই কোড বলুন'), h('strong', {}, bn(o.code)), h('p', {}, 'জিনিস না পাওয়া পর্যন্ত কাউকে বলবেন না।')),
     o.rider && h('section', { class: 'courier' }, o.rider.photo && h('img', { src: `/api/orders/${token}/rider.jpg`, alt: `${o.rider.name} এর ছবি` }),
       h('div', {}, h('p', {}, 'ডেলিভারি দেবেন'), h('b', {}, o.rider.name)), h('a', { class: 'btn', href: 'tel:' + o.rider.phone }, 'কল করুন')),
+    at >= 0 && at < 3 && h('div', { class: 'locbox' }, h('button', { type: 'button', class: 'locbtn' + (on ? ' on' : ''), onclick: sendLoc }, icon('pin'),
+      h('span', {}, h('b', {}, on ? 'লাইভ লোকেশন চলছে' : 'বাড়ির লাইভ লোকেশন দিন'), h('small', {}, on ? 'পাতাটা খোলা রাখুন। বন্ধ করতে চাপুন' : o.loc_at ? `আগে দেওয়া আছে (${ago(o.loc_at)})। নতুন করে দিতে চাপুন` : 'যে বাড়িতে জিনিস যাবে সেখান থেকে চাপুন')))),
     h('section', { class: 'paper' }, h('h2', {}, 'যা যা যাচ্ছে'), h('ul', {}, o.items.map(i => h('li', { class: i.qty ? '' : 'gone' }, h('span', { class: 'n' }, i.name), h('span', {}, i.qty ? qtyText(i.qty, i.unit) : 'পাওয়া যায়নি'), h('b', { class: 'p' }, i.price == null ? 'দাম জানাব' : taka(Math.round(i.price * i.qty))))))),
     h('dl', { class: 'sum' }, h('dt', {}, 'জিনিসের দাম'), h('dd', {}, taka(o.subtotal)), h('dt', {}, 'ডেলিভারি'), h('dd', {}, o.delivery ? taka(o.delivery) : 'ফ্রি'),
       o.heavy > 0 && [h('dt', {}, 'ভারী মাল'), h('dd', {}, taka(o.heavy))], h('dt', { class: 'grand' }, 'মোট'), h('dd', { class: 'grand' }, taka(o.total)),
@@ -199,19 +294,26 @@ async function trackView(token) {
 
 const show = kids => $('#main').replaceChildren(...kids.flat().filter(Boolean));
 async function route() {
-  clearInterval(poll);
+  clearInterval(poll); redraw = null; document.querySelector('dialog[open]')?.close();
+  if (!location.hash.startsWith('#t=' + live?.token)) stopLive();
   const x = location.hash.slice(1);
   try {
     if (!S) S = await api('shop');
-    $('#contact').replaceChildren(h('a', { href: wa(S.rules.phone), rel: 'noopener' }, 'WhatsApp'), h('a', { class: 'call', href: 'tel:' + S.rules.phone }, 'কল করুন'));
+    $('#contact').replaceChildren(h('a', { class: 'call', href: 'tel:' + S.rules.phone }, 'কল করুন'));
     $('#foot').replaceChildren(h('b', {}, 'কি লাগবে'), h('p', {}, `ছনধরা বাজার। ফোন ও WhatsApp: ${bn(S.rules.phone)}`),
       h('p', {}, 'ছবিগুলো নমুনা, হাতে পাওয়া জিনিস দেখতে একটু আলাদা হতে পারে। ', h('a', { href: '/credits' }, 'ছবির সূত্র')));
-    show(x.startsWith('t=') ? await trackView(x.slice(2)) : x === 'fordo' ? fordo() : home());
+    show(x.startsWith('t=') ? await trackView(x.slice(2)) : x === 'fordo' ? fordo() : x === 'orders' ? await ordersView() : x === 'me' ? meView() : home());
   } catch (e) {
     show([h('div', { class: 'empty' }, h('p', {}, e.message), h('button', { class: 'btn', onclick: route }, 'আবার চেষ্টা করুন'), h('a', { class: 'back', href: '#' }, 'বাজারে ফিরুন'))]);
   }
   if (S) drawBar();
 }
 addEventListener('hashchange', () => { route(); scrollTo(0, 0); });
-route();
+const ready = route();
+// লিংক ধরে সোজা কোনো পাতায় এলে, বা একবার দেখে ফেললে, আর দেখায় না
+if (!location.hash && !sessionStorage.getItem('kl-in')) {
+  sessionStorage.setItem('kl-in', '1');
+  const profile = form.name ? { name: first() } : store.get('seen') ? {} : null;
+  intro({ profile, ready, save: p => { store.set('seen', 1); if (p) { Object.assign(form, p); store.set('form', form); route(); } } });
+}
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

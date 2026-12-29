@@ -60,3 +60,8 @@ export const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('kl-' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('kl-' + k, JSON.stringify(v)); } catch { /* জায়গা নেই */ } },
 };
+
+export const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'এইমাত্র' : m < 60 ? `${bn(m)} মিনিট আগে` : m < 1440 ? `${bn(Math.round(m / 60))} ঘণ্টা আগে` : `${bn(Math.round(m / 1440))} দিন আগে`; };
+// অ্যাডমিন ও ডেলিভারির জন্য: চাপলে Google Maps এ রাস্তা খোলে
+export const mapLink = o => o.lat == null ? null : h('div', { class: 'maprow' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` }, 'ম্যাপে রাস্তা দেখুন'),
+  h('small', {}, `লোকেশন ${ago(o.loc_at)} পাওয়া, ${o.acc > 150 ? `মোটামুটি (${bn(o.acc)} মিটার এদিক-ওদিক), ফোন করে নিন` : `${bn(Math.max(5, o.acc))} মিটারের মধ্যে`}`));
