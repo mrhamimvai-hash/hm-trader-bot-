@@ -93,6 +93,18 @@ async function setLoc(c, token) {
   if (!r.meta.changes && !['new', 'confirmed', 'out'].includes(o.status)) throw new HttpError(409, 'এই অর্ডার শেষ হয়ে গেছে');
 }
 
+// ডেলিভারির লোকের জায়গা থাকে শুধু যতক্ষণ তার হাতে রাস্তায় থাকা অর্ডার আছে
+const dropIdleSpots = db => db.prepare(`DELETE FROM rider_spots WHERE rider_id NOT IN (SELECT rider_id FROM orders WHERE status='out' AND rider_id IS NOT NULL)`);
+async function riderSpot(c) {
+  const b = await body(c);
+  if (b.stop) { await c.db.prepare(`DELETE FROM rider_spots WHERE rider_id=?`).bind(c.rider.id).run(); return; }
+  const r = await c.db.prepare(`INSERT INTO rider_spots SELECT ?1,?2,?3,?4,?5 WHERE EXISTS(SELECT 1 FROM orders WHERE rider_id=?1 AND status='out')
+    ON CONFLICT(rider_id) DO UPDATE SET lat=excluded.lat,lng=excluded.lng,acc=excluded.acc,at=excluded.at`).bind(c.rider.id, ...readLoc(b), Date.now()).run();
+  if (!r.meta.changes) throw new HttpError(409, 'এখন রাস্তায় কোনো অর্ডার নেই');
+}
+const SPOT_FRESH = 10 * 60000;
+const kmBetween = (a, b) => { const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r; return Math.round(Math.hypot(x, y) * 63710) / 10; };
+
 async function placeOrder(c) {
   const b = await body(c), db = c.db, r = await getRules(db);
   if (!r.open) throw new HttpError(409, 'দোকান এখন বন্ধ, একটু পরে দেখুন');
@@ -166,10 +178,11 @@ const byToken = async (c, token) =>
 
 async function track(c, token) {
   const o = await byToken(c, token);
-  const [items, rider, loc] = await Promise.all([
+  const [items, rider, loc, spot] = await Promise.all([
     all(c.db.prepare(`SELECT product_id,name,unit,qty,price FROM items WHERE order_id=? ORDER BY id`).bind(o.id)),
     o.rider_id ? c.db.prepare(`SELECT name,phone,photo FROM riders WHERE id=?`).bind(o.rider_id).first() : null,
-    c.db.prepare(`SELECT at FROM locations WHERE order_id=?`).bind(o.id).first(),
+    c.db.prepare(`SELECT lat,lng,at FROM locations WHERE order_id=?`).bind(o.id).first(),
+    o.status === 'out' && o.rider_id ? c.db.prepare(`SELECT lat,lng,at FROM rider_spots WHERE rider_id=? AND at>?`).bind(o.rider_id, Date.now() - SPOT_FRESH).first() : null,
   ]);
   const live = o.status === 'confirmed' || o.status === 'out';
   const { id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid } = o;
@@ -177,6 +190,7 @@ async function track(c, token) {
     id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid, items,
     code: live || status === 'new' ? o.code : null,
     rider: live && rider ? { name: rider.name, phone: rider.phone, photo: !!rider.photo } : null,
+    spot: spot ? { ...spot, km: loc ? kmBetween(spot, loc) : null } : null, // শুধু রাস্তায় থাকা অবস্থায়
     loc_at: loc?.at || null, // কখন দিয়েছে শুধু এটুকু, জায়গাটা এখানে দেখাই না
   };
 }
@@ -269,7 +283,7 @@ async function adminOrder(c, id) {
     if (done) run.push(dropLoc(db, o.id));
     run.push(db.prepare(`UPDATE orders SET status=?,done_at=?,done_by=?,code_fails=0 WHERE id=? AND status=?`).bind(b.status, done ? Date.now() : null, done ? 'admin' : null, o.id, o.status));
   }
-  if (run.length) await db.batch(run);
+  if (run.length) await db.batch([...run, dropIdleSpots(db)]);
 }
 
 async function saveProduct(c, id) {
@@ -369,7 +383,7 @@ async function riderDeliver(c, id) {
   const o = await c.db.prepare(`UPDATE orders SET code_fails=code_fails+1 WHERE id=? AND rider_id=? AND status='out' AND code_fails<5 RETURNING code,code_fails`).bind(Number(id), c.rider.id).first();
   if (!o) throw new HttpError(409, 'কোড বন্ধ হয়ে গেছে বা অর্ডার বদলেছে, দোকানে ফোন দিন');
   if (code !== o.code) throw new HttpError(400, `কোড মেলেনি, আর ${5 - o.code_fails} বার চেষ্টা করা যাবে`);
-  await c.db.batch([c.db.prepare(`UPDATE orders SET status='delivered',done_at=?,done_by=? WHERE id=? AND status='out'`).bind(Date.now(), `rider:${c.rider.id}`, Number(id)), dropLoc(c.db, Number(id))]);
+  await c.db.batch([c.db.prepare(`UPDATE orders SET status='delivered',done_at=?,done_by=? WHERE id=? AND status='out'`).bind(Date.now(), `rider:${c.rider.id}`, Number(id)), dropLoc(c.db, Number(id)), dropIdleSpots(c.db)]);
 }
 
 const T = '([\\w-]{32})';
@@ -397,6 +411,7 @@ const ROUTES = [
   ['GET', /^\/api\/admin\/report$/, 'admin', report],
   ['POST', /^\/api\/rider\/login$/, null, riderLogin],
   ['POST', /^\/api\/rider\/logout$/, null, logout('rider')],
+  ['POST', /^\/api\/rider\/location$/, 'rider', riderSpot],
   ['GET', /^\/api\/rider\/orders$/, 'rider', riderOrders],
   ['POST', /^\/api\/rider\/orders\/(\d+)\/out$/, 'rider', riderOut],
   ['POST', /^\/api\/rider\/orders\/(\d+)\/deliver$/, 'rider', riderDeliver],

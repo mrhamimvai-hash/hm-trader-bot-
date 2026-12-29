@@ -79,7 +79,16 @@ test('দাম বসানো, লোক দেওয়া, কোড দি�
   assert.equal((await call(`rider/${u}/deliver`, { code: placed.code }, { cookie: oc })).s, 409, 'অন্যের অর্ডার');
   assert.equal((await call('admin/data', undefined, { cookie: oc })).s, 401);
   assert.equal((await R(u + '/deliver', { code: placed.code })).s, 409, 'রওনা না দিয়ে শেষ করা যাবে না');
+  const spot = { lat: 24.8, lng: 90.4, acc: 10 };
+  assert.equal((await R('location', spot)).s, 409, 'রাস্তায় না থাকলে জায়গা জমা হয় না');
   assert.equal((await R(u + '/out', {})).s, 200);
+  assert.equal((await call('rider/location', spot)).s, 401);
+  assert.equal((await call('orders/' + placed.token)).b.spot, null);
+  assert.equal((await R('location', spot)).s, 200);
+  await call(`orders/${placed.token}/location`, { lat: 24.75, lng: 90.4, acc: 9 });
+  const seen = (await call('orders/' + placed.token)).b; assert.equal(seen.spot.lat, 24.8); assert.equal(seen.spot.km, 5.6); assert.ok(!('loc' in seen));
+  assert.equal((await R('location', { stop: true })).s, 200); assert.equal((await call('orders/' + placed.token)).b.spot, null);
+  await R('location', spot);
   assert.equal((await call('orders/' + placed.token)).b.rider.name, 'করিম');
   assert.equal((await call(`orders/${placed.token}/cancel`, {})).s, 409);
   const wrong = placed.code === '0000' ? '1111' : '0000';

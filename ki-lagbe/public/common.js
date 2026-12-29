@@ -65,3 +65,9 @@ export const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60
 // অ্যাডমিন ও ডেলিভারির জন্য: চাপলে Google Maps এ রাস্তা খোলে
 export const mapLink = o => o.lat == null ? null : h('div', { class: 'maprow' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` }, 'ম্যাপে রাস্তা দেখুন'),
   h('small', {}, `লোকেশন ${ago(o.loc_at)} পাওয়া, ${o.acc > 150 ? `মোটামুটি (${bn(o.acc)} মিটার এদিক-ওদিক), ফোন করে নিন` : `${bn(Math.max(5, o.acc))} মিটারের মধ্যে`}`));
+
+const LOC_ERR = { 1: 'লোকেশনের অনুমতি বন্ধ। ব্রাউজারের ঠিকানার পাশের তালা চেপে Location চালু করুন। ফেসবুকের ভেতর থেকে খুললে Chrome এ খুলে নিন', 2: 'লোকেশন পাওয়া যাচ্ছে না, ফোনের Location (GPS) চালু করুন', 3: 'লোকেশন পেতে দেরি হচ্ছে, খোলা জায়গায় গিয়ে আবার চাপুন' };
+const locError = e => new Error(LOC_ERR[e.code] || 'লোকেশন পাওয়া যাচ্ছে না');
+export const point = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
+export const GPS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
+export const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(point(p)), e => no(locError(e)), GPS) : no(new Error('এই ফোনে লোকেশন চলে না')));

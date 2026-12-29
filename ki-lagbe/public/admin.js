@@ -21,7 +21,14 @@ async function start() {
 const TABS = { orders: 'অর্ডার', bazar: 'আজকের বাজার', products: 'পণ্য', zones: 'এলাকা', riders: 'ডেলিভারির লোক', report: 'হিসাব', settings: 'সেটিংস' };
 async function draw() {
   const nav = h('div', { class: 'tabs' }, Object.entries(TABS).map(([k, v]) => h('button', { 'aria-pressed': String(k === tab), onclick: act(async () => { tab = k; await draw(); }) }, v)));
-  show(!D.rules.open && h('p', { class: 'notice' }, h('b', {}, 'দোকান বন্ধ আছে। '), 'পণ্যের দাম মিলিয়ে নিন, তারপর সেটিংস থেকে খুলুন।'), nav, await VIEWS[tab]());
+  const on = D.rules.open, left = D.products.filter(p => p.active && !p.checked).length, ready = D.products.some(p => p.active && p.checked);
+  const flip = act(async () => {
+    if (!on && !ready) { tab = 'products'; await draw(); throw new Error('আগে দাম মিলিয়ে নিন, তারপর দোকান চালু হবে'); }
+    if (!confirm(on ? 'দোকান বন্ধ করবেন? নতুন অর্ডার আসবে না।' : left ? `${bn(left)}টা পণ্যের দাম মেলানো হয়নি, সেগুলো কাস্টমার দেখবে না। দোকান চালু করবেন?` : 'দোকান চালু করবেন? কাস্টমার অর্ডার দিতে পারবে।')) return;
+    await api('admin/settings', { open: !on }); await refresh(on ? 'দোকান বন্ধ হয়েছে' : 'দোকান চালু হয়েছে');
+  });
+  show(h('div', { class: 'shopsw' + (on ? ' on' : '') }, h('span', {}, h('b', {}, on ? 'দোকান চালু আছে' : 'দোকান বন্ধ আছে'), h('small', {}, on ? 'কাস্টমার অর্ডার দিতে পারছে' : ready ? 'চালু করলে অর্ডার আসবে' : 'আগে পণ্যের দাম মিলিয়ে নিন')),
+    h('button', { type: 'button', role: 'switch', 'aria-checked': String(on), 'aria-label': 'দোকান চালু', onclick: flip }, h('i'))), nav, await VIEWS[tab]());
 }
 const refresh = async msg => { D = await api('admin/data'); await draw(); if (msg) toast(msg); };
 

@@ -1,6 +1,7 @@
-import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI } from './common.js';
 import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
+import { liveMap } from './map.js';
 import { intro } from './intro.js';
 
 let loc = null;
@@ -151,12 +152,9 @@ function home() {
   ];
 }
 
-const LOC_ERR = { 1: 'লোকেশনের অনুমতি বন্ধ। ব্রাউজারের ঠিকানার পাশের তালা চেপে Location চালু করুন। ফেসবুকের ভেতর থেকে খুললে Chrome এ খুলে নিন', 2: 'লোকেশন পাওয়া যাচ্ছে না, ফোনের Location (GPS) চালু করুন', 3: 'লোকেশন পেতে দেরি হচ্ছে, খোলা জায়গায় গিয়ে আবার চাপুন' };
-const locError = e => new Error(LOC_ERR[e.code] || 'লোকেশন পাওয়া যাচ্ছে না');
-const point = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
-const GPS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
-const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(point(p)), e => no(locError(e)), GPS) : no(new Error('এই ফোনে লোকেশন চলে না')));
-let live = null;
+// নিজের বাড়ির জায়গাটা এই ফোনেই থাকে, ম্যাপে ঘরের চিহ্ন দেখাতে
+const keepHome = (token, p) => store.set('spot', p && { token, lat: p.lat, lng: p.lng });
+let live = null, map = null;
 function stopLive() { if (live) { navigator.geolocation.clearWatch(live.id); live = null; } }
 // পাতা খোলা থাকা পর্যন্ত নতুন জায়গা পাঠায়, ১৫ সেকেন্ডে একবারের বেশি না
 function startLive(token) {
@@ -240,6 +238,7 @@ function fordo() {
     store.set('last', { items: items.map(i => [i.id, i.qty]), extra });
     store.set('mine', [{ token: r.token, id: r.id }, ...store.get('mine', [])].slice(0, 10));
     cart = { items: {}, extra: [] }; saveCart(); delete form.trx; remember();
+    if (loc) keepHome(r.token, loc);
     loc = null; await placed(r.id);
     location.hash = 't=' + r.token;
   }) },
@@ -288,7 +287,7 @@ function meView() {
     h('div', { class: 'quick help' }, h('a', { href: 'tel:' + S.rules.phone }, 'দোকানে কল করুন'), h('a', { href: wa(S.rules.phone), rel: 'noopener' }, 'WhatsApp করুন')),
     h('button', { type: 'button', class: 'link', onclick: () => {
       if (!confirm('এই ফোন থেকে আপনার নাম, নম্বর, ঠিকানা আর অর্ডারের লিস্ট মুছে যাবে। মুছবেন?')) return;
-      ['form', 'mine', 'last', 'cart', 'seen'].forEach(k => store.set(k, null)); location.hash = ''; location.reload();
+      ['form', 'mine', 'last', 'cart', 'seen', 'spot'].forEach(k => store.set(k, null)); location.hash = ''; location.reload();
     } }, 'লগআউট করুন, এই ফোন থেকে সব মুছুন')];
 }
 
@@ -297,17 +296,26 @@ let poll;
 async function trackView(token) {
   const o = await api('orders/' + token), at = STEPS.findIndex(s => s[0] === o.status);
   clearInterval(poll);
-  if (at >= 0 && at < 3) poll = setInterval(() => { if (!document.hidden && location.hash === '#t=' + token) trackView(token).then(v => show(v)).catch(() => {}); }, 30000);
+  if (at >= 0 && at < 3) poll = setInterval(() => { if (!document.hidden && location.hash === '#t=' + token) trackView(token).then(v => show(v)).catch(() => {}); }, o.status === 'out' ? 10000 : 30000);
   if (at < 0 || at > 2) stopLive();
   const on = live?.token === token, sendLoc = act(async () => {
-    if (on) { stopLive(); await api(`orders/${token}/location`, { stop: true }); toast('লোকেশন বন্ধ, মুছেও দিয়েছি'); }
-    else { await api(`orders/${token}/location`, await whereAmI()); startLive(token); toast('লোকেশন পাঠানো হয়েছে'); }
+    if (on) { stopLive(); await api(`orders/${token}/location`, { stop: true }); keepHome(token, null); toast('লোকেশন বন্ধ, মুছেও দিয়েছি'); }
+    else { const p = await whereAmI(); await api(`orders/${token}/location`, p); keepHome(token, p); startLive(token); toast('লোকেশন পাঠানো হয়েছে'); }
     show(await trackView(token));
   });
+  if (o.spot) {
+    if (map?.token !== token) map = { token, ...liveMap() };
+    const mine = store.get('spot', null);
+    map.update(o.spot, mine?.token === token ? mine : null);
+  }
   return [
     h('h1', {}, `অর্ডার ${bn(o.id)}`), h('p', {}, `${o.name}, ${o.area}। ${dateText(o.slot_date)}, ${SLOT[o.slot]}।`),
     o.status === 'cancelled' ? h('p', { class: 'notice' }, 'এই অর্ডার বাতিল হয়েছে।') :
       h('ol', { class: 'steps' }, STEPS.map(([, t], i) => h('li', { class: i <= at ? 'done' : '', 'aria-current': i === at ? 'step' : null }, t))),
+    o.status === 'out' && h('section', { class: 'where' }, h('h2', {}, o.spot ? `${o.rider.name} আসছেন` : 'ডেলিভারির লোক রাস্তায়'),
+      o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), `${ago(o.spot.at)} দেখা গেছে`), map.el,
+        h('a', { class: 'back', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}` }, 'Google Maps এ দেখুন')]
+        : h('p', {}, 'এখন তাঁর লোকেশন পাওয়া যাচ্ছে না। পেলে এখানেই ম্যাপ চলে আসবে, দরকার হলে কল করুন।')),
     o.code && h('section', { class: 'code' }, h('p', {}, 'জিনিস হাতে পেয়ে এই কোড বলুন'), h('strong', {}, bn(o.code)), h('p', {}, 'জিনিস না পাওয়া পর্যন্ত কাউকে বলবেন না।')),
     o.rider && h('section', { class: 'courier' }, o.rider.photo && h('img', { src: `/api/orders/${token}/rider.jpg`, alt: `${o.rider.name} এর ছবি` }),
       h('div', {}, h('p', {}, 'ডেলিভারি দেবেন'), h('b', {}, o.rider.name)), h('a', { class: 'btn', href: 'tel:' + o.rider.phone }, 'কল করুন')),
