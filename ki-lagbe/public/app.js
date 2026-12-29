@@ -428,7 +428,7 @@ async function trackView(token) {
     o.status === 'delivered' && reviewBox(token, o.review),
     o.status === 'delivered' && loyalCard(),
     o.status === 'out' && h('section', { class: 'where' }, h('h2', {}, o.spot ? `${o.rider.name} আসছেন` : 'ডেলিভারির লোক রাস্তায়'),
-      o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), landmark(o.spot, bn) && `এখন ${landmark(o.spot, bn)}। `, `${ago(o.spot.at)} দেখা গেছে`), map.el,
+      o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), landmark(o.spot, bn) && `এখন ${landmark(o.spot, bn)}। `, `${ago(o.spot.at)} দেখা গেছে`), h('i', { class: 'mapspot' }),
         h('a', { class: 'back', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}` }, 'Google Maps এ দেখুন')]
         : h('p', {}, 'এখন তাঁর লোকেশন পাওয়া যাচ্ছে না। পেলে এখানেই ম্যাপ চলে আসবে, দরকার হলে কল করুন।')),
     o.code && h('section', { class: 'code' }, h('p', {}, 'জিনিস হাতে পেয়ে এই কোড বলুন'), h('strong', {}, bn(o.code)), h('p', {}, 'জিনিস না পাওয়া পর্যন্ত কাউকে বলবেন না।')),
@@ -449,7 +449,18 @@ async function trackView(token) {
   ];
 }
 
-const show = kids => $('#main').replaceChildren(...kids.flat().filter(Boolean));
+// ম্যাপটা পাতা থেকে তুললে আবার পুরোটা নামে, তাই নিজে থেকে রিফ্রেশে ম্যাপ জায়গায় রেখে চারপাশ বদলাই
+const around = (box, keep, list, i) => {
+  [...box.childNodes].forEach(n => n !== keep && n.remove());
+  keep.before(...list.slice(0, i)); keep.after(...list.slice(i + 1));
+};
+const show = kids => {
+  const main = $('#main'), next = kids.flat().filter(Boolean), i = next.findIndex(n => n.querySelector?.('.mapspot')), old = map?.el.closest('.where');
+  if (i >= 0 && old?.isConnected) {
+    const inner = [...next[i].childNodes];
+    around(old, map.el, inner, inner.findIndex(n => n.className === 'mapspot')); around(main, old, next, i);
+  } else { if (i >= 0) next[i].querySelector('.mapspot').replaceWith(map.el); main.replaceChildren(...next); }
+};
 async function route() {
   clearInterval(poll); redraw = repack = null; document.querySelector('dialog[open]')?.close();
   if (!location.hash.startsWith('#t=' + live?.token)) stopLive();
