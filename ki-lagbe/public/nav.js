@@ -7,7 +7,7 @@ const NS = 'http://www.w3.org/2000/svg', s = (t, a, ...k) => { const e = documen
 let ui, x = null, v = 0, goal = 0, w = 0, raf = 0, last = 0, shown = -1;
 
 function build() {
-  const shine = s('radialGradient', { id: 'navglow', gradientUnits: 'userSpaceOnUse', cy: 10, r: 78 }, s('stop', { offset: '.35', 'stop-color': '#7ff0c4' }), s('stop', { offset: 1, 'stop-color': '#7ff0c4', 'stop-opacity': 0 }));
+  const shine = s('radialGradient', { id: 'navglow', gradientUnits: 'userSpaceOnUse', cy: 10, r: 78 }, s('stop', { offset: '.35', 'stop-color': '#ffd27a' }), s('stop', { offset: 1, 'stop-color': '#ffd27a', 'stop-opacity': 0 }));
   const edge = s('path', { class: 'n-edge' }), glow = s('path', { class: 'n-glow', stroke: 'url(#navglow)' });
   ui = { shine, edge, glow, glass: h('div', { class: 'n-glass' }), ball: h('div', { class: 'n-ball', 'aria-hidden': 'true' }, TAB.map(t => icon(t[1]))),
     links: TAB.map(([k, i, t]) => h('a', { href: '#' + k }, h('span', {}, icon(i)), h('b', {}, t))), badge: h('i') };

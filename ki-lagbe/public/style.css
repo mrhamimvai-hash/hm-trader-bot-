@@ -245,3 +245,46 @@ button.pic{border:0;padding:0;width:100%}
 @media(min-width:45rem){.tiles a,.tiles a:nth-child(-n+2){grid-column:span 3;height:9rem}.tiles{grid-template-columns:repeat(12,1fr)}.tiles a:nth-child(-n+2) b{font-size:1.2rem}.goods{grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:2rem 1.2rem}}
 @media(prefers-reduced-motion:reduce){.step.small,.tile .pic,.road2 i{transition:none}}
 .detail>.pic{position:relative}.detail>.pic img{position:absolute;inset:0;padding:3%}.detail>.pic img.own{padding:0}.shop .buy .step .add,.shop .opt .step .add{background:var(--leaf);color:#fff}
+/* দোকানের কালো সাজ। আলো একটাই রঙের, সোনালি: উপরের বাতি, পর্দার কিনারা, আর প্রতিটা তাকের বাতি। অ্যাডমিন আগের মতোই সাদা */
+.shop{color-scheme:dark;--ink:#f4f1ea;--soft:#b3bdb6;--line:#2a3530;--leaf-pale:#15211c;--card:#131b18;--gold:#ffd27a;--dark:#14211b;--red:#ff8a75;background:#080d0b}
+body.shop{background:#080d0b}
+.shop a{color:var(--gold)}.shop .btn{color:#fff}.shop .btn.plain{color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold)}
+.shop::before{content:"";position:fixed;z-index:0;left:-20vw;right:-20vw;top:-24rem;height:46rem;pointer-events:none;background:radial-gradient(closest-side,rgba(255,196,96,.3),rgba(255,176,70,.1) 48%,transparent);animation:lampon 1.5s ease-out both,drift 16s 1.5s ease-in-out infinite alternate}
+.shop::after{content:"";position:fixed;z-index:7;inset:0;pointer-events:none;box-shadow:inset 0 0 1px 1px rgba(255,210,122,.55),inset 0 0 26px rgba(255,190,90,.26);animation:lampon 1.5s ease-out both,breathe 5s 1.5s ease-in-out infinite alternate}
+@keyframes lampon{0%{opacity:0}18%{opacity:.7}26%{opacity:.15}42%{opacity:.9}52%{opacity:.45}100%{opacity:1}}@keyframes drift{from{transform:translateX(-14vw)}to{transform:translateX(14vw)}}@keyframes breathe{from{opacity:1}to{opacity:.45}}
+.shop main,.shop #foot{position:relative;z-index:1}
+.shop .top{position:relative;z-index:2;background:none;border:0}.shop .logo{color:var(--ink)}.shop .call{background:rgba(255,210,122,.12);color:var(--gold);box-shadow:inset 0 0 0 1px rgba(255,210,122,.45)}
+/* তাকের বাতি: উপরে সরু আলো, নিচে ছড়িয়ে পড়ে */
+.shop .t-veg{--t:#17291a}.shop .t-fish{--t:#132730}.shop .t-meat{--t:#321d1a}.shop .t-grain{--t:#2e2617}.shop .t-spice{--t:#332611}.shop .t-snack{--t:#2d2119}.shop .t-fruit{--t:#35210f}.shop .t-home{--t:#1d2136}
+.shop .pic[class*=t-],.shop .tiles a,.shop .collage{background:radial-gradient(75% 85% at 50% -4%,rgba(255,224,160,.72),rgba(255,206,120,.26) 48%,transparent 82%),radial-gradient(60% 55% at 50% 58%,rgba(255,226,175,.42),transparent),var(--t,#1a2620)}
+.shop .tile::before,.shop .collage::before{content:"";position:absolute;z-index:2;left:29%;right:29%;top:0;height:3px;width:auto;aspect-ratio:auto;border-radius:0 0 4px 4px;background:#fff3d6;box-shadow:0 0 10px 2px rgba(255,214,130,.9),0 3px 22px 5px rgba(255,200,100,.5);pointer-events:none}
+.shop .tile .pic{box-shadow:inset 0 0 0 1px rgba(255,220,150,.16)}.tile .pic img{padding:1%}.tile .pic img.own{padding:0}
+.shelf h3,.goods h3{font-size:1.125rem}.shelf .price b,.goods .price b{font-size:1.35rem;color:var(--gold)}
+.shop .tiles b{color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.55)}.shop .tiles a{background:radial-gradient(90% 100% at 78% 108%,rgba(255,218,145,.62),rgba(255,206,120,.14) 62%,transparent 85%),var(--t);box-shadow:inset 0 0 0 1px rgba(255,220,150,.16)}
+.shop .choose,.shop .step.small{background:#fff;color:var(--dark)}.shop .step.small button{color:var(--dark)}.shop .choose.on,.shop .step.small.has{background:var(--leaf);color:#fff}.shop .step.small.has button{color:#fff}
+.shop .choose{height:2.1rem;padding:0 .75rem}
+/* ঘর, পাতা, ফর্ম */
+.shop .freebar,.shop .loyal:not(.won),.shop .rate,.shop .mine a,.shop .askhome,.shop .getapp{background:var(--card);color:var(--ink);box-shadow:inset 0 0 0 1px rgba(255,220,150,.13)}.shop .askhome{border-color:var(--gold)}.shop .getapp{border-color:rgba(255,210,122,.5)}
+.shop .road2{background:#2a3530}.shop .shelf header a,.shop .rail a,.shop .quick>*,.shop .chips button{background:#18221e;color:var(--ink);border-color:#2a3530}
+.shop .rail{background:#080d0b}.shop .rail [aria-current],.shop .chips [aria-pressed=true]{background:var(--gold);color:var(--dark);border-color:var(--gold)}.shop .rail a:first-child img{background:#fff}
+.shop .field input,.shop .field select,.shop .field textarea,.shop .rate textarea{background:#0f1613;border-color:#35423b;color:var(--ink)}.shop .field input:focus,.shop .field select:focus{border-color:var(--gold)}
+.shop ::placeholder{color:#94a098;opacity:1}
+.shop .pick input:checked+span{border-color:var(--gold);background:rgba(255,210,122,.1)}.shop .locbtn{color:var(--ink);border-color:var(--gold)}.shop .locbtn .icon{color:var(--gold)}.shop .locbtn.on{background:var(--leaf)}
+.shop .notice,.shop .paper .undo{background:#2b2313;color:#ffe6b3}.shop .writein{background:none;border-color:var(--gold)}.shop input[type=checkbox]{accent-color:var(--gold)}
+.shop dialog{background:#101714;color:var(--ink)}.shop dialog::backdrop{background:rgba(0,0,0,.72)}.shop .close{background:#fff;color:var(--dark)}.shop .sheetfoot{background:#101714}
+.shop .code,.shop .openlist,.shop .loyal.won,.shop .loyal.won p,.shop #nav a i{color:var(--dark)}.shop .loyal.won .stamps i{color:var(--dark)}.shop .loyal.won .stamps .on{color:#fff}
+.shop .stamps i{border-color:#4b5a52}.shop .stamps i:last-child{border-color:var(--gold);color:var(--gold)}
+.shop .steps li::before{background:#080d0b}.shop .steps .done::before{background:var(--gold);border-color:var(--gold)}
+.shop #toast{background:#f4f1ea;color:var(--dark)}.shop #toast.err{background:#b5301c;color:#fff}
+.shop #foot b,.shop .word{color:var(--gold)}.shop .stars i,.shop .pickstars i{color:#46534c}.shop .stars .on,.shop .pickstars .on{color:var(--gold)}
+/* ঢোকার পর্দা */
+.shop #intro{background:#080d0b}.shop #intro.open{background:none}.shop .i-title{color:var(--gold)}.shop .i-green{background:radial-gradient(circle at 50% 0,#4a3714,#0d1411 65%)}.shop .i-sheet{background:#101714}.shop .i-sheet .link{color:var(--gold)}.shop .on-green .i-title{color:#fff}
+/* উপরের দৃশ্য: রাতের রাস্তা, স্কুটারের আলো */
+.hero.night{--s1:#080d0b;--s2:#123a30;--far:#0d2c26;--field:#0b3626}.hero .findbox .icon{color:var(--gold)}.shop .hero input{background:#101714;color:var(--ink);border:1.5px solid rgba(255,210,122,.6);border-radius:99px;box-shadow:0 0 24px rgba(255,196,96,.22)}
+.hero .rider::after{content:"";position:absolute;left:82%;top:38%;width:9.5rem;height:3.4rem;background:linear-gradient(90deg,rgba(255,226,160,.75),transparent);clip-path:polygon(0 12%,100% 0,100% 100%,0 26%);pointer-events:none}
+/* নিচের বার */
+.shop .n-glass{background:linear-gradient(rgba(48,42,28,.8),rgba(12,15,13,.92))}.shop #nav a{color:#ece8de}.shop #nav [aria-current] b{color:var(--gold)}
+.n-ball{background:radial-gradient(circle at 32% 24%,rgba(255,255,255,.9),rgba(255,255,255,0) 22%),radial-gradient(circle at 50% 112%,#ffe3a6,rgba(255,200,100,0) 62%),#8a5f1c;box-shadow:inset 0 0 0 1.5px rgba(255,240,205,.6),0 0 20px rgba(255,200,100,.6)}
+@media(prefers-reduced-motion:reduce){.shop::before,.shop::after{animation:none}}
+.shop .pack .collage{--t:#1a2c20;background:radial-gradient(70% 85% at 50% -4%,rgba(255,224,160,.7),rgba(255,206,120,.24) 48%,transparent 82%),radial-gradient(60% 55% at 50% 58%,rgba(255,226,175,.3),transparent),var(--t)}.shop .pack:nth-child(3n+2) .collage{--t:#332611}.shop .pack:nth-child(3n) .collage{--t:#132730}.shop .packend>b,.shop .packfoot b{color:var(--gold)}
+.hero.night{--s1:rgba(8,13,11,0)}.shop .hero.slim{background:none}.shop .rail{background:rgba(8,13,11,.86)}

@@ -270,7 +270,7 @@ function home(want) {
   const block = c => h('a', { href: toCat(c), class: tone(c).slice(4) }, h('b', {}, c), face(c));
   const tiles = h('nav', { class: 'tiles', 'aria-label': 'বিভাগ' }, cats.map(block)), rail = h('nav', { class: 'rail', 'aria-label': 'বিভাগ' }, ['সব', ...cats].map(link));
   const box = h('input', { id: 'find', type: 'search', placeholder: 'যেমন আলু, ডিম, রূপচাঁদা তেল', value: find, maxlength: 100, autocomplete: 'off', oninput: e => { find = e.target.value; draw(); } });
-  const hero = h('section', { class: 'hero ' + part }, h('div', { class: 'sky' }, h('p', {}, HELLO[part] + (first() ? `, ${first()}` : '')), h('label', { for: 'find' }, 'আজ কি লাগবে?'),
+  const hero = h('section', { class: 'hero night' }, h('div', { class: 'sky' }, h('p', {}, HELLO[part] + (first() ? `, ${first()}` : '')), h('label', { for: 'find' }, 'আজ কি লাগবে?'),
     S.rules.open && nextRound() && h('p', { class: 'round' }, nextRound())), scene(), h('div', { class: 'rider' }, scooter()), h('div', { class: 'findbox' }, icon('find'), box));
   const last = store.get('last'), mine = store.get('mine', []);
   const strip = packStrip(), top = h('div', { class: 'top2' }, tiles, freeBar(),
