@@ -1,4 +1,4 @@
-import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo } from './common.js';
 import { toEnDigits } from './logic.js';
 
 let D, tab = 'orders', date, slotF = '', O;
@@ -6,7 +6,7 @@ const show = (...k) => $('#main').replaceChildren(...k.flat(9).filter(Boolean));
 const n = v => { const x = Number(toEnDigits(v)); return String(v).trim() === '' || !Number.isFinite(x) ? NaN : x; };
 const inp = (value, props = {}) => h('input', { value: value ?? '', ...props });
 const numInp = (v, props) => inp(v, { inputmode: 'decimal', required: true, ...props });
-const pic = p => h('span', { class: 'pic' }, p.photo ? h('img', { src: `/img/p/${p.id}?v=${p.photo}`, alt: '' }) : h('span', { class: 'emoji' }, p.emoji));
+const pic = p => h('span', { class: 'pic' }, photo(p));
 
 addEventListener('logged-out', login);
 function login() {

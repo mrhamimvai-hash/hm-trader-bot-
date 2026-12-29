@@ -97,13 +97,13 @@ async function placeOrder(c) {
   if (trx !== null && !/^[A-Z0-9]{8,14}$/.test(trx)) bad('TrxID ঠিক নেই, মেসেজ থেকে দেখে লিখুন');
 
   const want = Array.isArray(b.items) ? b.items : [], extra = Array.isArray(b.extra) ? b.extra : [];
-  if (!want.length && !extra.length) bad('ফর্দ খালি, আগে জিনিস বাছুন');
+  if (!want.length && !extra.length) bad('ব্যাগ খালি, আগে জিনিস বাছুন');
   if (want.length > 80 || extra.length > 20) bad('একবারে এত জিনিস নেওয়া যাচ্ছে না');
   if (new Set(want.map(w => w?.id)).size !== want.length) bad('একই জিনিস দুইবার আছে');
   const catalog = new Map((await all(db.prepare(`SELECT * FROM products WHERE active=1 AND checked=1`))).map(p => [p.id, p]));
   const lines = want.map(w => {
     const p = catalog.get(w?.id);
-    if (!p) throw new HttpError(409, 'একটা জিনিস এখন আর নেই, ফর্দ দেখে আবার দিন', { reload: true });
+    if (!p) throw new HttpError(409, 'একটা জিনিস এখন আর নেই, ব্যাগ দেখে আবার দিন', { reload: true });
     if (!validQty(w.qty, p.step)) bad(`${p.name} এর পরিমাণ ঠিক নেই`);
     return { product_id: p.id, name: p.name, unit: p.unit, qty: w.qty, price: p.price, cost: p.cost, weight: p.weight };
   });
