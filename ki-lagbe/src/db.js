@@ -1,4 +1,4 @@
-import { RULES, ZONES, PRODUCTS } from './seed.js';
+import { RULES, ZONES, PRODUCTS, PACKAGES } from './seed.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -11,6 +11,7 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS sessions(hash TEXT PRIMARY KEY, role TEXT NOT NULL, rider_id INTEGER, expires INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS attempts(key TEXT NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS reviews(order_id INTEGER PRIMARY KEY, stars INTEGER NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL, reply TEXT NOT NULL DEFAULT '', hidden INTEGER NOT NULL DEFAULT 0)`,
+  `CREATE TABLE IF NOT EXISTS packages(id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT NOT NULL, items TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1)`,
   `CREATE TABLE IF NOT EXISTS rider_spots(rider_id INTEGER PRIMARY KEY, lat REAL NOT NULL, lng REAL NOT NULL, acc INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS locations(order_id INTEGER PRIMARY KEY, lat REAL NOT NULL, lng REAL NOT NULL, acc INTEGER NOT NULL, at INTEGER NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS orders_slot ON orders(slot_date)`,
@@ -26,7 +27,12 @@ export function init(db) {
 }
 async function setup(db) {
   await db.batch(SCHEMA.map(s => db.prepare(s)));
-  if (await db.prepare(`SELECT 1 FROM settings WHERE key='seeded'`).first()) return;
+  const done = new Set((await db.prepare(`SELECT key FROM settings WHERE key LIKE 'seeded%'`).all()).results.map(x => x.key));
+  if (!done.has('seeded_packages')) await db.batch([
+    ...PACKAGES.map(([name, note, items], i) => db.prepare(`INSERT OR IGNORE INTO packages VALUES(?,?,?,?,1)`).bind(i + 1, name, note, JSON.stringify(items))),
+    db.prepare(`INSERT OR IGNORE INTO settings VALUES('seeded_packages','1')`),
+  ]);
+  if (done.has('seeded')) return;
   await db.batch([
     ...ZONES.map(z => db.prepare(`INSERT OR IGNORE INTO zones VALUES(?,?,?,?,?,?,?)`).bind(z.id, z.village, z.para, z.km, z.charge, z.urgent, z.active)),
     ...PRODUCTS.map(p => db.prepare(`INSERT OR IGNORE INTO products(id,name,cat,emoji,unit,step,price,cost,weight) VALUES(?,?,?,?,?,?,?,?,?)`).bind(p.id, p.name, p.cat, p.emoji, p.unit, p.step, p.price, p.cost, p.weight)),

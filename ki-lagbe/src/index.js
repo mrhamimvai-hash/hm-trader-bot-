@@ -67,14 +67,17 @@ const all = async (stmt) => (await stmt.all()).results;
 // ---------- কাস্টমার ----------
 async function shop(c) {
   const r = await getRules(c.db);
-  const [zones, products, reviews] = await Promise.all([
+  const [zones, products, reviews, packages] = await Promise.all([
     all(c.db.prepare(`SELECT id,village,para,charge,urgent FROM zones WHERE active=1 ORDER BY id`)),
     // দোকান খোলা থাকলে শুধু দাম মিলিয়ে নেওয়া পণ্য দেখাই
     all(c.db.prepare(`SELECT id,name,cat,emoji,unit,step,price,weight,photo FROM products WHERE active=1 AND (checked=1 OR ?=0) ORDER BY id`).bind(r.open ? 1 : 0)),
     listReviews(c.db, 3),
+    listPackages(c.db, true),
   ]);
-  return { rules: r, zones, products, reviews, slots: openSlots(Date.now(), r) };
+  return { rules: r, zones, products, reviews, packages, slots: openSlots(Date.now(), r) };
 }
+
+const listPackages = async (db, onlyOn) => (await all(db.prepare(`SELECT * FROM packages WHERE active=1 OR ?=0 ORDER BY id`).bind(onlyOn ? 1 : 0))).map(p => ({ ...p, items: JSON.parse(p.items) }));
 
 // ---------- রিভিউ: যার হাতে জিনিস পৌঁছেছে শুধু সে, প্রতি অর্ডারে একটা ----------
 // সবাই দেখে নামের প্রথম অংশ আর গ্রাম। অ্যাডমিন লেখা লুকালেও তারা গড়ে থাকে, যাতে গড়টা সত্যি থাকে
@@ -252,11 +255,11 @@ async function adminLogin(c) {
 const logout = role => async c => json({ ok: true }, 200, { 'set-cookie': await endSession(c.req, c.db, role, c.secure) });
 
 async function adminData(c) {
-  const [rules, products, zones, riders, tg] = await Promise.all([
+  const [rules, products, zones, riders, tg, packages] = await Promise.all([
     getRules(c.db), all(c.db.prepare(`SELECT * FROM products ORDER BY id`)), all(c.db.prepare(`SELECT * FROM zones ORDER BY id`)),
-    all(c.db.prepare(`SELECT id,name,phone,active,photo FROM riders ORDER BY id`)), getSetting(c.db, 'telegram'),
+    all(c.db.prepare(`SELECT id,name,phone,active,photo FROM riders ORDER BY id`)), getSetting(c.db, 'telegram'), listPackages(c.db, false),
   ]);
-  return { rules, products, zones, riders, telegramOn: !!(tg?.token && tg?.chat), today: dhakaDate(Date.now()) };
+  return { rules, products, packages, zones, riders, telegramOn: !!(tg?.token && tg?.chat), today: dhakaDate(Date.now()) };
 }
 
 const isDate = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
@@ -323,6 +326,20 @@ async function saveProduct(c, id) {
   if (id) await c.db.prepare(`UPDATE products SET name=?,cat=?,emoji=?,unit=?,step=?,price=?,cost=?,weight=?,active=?,checked=1 WHERE id=?`).bind(...v, Number(id)).run();
   else id = (await c.db.prepare(`INSERT INTO products(name,cat,emoji,unit,step,price,cost,weight,active,checked) VALUES(?,?,?,?,?,?,?,?,?,1)`).bind(...v).run()).meta.last_row_id;
   return { id: Number(id) };
+}
+async function savePackage(c, id) {
+  const b = await body(c), items = Array.isArray(b.items) ? b.items : [];
+  const name = text(b.name, 60, 'প্যাকেজের নাম'), note = text(b.note, 100, 'কথা', false);
+  if (items.length < 2 || items.length > 40) bad('প্যাকেজে অন্তত ২টা জিনিস দিন');
+  if (new Set(items.map(x => x?.[0])).size !== items.length) bad('একই জিনিস দুইবার আছে');
+  const catalog = new Map((await all(c.db.prepare(`SELECT id,name,step FROM products`))).map(p => [p.id, p]));
+  for (const x of items) {
+    const p = catalog.get(x?.[0]) || bad('জিনিস মেলেনি');
+    if (!validQty(x[1], p.step)) bad(`${p.name}: পরিমাণ ${p.step} করে বাড়ে, সেভাবে লিখুন`);
+  }
+  const v = [name, note, JSON.stringify(items.map(x => [x[0], x[1]])), b.active ? 1 : 0];
+  if (id) await c.db.prepare(`UPDATE packages SET name=?,note=?,items=?,active=? WHERE id=?`).bind(...v, Number(id)).run();
+  else await c.db.prepare(`INSERT INTO packages(name,note,items,active) VALUES(?,?,?,?)`).bind(...v).run();
 }
 async function saveZone(c, id) {
   const b = await body(c);
@@ -433,6 +450,7 @@ const ROUTES = [
   ['GET', /^\/api\/admin\/orders$/, 'admin', adminOrders],
   ['POST', /^\/api\/admin\/orders\/(\d+)$/, 'admin', adminOrder],
   ['POST', /^\/api\/admin\/products(?:\/(\d+))?$/, 'admin', saveProduct],
+  ['POST', /^\/api\/admin\/packages(?:\/(\d+))?$/, 'admin', savePackage],
   ['POST', /^\/api\/admin\/check-prices$/, 'admin', checkAll],
   ['POST', /^\/api\/admin\/zones(?:\/(\d+))?$/, 'admin', saveZone],
   ['POST', /^\/api\/admin\/riders(?:\/(\d+))?$/, 'admin', saveRider],

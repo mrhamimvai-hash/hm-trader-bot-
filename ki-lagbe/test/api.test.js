@@ -140,6 +140,17 @@ test('লোকেশন: শুধু অ্যাডমিন ও নিজে
   assert.equal((await call(`orders/${far.token}/location`, here)).s, 200);
   await A('orders/' + far.id, { status: 'cancelled' }); assert.equal((await row(far.id)).lat, null);
 });
+test('প্যাকেজ আর নতুন আইটেম অ্যাডমিন যোগ করে', async () => {
+  const shop = (await call('shop')).b; assert.equal(shop.packages.length, 3);
+  for (const k of shop.packages) for (const [id, q] of k.items) { const p = shop.products.find(x => x.id === id); assert.ok(p && Number.isInteger(Math.round(q / p.step * 1e6) / 1e6), k.name); }
+  const p = (await A('products', { name: 'ধনে পাতা', cat: 'সবজি', unit: 'আঁটি', emoji: '', step: 1, price: 15, cost: 10, weight: 0.1, active: true })).b;
+  const pack = over => ({ name: 'ছোট বাজার', note: '', items: [[p.id, 2], [1, 1]], active: true, ...over });
+  assert.equal((await call('admin/packages', pack())).s, 401);
+  for (const items of [[], [[1, 1]], [[1, 1], [1, 1]], [[1, 0.3], [2, 1]], [[999, 1], [1, 1]], [[1, -1], [2, 1]], 'x']) assert.equal((await A('packages', pack({ items }))).s, 400, JSON.stringify(items));
+  assert.equal((await A('packages', pack())).s, 200);
+  const now = (await call('shop')).b, k = now.packages.at(-1); assert.ok(now.products.some(x => x.id === p.id)); assert.deepEqual(k.items, [[p.id, 2], [1, 1]]);
+  await A('packages/' + k.id, pack({ active: false })); assert.equal((await call('shop')).b.packages.length, 3); assert.equal((await A('data')).b.packages.length, 4);
+});
 test('রিভিউ: জিনিস পৌঁছানোর পর, প্রতি অর্ডারে একটা', async () => {
   const open = (await call('orders', order({ slot, phone: '01812345688' }))).b, rv = (t, d) => call(`orders/${t}/review`, d);
   assert.equal((await rv(open.token, { stars: 5 })).s, 409);

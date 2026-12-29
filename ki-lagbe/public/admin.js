@@ -18,7 +18,7 @@ async function start() {
   D = await api('admin/data'); date ||= D.today;
   await draw();
 }
-const TABS = { orders: 'অর্ডার', bazar: 'আজকের বাজার', products: 'পণ্য', zones: 'এলাকা', riders: 'ডেলিভারির লোক', reviews: 'রিভিউ', report: 'হিসাব', settings: 'সেটিংস' };
+const TABS = { orders: 'অর্ডার', bazar: 'আজকের বাজার', products: 'পণ্য', packs: 'প্যাকেজ', zones: 'এলাকা', riders: 'ডেলিভারির লোক', reviews: 'রিভিউ', report: 'হিসাব', settings: 'সেটিংস' };
 async function draw() {
   const nav = h('div', { class: 'tabs' }, Object.entries(TABS).map(([k, v]) => h('button', { 'aria-pressed': String(k === tab), onclick: act(async () => { tab = k; await draw(); }) }, v)));
   const on = D.rules.open, left = D.products.filter(p => p.active && !p.checked).length, ready = D.products.some(p => p.active && p.checked);
@@ -126,10 +126,13 @@ const upload = async (kind, id, file) => { if (file) await api(`admin/photo/${ki
 function products() {
   const bad = D.products.filter(p => !p.checked).length;
   const edit = p => {
-    const f = { name: inp(p.name, { required: true }), cat: inp(p.cat, { required: true, list: 'cats' }), unit: inp(p.unit, { required: true }), step: numInp(p.step), price: numInp(p.price), cost: numInp(p.cost), weight: numInp(p.weight), emoji: inp(p.emoji) };
+    const f = { name: inp(p.name, { required: true, placeholder: 'যেমন ধনে পাতা' }), cat: inp(p.cat, { required: true, list: 'cats' }), unit: inp(p.unit, { required: true, list: 'units' }), step: numInp(p.step), price: numInp(p.price), cost: numInp(p.cost), weight: numInp(p.weight), emoji: inp(p.emoji) };
     const on = check('বিক্রি চালু', p.active), file = h('input', { type: 'file', accept: 'image/*' });
-    dialog(p.id ? p.name : 'নতুন পণ্য', [field('নাম', f.name), h('div', { class: 'grid2' }, field('বিক্রির দাম', f.price), field('কেনা দাম', f.cost), field('একক (কেজি, হালি...)', f.unit), field('বিভাগ', f.cat)),
-      h('datalist', { id: 'cats' }, [...new Set(D.products.map(x => x.cat))].map(c => h('option', { value: c }))), field('ছবি', file, 'না দিলে আইকন দেখাবে'),
+    // নতুন আইটেমে একক বদলালে ধাপ আর ওজন নিজে থেকেই মানানসই হয়
+    if (!p.id) f.unit.addEventListener('input', () => { const kg = ['কেজি', 'লিটার'].includes(f.unit.value.trim()); f.step.value = f.unit.value.trim() === 'কেজি' ? 0.5 : 1; f.weight.value = kg ? 1 : 0.2; });
+    const seen = h('div', { class: 'seen' }, p.id ? pic(p) : ''); file.addEventListener('change', () => { const x = file.files[0]; if (x) seen.replaceChildren(h('img', { src: URL.createObjectURL(x), alt: 'বাছাই করা ছবি' })); });
+    dialog(p.id ? p.name : 'নতুন আইটেম', [field('নাম', f.name), h('div', { class: 'grid2' }, field('বিক্রির দাম', f.price), field('কেনা দাম', f.cost), field('একক (কেজি, হালি...)', f.unit), field('বিভাগ', f.cat)),
+      h('datalist', { id: 'cats' }, [...new Set(D.products.map(x => x.cat))].map(c => h('option', { value: c }))), h('datalist', { id: 'units' }, ['কেজি', 'লিটার', 'হালি', 'ডজন', 'পিস', 'আঁটি', 'প্যাকেট', 'বোতল'].map(c => h('option', { value: c }))), field('ছবি', file, 'ক্যামেরায় তুলুন বা গ্যালারি থেকে দিন। না দিলে আইকন দেখাবে'), seen,
       h('div', { class: 'grid2' }, field('প্রতি চাপে কত বাড়বে', f.step), field('এককের ওজন, কেজি', f.weight), field('আইকন', f.emoji)), on.el],
     async () => {
       const r = await api('admin/products' + (p.id ? '/' + p.id : ''), { name: f.name.value, cat: f.cat.value, unit: f.unit.value, emoji: f.emoji.value, step: n(f.step.value), price: n(f.price.value), cost: n(f.cost.value), weight: n(f.weight.value), active: on.i.checked });
@@ -137,9 +140,29 @@ function products() {
     });
   };
   return [bad > 0 && h('p', { class: 'notice' }, `${bn(bad)}টা পণ্যে এখনো নমুনা দাম। বাজারের আসল দাম দেখে সেভ করুন। দোকান খুললে নমুনা দামের পণ্য কাস্টমার দেখবে না।`),
-    h('div', { class: 'bar2' }, h('button', { class: 'btn', onclick: () => edit({ name: '', cat: 'সবজি', unit: 'কেজি', step: 0.5, price: '', cost: '', weight: 1, emoji: '🛒', active: 1 }) }, 'নতুন পণ্য'),
+    h('div', { class: 'bar2' }, h('button', { class: 'btn', onclick: () => edit({ name: '', cat: 'সবজি', unit: 'কেজি', step: 0.5, price: '', cost: '', weight: 1, emoji: '🛒', active: 1 }) }, '+ নতুন আইটেম যোগ করুন'),
       bad > 0 && h('button', { class: 'btn plain', onclick: act(async () => { if (confirm('সব পণ্যের দাম কি আপনি নিজে মিলিয়ে দেখেছেন?')) { await api('admin/check-prices', {}); await refresh('সব দাম ঠিক বলে ধরা হলো'); } }) }, 'সব দাম মিলিয়ে দেখেছি')),
     h('div', { class: 'plist' }, D.products.map(p => h('button', { class: 'prow' + (p.active ? '' : ' off'), onclick: () => edit({ ...p }) }, pic(p), h('span', {}, h('b', {}, p.name), h('small', {}, `কেনা ${taka(p.cost)}, লাভ ${taka(p.price - p.cost)}`)), !p.checked && h('i', { class: 'tag warn' }, 'নমুনা'), !p.active && h('i', { class: 'tag' }, 'বন্ধ'), h('b', {}, `${taka(p.price)} / ${p.unit}`))))];
+}
+function packs() {
+  const by = id => D.products.find(p => p.id === id), sum = items => items.reduce((t, [id, q]) => t + Math.round((by(id)?.price || 0) * (q || 0)), 0);
+  const edit = k => {
+    const name = inp(k.name, { required: true, maxlength: 60, placeholder: 'যেমন ৫০০ টাকার বাজার' }), note = inp(k.note, { maxlength: 100, placeholder: 'যেমন ছোট পরিবারের জন্য' }), on = check('কাস্টমারকে দেখান', k.active);
+    const items = k.items.filter(([id]) => by(id)).map(x => [...x]), box = h('div', { class: 'packedit' }), total = h('p', { class: 'packsum' });
+    const add = () => { total.textContent = `মোট ${taka(sum(items))}, জিনিসের চলতি দাম থেকে`; };
+    const paint = () => {
+      const pick = h('select', { 'aria-label': 'জিনিস যোগ করুন', onchange: e => { const p = by(Number(e.target.value)); if (p) { items.push([p.id, p.step < 1 ? 1 : p.step]); if (Math.abs(1 / p.step - Math.round(1 / p.step)) > 1e-6 && p.step < 1) items.at(-1)[1] = p.step; paint(); } } },
+        h('option', { value: '' }, '+ জিনিস যোগ করুন'), D.products.filter(p => p.active && !items.some(([id]) => id === p.id)).map(p => h('option', { value: p.id }, `${p.name}, ${taka(p.price)} / ${p.unit}`)));
+      box.replaceChildren(...items.map((x, i) => { const p = by(x[0]); return h('div', { class: 'packrow' }, h('span', {}, p.name, !p.active && h('i', { class: 'tag' }, 'বন্ধ')), numInp(x[1], { 'aria-label': `${p.name} কত ${p.unit}`, oninput: e => { x[1] = n(e.target.value); add(); } }), h('small', {}, p.unit), h('button', { type: 'button', class: 'link', onclick: () => { items.splice(i, 1); paint(); } }, 'বাদ')); }), pick);
+      add();
+    };
+    paint();
+    dialog(k.id ? k.name : 'নতুন প্যাকেজ', [field('প্যাকেজের নাম', name), field('ছোট করে কিছু কথা', note), box, total, on.el],
+      () => api('admin/packages' + (k.id ? '/' + k.id : ''), { name: name.value, note: note.value, items, active: on.i.checked }));
+  };
+  return [h('p', { class: 'hint' }, 'কাস্টমার এক চাপে পুরো প্যাকেজ ব্যাগে নিতে পারে। দাম জিনিসের চলতি দাম থেকে নিজে বসে, আলাদা করে বদলাতে হয় না।'),
+    h('div', { class: 'bar2' }, h('button', { class: 'btn', onclick: () => edit({ name: '', note: '', items: [], active: 1 }) }, '+ নতুন প্যাকেজ')),
+    h('div', { class: 'plist' }, D.packages.map(k => h('button', { class: 'prow' + (k.active ? '' : ' off'), onclick: () => edit(k) }, by(k.items[0]?.[0]) ? pic(by(k.items[0][0])) : '', h('span', {}, h('b', {}, k.name), h('small', {}, `${bn(k.items.length)} পদ`)), !k.active && h('i', { class: 'tag' }, 'বন্ধ'), h('b', {}, taka(sum(k.items))))))];
 }
 function zones() {
   const edit = z => {
@@ -204,5 +227,5 @@ async function reviews() {
         h('p', {}, h('a', { href: 'tel:' + x.phone }, 'কাস্টমারকে কল করুন')));
     })];
 }
-const VIEWS = { reviews, orders, bazar, products, zones, riders, report, settings };
+const VIEWS = { packs, reviews, orders, bazar, products, zones, riders, report, settings };
 start().catch(e => e.status === 401 ? login() : show(h('p', { class: 'empty' }, e.message)));
