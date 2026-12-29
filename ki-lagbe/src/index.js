@@ -1,5 +1,6 @@
 import { init, getRules, getSetting, setSetting } from './db.js';
 import { HttpError, sha, randomToken, randomFrom, sameSecret, limit, clearLimit, startSession, getSession, endSession } from './security.js';
+import { serveAsset } from './assets.js';
 import { quote, openSlots, validQty, normPhone, normAnyPhone, toEnDigits, dhakaDate, DAY } from '../public/logic.js';
 
 const bad = (m, extra) => { throw new HttpError(400, m, extra); };
@@ -24,7 +25,7 @@ const num = (v, name, max) => {
 export default {
   async fetch(req, env, ctx) {
     const url = new URL(req.url);
-    if (!/^\/(api|img)\//.test(url.pathname)) return env.ASSETS.fetch(req);
+    if (!/^\/(api|img)\//.test(url.pathname)) return serveAsset(req);
     try {
       if (req.method !== 'GET') {
         // অন্য সাইট থেকে লুকিয়ে পাঠানো অনুরোধ ঠেকায়

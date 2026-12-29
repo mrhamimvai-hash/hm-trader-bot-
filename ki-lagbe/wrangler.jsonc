@@ -2,8 +2,10 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "ki-lagbe",
   "main": "src/index.js",
+  "workers_dev": true,
+  "preview_urls": false,
   "compatibility_date": "2026-12-01",
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/img/*"] },
+  "build": { "command": "node build.mjs", "watch_dir": "public" },
   "d1_databases": [{ "binding": "DB", "database_name": "ki-lagbe-db" }],
   "observability": { "enabled": true }
 }

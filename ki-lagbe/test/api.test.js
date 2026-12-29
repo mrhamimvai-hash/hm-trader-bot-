@@ -121,7 +121,14 @@ test('ছবি: শুধু JPEG', async () => {
   assert.equal((await up(new Uint8Array([0xff, 0xd8, 0xff, 1, 2]), 'image/jpeg')).status, 200);
   const g = await fetch(B + '/img/p/1'); assert.equal(g.headers.get('content-type'), 'image/jpeg'); assert.equal((await g.arrayBuffer()).byteLength, 5);
 });
-test('নিরাপত্তার হেডার আছে', async () => assert.match((await fetch(B + '/')).headers.get('content-security-policy'), /script-src 'self'/));
+test('পাতা, হেডার ও ক্যাশ', async () => {
+  for (const p of ['/', '/admin', '/rider', '/app.js', '/logic.js', '/style.css', '/icon-192.png', '/manifest.webmanifest', '/fonts/bn.woff2']) {
+    const r = await fetch(B + p); assert.equal(r.status, 200, p); assert.match(r.headers.get('content-security-policy'), /script-src 'self'/); await r.arrayBuffer();
+    assert.equal((await fetch(B + p, { headers: { 'if-none-match': r.headers.get('etag') } })).status, 304, p);
+  }
+  assert.match((await fetch(B + '/fonts/bn.woff2')).headers.get('cache-control'), /immutable/);
+  for (const p of ['/_headers', '/src/index.js', '/constructor', '/.dev.vars']) assert.equal((await fetch(B + p)).status, 404, p);
+});
 test('পাসওয়ার্ড বারবার ভুল দিলে তালা', async () => {
   for (let i = 0; i < 5; i++) assert.equal((await call('admin/login', { password: 'x' })).s, 401);
   assert.equal((await call('admin/login', { password: PW })).s, 429);
