@@ -68,3 +68,10 @@ test('লোকেশন থেকে পাড়া আর চেনা জা
   assert.equal(landmark({ lat: 24.9882, lng: 90.2413458 }, String), 'চিকনা পূর্ব পাড়া জামে মসজিদ থেকে 110 মিটার দক্ষিণে');
   assert.equal(landmark({ lat: 24.7512, lng: 90.4123 }, String), null);
 });
+
+test('তালিকার সব ছবি ফাইলে আছে, আর এক কোম্পানির ছবি অন্য কোম্পানিতে বসে না', async () => {
+  const { existsSync } = await import('node:fs'), { CATALOG, IMAGES } = await import('../src/catalog.js');
+  for (const [id, img] of IMAGES) assert.ok(!img || existsSync(new URL(`../public/photos/${img}.webp`, import.meta.url)), `${id} ${img}`);
+  const has = (name, img) => assert.equal(CATALOG.find(p => p.name === name)?.img, img, name);
+  has('সয়াবিন তেল, রূপচাঁদা ৫ লিটার', 'pk-oil-rup5'); has('সয়াবিন তেল, তীর ২ লিটার', 'pk-oil-teer1'); has('হলুদ গুঁড়া, প্রাণ ২০০ গ্রাম', 'pk-hol-pran'); has('সয়াবিন তেল, ফ্রেশ ১ লিটার', '22'); has('ডাল', undefined);
+});

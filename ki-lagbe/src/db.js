@@ -1,5 +1,5 @@
 import { RULES, ZONES, PRODUCTS, PACKAGES } from './seed.js';
-import { MOVED, CATALOG } from './catalog.js';
+import { MOVED, CATALOG, IMAGES, IMG_VERSION } from './catalog.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -42,6 +42,11 @@ async function setup(db) {
     db.prepare(`INSERT OR IGNORE INTO settings VALUES('seeded','1')`),
   ]);
   if (!done.has('seeded_catalog')) await addCatalog(db);
+  // তালিকার ছবি বদলালে IMG_VERSION বাড়াতে হয়, তখন চালু দোকানেও নতুন ছবি বসে। দোকানদারের নিজের ছবি আলাদা কলামে, সেটা বদলায় না
+  if (!done.has('seeded_img_' + IMG_VERSION)) await db.batch([
+    db.prepare(`UPDATE products SET img=j.value->>1 FROM json_each(?) j WHERE products.id=j.value->>0`).bind(JSON.stringify([...new Map(IMAGES)])),
+    db.prepare(`INSERT OR IGNORE INTO settings VALUES(?,'1')`).bind('seeded_img_' + IMG_VERSION),
+  ]);
 }
 // বড় তালিকা একবারই ঢোকে। দোকানদার যে নাম নিজে বদলেছেন সেটা ছুঁই না, পুরনো দামও আগের মতো থাকে
 async function addCatalog(db) {

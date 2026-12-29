@@ -106,8 +106,40 @@ const G = [
   ['স্যানিটারি প্যাড', 'ঘরের জিনিস', '🌸', 'pads', pk(.1), [['সেনোরা', 130], ['ফ্রিডম', 120], ['জয়া', 60], ['মোনালিসা', 90]]],
   ['ম্যাচ ও মোমবাতি', 'ঘরের জিনিস', '🕯️', 'candle', pk(.1), [['=ম্যাচ ১ ডজন', 25, ''], ['=মোমবাতি ১ প্যাকেট', 50]]],
 ];
+// প্যাকেটের আসল ছবি, যাতে পড়তে না পারলেও চেনা যায়। দল → [রকমের শুরু, ছবি]; একই কোম্পানির সব মাপে একই ছবি বসে
+const PACKS = {
+  'সয়াবিন তেল': { 'রূপচাঁদা ১': 'pk-oil-rup1', 'রূপচাঁদা ২': 'pk-oil-rup2', 'রূপচাঁদা ৫': 'pk-oil-rup5', 'তীর ৫': 'pk-oil-teer5', তীর: 'pk-oil-teer1', পুষ্টি: 'pk-oil-pusti' },
+  'সরিষার তেল': { রাঁধুনী: 'pk-mus-radhuni', তীর: 'pk-mus-teer', পুষ্টি: 'pk-mus-pusti' },
+  'পোলাওয়ের চাল': { প্রাণ: 'pk-rice-pran', চাষী: 'pk-rice-chashi' },
+  'আটা': { তীর: 'pk-atta-teer', এসিআই: 'pk-atta-aci' }, 'ময়দা': { তীর: 'pk-maida-teer' }, 'সুজি': { তীর: 'pk-suji-teer' },
+  'হলুদ গুঁড়া': { রাঁধুনী: 'pk-hol-radhuni', প্রাণ: 'pk-hol-pran' }, 'মরিচ গুঁড়া': { রাঁধুনী: 'pk-mor-radhuni', প্রাণ: 'pk-mor-pran', এসিআই: 'pk-mor-aci' },
+  'ধনিয়া গুঁড়া': { রাঁধুনী: 'pk-dho-radhuni', প্রাণ: 'pk-dho-pran' }, 'জিরা': { রাঁধুনী: 'pk-jira-radhuni', প্রাণ: 'pk-jira-pran' },
+  'রান্নার মসলা': {
+    'রাঁধুনী গরম': 'pk-garam-radhuni', 'রাঁধুনী মাংসের': 'pk-meat-radhuni', 'রাঁধুনী মুরগির': 'pk-chick-radhuni', 'রাঁধুনী মাছের': 'pk-fish-radhuni', 'রাঁধুনী বিরিয়ানির': 'pk-biri-radhuni',
+    'প্রাণ মাংসের': 'pk-meat-pran', 'প্রাণ মুরগির': 'pk-chick-pran', 'প্রাণ মাছের': 'pk-fish-pran', 'প্রাণ বিরিয়ানির': 'pk-biri-pran',
+  },
+  'লবণ': { এসিআই: 'pk-salt-aci' }, 'চিনি': { তীর: 'pk-sugar-teer', দেশি: 'redsugar' },
+  'বিস্কুট': { 'অলিম্পিক এনার্জি': 'pk-energy', 'অলিম্পিক নাটি': 'pk-nutty', 'অলিম্পিক টিপ': 'pk-tip', প্রাণ: 'pk-potata' },
+  'নুডলস': { মিস্টার: 'pk-noodles-mr', কোকোলা: 'pk-cocola', চপস্টিক: 'pk-noodles-chop' }, 'সেমাই': { 'প্রাণ লাচ্ছা': 'pk-lachcha-pran', 'প্রাণ চিকন': 'pk-chikon-pran' },
+  'চানাচুর': { রুচি: 'pk-chan-ruchi', বোম্বে: 'pk-bombay', প্রাণ: 'pk-chan-pran' }, 'তরল দুধ': { প্রাণ: 'pk-milk-pran' },
+  'কোমল পানীয়': { 'কোকা-কোলা': 'pk-coke', সেভেন: 'pk-7up', স্প্রাইট: 'pk-sprite', মোজো: 'pk-mojo' }, 'খাবার পানি': { মাম: 'pk-mum', অ্যাকুয়াফিনা: 'pk-aquafina' },
+  'আপেল': { সবুজ: 'greenapple' }, 'আঙুর': { কালো: 'blackgrape' },
+  'গায়ের সাবান': { লাক্স: 'pk-lux', লাইফবয়: 'pk-life', ডেটল: 'pk-dettol', স্যাভলন: 'pk-soap-savlon', মেরিল: 'pk-soap-meril' },
+  'কাপড় কাচার গুঁড়া': { সার্ফ: 'pk-pow-surf', চাকা: 'pk-pow-chaka' }, 'কাপড় কাচার সাবান': { হুইল: 'pk-wheel' },
+  'টুথপেস্ট': { পেপসোডেন্ট: 'pk-peps', ক্লোজআপ: 'pk-close', কোলগেট: 'pk-colgate', মেডিপ্লাস: 'pk-tp-medi', হোয়াইট: 'pk-tp-white', সেনসোডাইন: 'pk-senso' },
+  'শ্যাম্পু': { সানসিল্ক: 'pk-sun', ডাভ: 'pk-sham-dove', ক্লিয়ার: 'pk-clear', হেড: 'pk-hns' }, 'নারিকেল তেল': { প্যারাসুট: 'pk-para', জুঁই: 'pk-jui' },
+  'টিস্যু': { 'বসুন্ধরা টয়লেট': 'pk-tissue-bas' }, 'স্যানিটারি প্যাড': { সেনোরা: 'pk-pad-senora', ফ্রিডম: 'pk-pad-freedom' },
+};
+const packOf = (grp, o) => Object.entries(PACKS[grp] || {}).find(([k]) => o.normalize('NFC').startsWith(k.normalize('NFC')))?.[1];
+const PACK = {
+  'পালং শাক': 'spinach', 'পুঁই শাক': 'pui', 'মাগুর মাছ, চাষের': 'magur', 'গ্রাস কার্প': 'grass', 'মৃগেল মাছ': 'mrigel', 'কাচকি মাছ': 'kachki', 'পুঁটি মাছ': 'puti', 'টেংরা মাছ': 'tengra', 'পাঁচমিশালি মাছ': 'mixfish',
+  'ছোলা': 'chola', 'মাষকলাইয়ের ডাল': 'mash', 'অ্যাংকর ডাল': 'anchor', 'ভিম লিকুইড ২৫০ মিলি': 'pk-vim', 'হারপিক ৭৫০ মিলি': 'pk-harpic', 'লাইজল ৫০০ মিলি': 'pk-lizol', 'ম্যাচ ১ ডজন': 'match',
+};
 // নিজে থেকে ১০০০ এর পরে id, যাতে দোকানদারের যোগ করা জিনিসের সাথে না মেলে। নতুন জিনিস সবসময় শেষে যোগ হবে, মাঝখানে না
 export const CATALOG = G.flatMap(([grp, cat, emoji, img, base, opts]) => opts.map(([o, price, own, u]) => {
   const [unit, step, weight] = u || base;
-  return { name: o[0] === '=' ? o.slice(1) : grp ? `${grp}, ${o}` : o, grp, cat, emoji, unit, step, price, cost: Math.round(price * .92), weight, img: String(own ?? img) };
+  return { name: o[0] === '=' ? o.slice(1) : grp ? `${grp}, ${o}` : o, grp, cat, emoji, unit, step, price, cost: Math.round(price * .92), weight, img: String(PACK[o.replace('=', '')] ?? packOf(grp, o) ?? own ?? img) };
 })).map((p, i) => ({ id: 1001 + i, ...p }));
+// চালু দোকানে কোন জিনিসে কোন ছবি। শুরুর "যেকোনো কোম্পানি" জিনিসগুলোতে কয়েক কোম্পানির প্যাকেট একসাথে। ছবি বদলালে নম্বর বাড়াতে হবে
+export const IMG_VERSION = 2;
+export const IMAGES = [...Array.from({ length: 34 }, (_, i) => [i + 1, String(i + 1)]), [22, 'mix-oil'], [24, 'mix-salt'], [26, 'mix-holud'], [28, 'mix-bis'], [29, 'mix-soap'], [30, 'mix-pow'], [31, 'mix-tp']].concat(CATALOG.map(p => [p.id, p.img]));

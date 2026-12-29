@@ -346,7 +346,7 @@ async function saveProduct(c, id) {
   const v = [text(b.name, 60, 'নাম'), text(b.cat, 30, 'বিভাগ'), text(b.emoji, 12, 'আইকন', false) || '🛒', text(b.unit, 15, 'একক'), step,
     int(b.price, 'বিক্রির দাম'), int(b.cost, 'কেনা দাম'), num(b.weight, 'ওজন', 100), b.active ? 1 : 0, text(b.grp ?? '', 40, 'দল', false)];
   if (id) await c.db.prepare(`UPDATE products SET name=?,cat=?,emoji=?,unit=?,step=?,price=?,cost=?,weight=?,active=?,grp=?,checked=1 WHERE id=?`).bind(...v, Number(id)).run();
-  else id = (await c.db.prepare(`INSERT INTO products(name,cat,emoji,unit,step,price,cost,weight,active,grp,checked,img) VALUES(?,?,?,?,?,?,?,?,?,?,1,COALESCE((SELECT img FROM products WHERE grp=? AND grp<>'' AND img<>'' ORDER BY id LIMIT 1),''))`).bind(...v, v.at(-1)).run()).meta.last_row_id;
+  else id = (await c.db.prepare(`INSERT INTO products(name,cat,emoji,unit,step,price,cost,weight,active,grp,checked,img) VALUES(?,?,?,?,?,?,?,?,?,?,1,COALESCE((SELECT img FROM products WHERE grp=? AND grp<>'' AND img<>'' AND img NOT LIKE 'pk-%' AND img NOT LIKE 'mix-%' ORDER BY id LIMIT 1),''))`).bind(...v, v.at(-1)).run()).meta.last_row_id;
   return { id: Number(id) };
 }
 // এক পাতার সব দাম একসাথে: [[id, বিক্রি, কেনা, চালু], ...]। সেভ করা মানেই দোকানদার দাম দেখেছেন

@@ -131,6 +131,7 @@ async function shrink(file) {
 }
 const upload = async (kind, id, file) => { if (file) await api(`admin/photo/${kind}/${id}`, await shrink(file), { type: 'image/jpeg' }); };
 
+const SIZE = / ?[০-৯.]+ (?:লিটার|মিলি|গ্রাম|কেজি|প্যাক)$/;
 let pcat = '', pfind = '';
 function products() {
   const edit = p => {
@@ -150,25 +151,34 @@ function products() {
   const cats = [...new Set(D.products.map(p => p.cat))], left = c => D.products.filter(p => p.cat === c && p.active && !p.checked).length, box = h('div');
   if (!cats.includes(pcat)) pcat = cats.find(c => left(c)) || cats[0];
   const paint = () => {
-    const q = pfind.normalize('NFC').trim(), list = D.products.filter(p => q ? p.name.normalize('NFC').includes(q) : p.cat === pcat), groups = new Map(), lines = [];
+    const q = pfind.normalize('NFC').trim(), list = D.products.filter(p => q ? p.name.normalize('NFC').includes(q) : p.cat === pcat), groups = new Map(), thumbs = new Map(), lines = [];
     for (const p of list) { const k = p.grp || ''; groups.has(k) ? groups.get(k).push(p) : groups.set(k, [p]); }
     const line = p => {
+      const cam = h('input', { type: 'file', accept: 'image/*', 'aria-label': `${p.name} এর ছবি দিন`, onchange: act(async () => {
+        const f = cam.files[0]; if (!f) return;
+        const blob = await shrink(f), base = x => x.name.replace(SIZE, ''), same = D.products.filter(x => x.id === p.id || (p.grp && x.grp === p.grp && !x.photo && base(x) === base(p) && SIZE.test(x.name)));
+        for (const x of same) { await api(`admin/photo/product/${x.id}`, blob, { type: 'image/jpeg' }); x.photo = Date.now(); thumbs.get(x.id)?.(); }
+        cam.value = ''; toast(same.length > 1 ? `ছবি বসেছে, ${bn(same.length)}টা মাপেই` : 'ছবি বসেছে');
+      }) });
+      const shot = h('label', { class: 'pic shot' }, cam, h('span', {}, photo(p)));
+      thumbs.set(p.id, () => shot.lastChild.replaceChildren(photo(p)));
       const on = h('input', { type: 'checkbox', checked: !!p.active, 'aria-label': `${p.name} বিক্রি চালু`, onchange: () => { el.classList.toggle('off', !on.checked); } });
       const price = numInp(p.price, { 'aria-label': `${p.name} বিক্রির দাম` }), cost = numInp(p.cost, { 'aria-label': `${p.name} কেনা দাম` });
-      const el = h('div', { class: 'pline' + (p.active ? '' : ' off') + (p.checked ? '' : ' new') }, on, h('button', { type: 'button', class: 'name', onclick: () => edit({ ...p }) }, p.name, h('small', {}, `${p.unit}${p.checked ? '' : ', দাম মেলানো হয়নি'}`)), cost, price);
+      const el = h('div', { class: 'pline' + (p.active ? '' : ' off') + (p.checked ? '' : ' new') }, shot, on, h('button', { type: 'button', class: 'name', onclick: () => edit({ ...p }) }, p.name, h('small', {}, `${p.unit}${p.checked ? '' : ', দাম মেলানো হয়নি'}`)), cost, price);
       lines.push(() => [p.id, n(price.value), n(cost.value), on.checked]);
       return el;
     };
     box.replaceChildren(h('form', { onsubmit: act(async () => {
       if (!confirm(`এই ${bn(lines.length)}টা জিনিসের দাম কি আপনি বাজারের সাথে মিলিয়ে দেখেছেন? সেভ করলে এই দামেই বিক্রি হবে।`)) return;
       await api('admin/prices', { items: lines.map(f => f()) }); await refresh('দাম সেভ হয়েছে'); scrollTo(0, 0);
-    }) }, h('div', { class: 'phead' }, h('span', {}, ''), h('span', {}, 'টিক তুলে দিলে বিক্রি বন্ধ'), h('span', {}, 'কেনা'), h('span', {}, 'বিক্রি')),
+    }) }, h('div', { class: 'phead' }, h('span', {}, 'ছবি'), h('span', {}, ''), h('span', {}, 'জিনিস'), h('span', {}, 'কেনা'), h('span', {}, 'বিক্রি')),
       h('div', { class: 'ptable' }, [...groups].map(([g, ps]) => [g ? h('div', { class: 'pgroup' }, h('h3', {}, g), h('button', { type: 'button', class: 'link', onclick: () => edit({ ...ps.at(-1), id: 0, photo: 0, name: g + ', ', price: '', cost: '', active: 1 }) }, '+ আরেক রকম')) : groups.size > 1 && h('div', { class: 'pgroup' }, h('h3', {}, 'একাই থাকে')), ps.map(line)])),
       list.length ? h('div', { class: 'psave' }, h('button', { type: 'submit', class: 'btn big' }, `দাম মিলিয়েছি, এই ${bn(lines.length)}টা সেভ করুন`)) : h('p', { class: 'empty' }, 'এই নামে কিছু নেই।')));
   };
   paint();
   const bad = D.products.filter(p => p.active && !p.checked).length;
-  return [bad > 0 && h('p', { class: 'notice' }, `${bn(bad)}টা জিনিসের দাম আন্দাজে বসানো। যেগুলো দোকানে নেই সেগুলোর টিক তুলে দিন, বাকিগুলোর দাম ঠিক করে সেভ করুন। দোকান খুললে শুধু সেভ করা জিনিস কাস্টমার দেখবে।`),
+  return [h('p', { class: 'hint' }, 'বাঁ পাশের ছবিতে চাপ দিলে ক্যামেরা খুলবে। প্যাকেটের ছবি তুললেই বসে যাবে, একই কোম্পানির অন্য মাপেও।'),
+    bad > 0 && h('p', { class: 'notice' }, `${bn(bad)}টা জিনিসের দাম আন্দাজে বসানো। যেগুলো দোকানে নেই সেগুলোর টিক তুলে দিন, বাকিগুলোর দাম ঠিক করে সেভ করুন। দোকান খুললে শুধু সেভ করা জিনিস কাস্টমার দেখবে।`),
     h('div', { class: 'bar2' }, h('button', { class: 'btn', onclick: () => edit({ name: '', cat: pcat, unit: 'কেজি', step: 0.5, price: '', cost: '', weight: 1, emoji: '🛒', grp: '', active: 1 }) }, '+ নতুন আইটেম'),
       h('input', { type: 'search', placeholder: 'নাম লিখে খুঁজুন', 'aria-label': 'জিনিস খুঁজুন', value: pfind, oninput: e => { pfind = e.target.value; paint(); } })),
     h('div', { class: 'chips' }, cats.map(c => h('button', { type: 'button', 'aria-pressed': String(c === pcat && !pfind), onclick: () => { pcat = c; pfind = ''; draw(); } }, c + (left(c) ? ` (${bn(left(c))})` : ' ✓')))), box];

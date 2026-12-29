@@ -201,7 +201,7 @@ test('ছবি: শুধু JPEG', async () => {
 });
 test('রকম: দল, এক পাতার দাম একসাথে, নতুন রকমে দলের ছবি', async () => {
   const oil = () => call('shop').then(r => r.b.products.filter(p => p.grp === 'সয়াবিন তেল'));
-  const list = await oil(); assert.ok(list.length > 10); assert.equal(list[0].id, 22); assert.equal(list[0].img, '22');
+  const list = await oil(); assert.ok(list.length > 10); assert.equal(list[0].id, 22); assert.equal(list[0].img, 'mix-oil');
   const [a, b] = list.slice(1);
   assert.equal((await A('prices', { items: [[a.id, 199, 180, true], [b.id, 210, 200, false]] })).s, 200);
   const now = await oil(); assert.equal(now.find(p => p.id === a.id).price, 199); assert.ok(!now.some(p => p.id === b.id));
