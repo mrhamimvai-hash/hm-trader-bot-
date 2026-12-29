@@ -551,7 +551,8 @@ async function route() {
     $('#contact').replaceChildren(h('a', { class: 'call', href: 'tel:' + S.rules.phone }, 'কল করুন'));
     $('#foot').replaceChildren(h('b', {}, 'কি লাগবে'), h('p', {}, `ছনধরা বাজার। ফোন ও WhatsApp: ${bn(S.rules.phone)}`),
       h('p', {}, 'ছবিগুলো নমুনা, হাতে পাওয়া জিনিস দেখতে একটু আলাদা হতে পারে। ', h('a', { href: '/credits' }, 'ছবির সূত্র')),
-      h('p', {}, h('a', { href: '/elaka' }, 'কোন কোন গ্রামে ডেলিভারি দিই')));
+      h('p', {}, h('a', { href: '/elaka' }, 'কোন কোন গ্রামে ডেলিভারি দিই')),
+      h('p', {}, h('a', { href: 'https://www.facebook.com/1560281473831685', target: '_blank', rel: 'noopener' }, 'আমাদের ফেসবুক পেজ')));
     show(x.startsWith('t=') ? await trackView(x.slice(2)) : x === 'fordo' ? fordo() : x === 'orders' ? await ordersView() : x === 'me' ? meView() : x === 'reviews' ? await reviewsView() : home(x.startsWith('k=') ? decodeURIComponent(x.slice(2)) : ''));
   } catch (e) {
     show([h('div', { class: 'empty' }, h('p', {}, e.message), h('button', { class: 'btn', onclick: route }, 'আবার চেষ্টা করুন'), h('a', { class: 'back', href: '#' }, 'বাজারে ফিরুন'))]);
