@@ -134,7 +134,9 @@ test('লোকেশন: শুধু অ্যাডমিন ও নিজে
   const t = await track(o.token); assert.ok(t.loc_at); assert.ok(!('lat' in t) && !JSON.stringify(t).includes('24.75'));
   assert.equal((await track(far.token)).loc_at, null);
   assert.equal((await row(o.id)).lat, 24.75);
-  assert.equal((await call(`orders/${far.token}/location`, { ...here, lat: 24.8 })).s, 200); assert.equal((await row(far.id)).lat, 24.8);
+  const sees = async k => { const x = (await call('orders/' + k)).b; return [x.from, !!x.loc_at]; };
+  assert.deepEqual(await sees(far.token), ['করিম', false]); assert.equal((await sees(o.token))[0], null); // বাড়ির লোকেশন না আসা পর্যন্ত চাওয়া হয়
+  assert.equal((await call(`orders/${far.token}/location`, { ...here, lat: 24.8 })).s, 200); assert.deepEqual(await sees(far.token), ['করিম', true]); assert.equal((await row(far.id)).lat, 24.8);
   assert.equal((await call(`orders/${far.token}/location`, { lat: 'x', lng: 1, acc: 1 })).s, 400);
   assert.equal((await call(`orders/${far.token}/location`, { stop: true })).s, 200); assert.equal((await row(far.id)).lat, null);
   assert.equal((await call(`orders/${o.token}/cancel`, {})).s, 200); assert.equal((await row(o.id)).lat, null);

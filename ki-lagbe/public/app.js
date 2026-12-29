@@ -1,6 +1,7 @@
 import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI, stars, accText } from './common.js';
 import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
+import { askHome } from './home.js';
 import { liveMap, pinMap } from './map.js';
 import { zoneAt, landmark } from './places.js';
 import { intro } from './intro.js';
@@ -390,7 +391,7 @@ function fordo() {
     form.zone = z?.id ?? null; vill.value = z?.village || ''; drawParas(z?.village); drawLoc();
   });
   const found = () => S.zones.find(z => z.id === zoneAt(loc));
-  const drawLoc = () => locBox.replaceChildren(...(form.payer ? [h('p', { class: 'hint' }, 'দূর থেকে দিচ্ছেন, তাই আপনার লোকেশন লাগবে না। অর্ডারের পর লিংকটা বাড়ির লোককে পাঠান, তিনি সেখান থেকে বাড়ির লোকেশন দিতে পারবেন।')] : [
+  const drawLoc = () => locBox.replaceChildren(...(form.payer ? [h('p', { class: 'hint' }, 'আপনার নিজের লোকেশন লাগবে না। এখানে গ্রাম আর ঠিকানা দিন। অর্ডারের পর একটা লিংক পাবেন, সেটা বাড়িতে পাঠালে বাড়ির লোক এক চাপে লোকেশন দিয়ে দেবে।')] : [
     ...(loc ? [h('b', { class: 'loctitle' }, 'আপনি এখানে আছেন'), landmark(loc, bn) && h('p', { class: 'spotname' }, landmark(loc, bn)),
       found() ? h('p', { class: 'got' }, h('b', {}, `${found().village}, ${found().para}`), h('span', {}, `ডেলিভারি চার্জ ${taka(found().charge)}, নিজে থেকে বসে গেছে`))
         : h('p', { class: 'notice' }, loc.acc > 500 ? 'লোকেশন খুব ঢিলা, তাই গ্রাম ধরা গেল না। আবার নিন, নাহলে নিচে গ্রাম বাছুন।' : 'এই জায়গা কোন গ্রামে পড়ে বোঝা গেল না, বা আমাদের এলাকার বাইরে। নিচে গ্রাম বাছুন, না পেলে ফোন করুন।'),
@@ -398,8 +399,8 @@ function fordo() {
       h('div', { class: 'quick' }, h('button', { type: 'button', onclick: takeLoc }, 'আবার নিন'), h('button', { type: 'button', onclick: () => { loc = null; drawLoc(); } }, 'বাদ দিন'))]
       : [h('button', { type: 'button', class: 'locbtn', onclick: takeLoc }, icon('pin'), h('span', {}, h('b', {}, 'আমি এখন যেখানে আছি, সেই লোকেশন দিন'), h('small', { 'aria-live': 'polite' }, 'চাপুন, তারপর "Allow" দিন। গ্রাম আর ডেলিভারি চার্জ নিজে থেকে বসে যাবে')))])]));
   const drawPayer = () => payerBox.replaceChildren(...(form.payer ? [
-    field('যিনি টাকা দেবেন তার নাম', input('payerName', { maxlength: 60 })),
-    field('তার WhatsApp নম্বর, দেশের কোডসহ', input('payerPhone', { type: 'tel', placeholder: '+966...', maxlength: 20 }))] : []));
+    field('আপনার নাম', input('payerName', { maxlength: 60 })),
+    field('আপনার WhatsApp নম্বর, দেশের কোডসহ', input('payerPhone', { type: 'tel', placeholder: '+966...', maxlength: 20 }))] : []));
   const villages = [...new Set(S.zones.map(z => z.village))];
   const vill = h('select', { required: true, onchange: e => { form.zone = null; drawParas(e.target.value); } }, h('option', { value: '' }, 'গ্রাম বাছুন'), villages.map(v => h('option', { value: v, selected: zone()?.village === v }, v)));
   const f = h('form', { onsubmit: act(async () => {
@@ -414,26 +415,28 @@ function fordo() {
       throw e;
     }
     store.set('last', { items: items.map(i => [i.id, i.qty]), extra });
-    store.set('mine', [{ token: r.token, id: r.id }, ...store.get('mine', [])].slice(0, 10));
+    store.set('mine', [{ token: r.token, id: r.id, ...(form.payer && { home: normPhone(form.phone), by: form.payerName }) }, ...store.get('mine', [])].slice(0, 10));
     cart = { items: {}, extra: [] }; saveCart(); delete form.trx; remember();
     if (loc) keepHome(r.token, loc);
     loc = null; await placed(r.id);
     location.hash = 't=' + r.token;
   }) },
     paper,
-    h('fieldset', {}, h('legend', {}, 'কোথায় যাবে'),
+    h('fieldset', {}, h('legend', {}, 'কোথা থেকে অর্ডার দিচ্ছেন'),
+      h('div', { class: 'picks' }, [[false, 'বাড়ি থেকেই', 'নিজের বাড়ির জন্য'], [true, 'বিদেশ বা দূর থেকে', 'দেশের বাড়ির জন্য']].map(([v, a, b]) => radio('from', v, a, b, !!form.payer === v, () => { form.payer = v; loc = null; remember(); show(fordo()); }))),
+      payerBox),
+    h('fieldset', {}, h('legend', {}, form.payer ? 'দেশের কোন বাড়িতে যাবে' : 'কোথায় যাবে'),
       locBox,
       field('গ্রাম', vill),
       paraBox,
       field('বাড়ির ঠিকানা', input('address', { placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে', maxlength: 200 })),
-      field('নাম', input('name', { maxlength: 60, autocomplete: 'name' })),
-      field('মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: 'tel', onchange: () => getLoyal().then(drawSum) }), 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
+      field(form.payer ? 'বাড়িতে যিনি জিনিস নেবেন, তার নাম' : 'নাম', input('name', { maxlength: 60, autocomplete: form.payer ? 'off' : 'name' })),
+      field(form.payer ? 'বাড়ির মোবাইল নম্বর' : 'মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: form.payer ? 'off' : 'tel', onchange: () => getLoyal().then(drawSum) }), form.payer ? 'বাড়ির লোকেশন চাওয়ার লিংক এই নম্বরে পাঠাবেন, ডেলিভারির লোকও এখানে ফোন করবে' : 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
     h('fieldset', {}, h('legend', {}, 'কখন লাগবে'), h('div', { class: 'picks' }, S.slots.map(s => radio('slot', s.id,
       s.slot === 'urgent' ? 'জরুরি, এখনই' : `${s.day ? 'কাল' : 'আজ'} ${SLOT[s.slot]}`, s.slot === 'urgent' ? 'চার্জ বেশি লাগবে' : `${clock(s.time)} রাউন্ড`, s.id === form.slot, () => { form.slot = s.id; remember(); drawSum(); drawPay(); })))),
     h('fieldset', {}, h('legend', {}, 'টাকা'),
       pays.length > 1 ? h('div', { class: 'picks' }, pays.map(p => radio('pay', p, PAY[p], null, p === form.pay, () => { form.pay = p; remember(); drawPay(); }))) : h('p', { class: 'hint' }, 'জিনিস হাতে পেয়ে টাকা দেবেন।'),
       payBox,
-      h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !!form.payer, onchange: e => { form.payer = e.target.checked; if (form.payer) loc = null; remember(); drawPayer(); drawLoc(); } }), 'বিদেশ বা দূর থেকে বাড়ির জন্য দিচ্ছি'), payerBox,
       field('কিছু বলার থাকলে', h('input', { value: form.note || '', maxlength: 300, oninput: e => { form.note = e.target.value; remember(); } }))),
     sum, submit);
   getLoyal().then(drawSum); // নম্বর বদলালে উপহারও সেই নম্বরের
@@ -478,7 +481,7 @@ async function trackView(token) {
   clearInterval(poll);
   if (at >= 0 && at < 3) poll = setInterval(() => { if (!document.hidden && location.hash === '#t=' + token) trackView(token).then(v => show(v)).catch(() => {}); }, o.status === 'out' ? 10000 : 30000);
   if (at < 0 || at > 2) stopLive();
-  const on = live?.token === token, sendLoc = act(async () => {
+  const on = live?.token === token, going = at >= 0 && at < 3, sent = o.from && store.get('mine', []).find(m => m.token === token && m.home), sendLoc = act(async () => {
     if (on) { stopLive(); await api(`orders/${token}/location`, { stop: true }); keepHome(token, null); toast('লোকেশন বন্ধ, মুছেও দিয়েছি'); }
     else { const p = await whereAmI(); await api(`orders/${token}/location`, p); keepHome(token, p); startLive(token); toast('লোকেশন পাঠানো হয়েছে'); }
     show(await trackView(token));
@@ -488,7 +491,17 @@ async function trackView(token) {
     const mine = store.get('spot', null);
     map.update(o.spot, mine?.token === token ? mine : null);
   }
+  // বিদেশ থেকে যিনি দিয়েছেন তিনি পাঠানোর বোতাম দেখেন, লিংক খুলে বাড়ির লোক দেখেন লোকেশন দেওয়ার বোতাম
+  const ask = sent && askHome(sent.by, `${location.origin}/#t=${token}`, sent.home);
+  const locBtn = going && !sent && h('div', { class: 'locbox' }, h('button', { type: 'button', class: 'locbtn' + (on ? ' on' : ''), onclick: sendLoc }, icon('pin'),
+    h('span', {}, h('b', {}, on ? 'লাইভ লোকেশন চলছে' : 'বাড়ির লাইভ লোকেশন দিন'), h('small', {}, on ? 'পাতাটা খোলা রাখুন। বন্ধ করতে চাপুন' : o.loc_at ? `আগে দেওয়া আছে (${ago(o.loc_at)})। নতুন করে দিতে চাপুন` : 'যে বাড়িতে জিনিস যাবে সেখান থেকে চাপুন'))));
   return [
+    going && sent && h('section', { class: 'askhome' + (o.loc_at ? ' ok' : '') }, h('h2', {}, o.loc_at ? 'বাড়ির লোকেশন এসে গেছে' : 'এখন বাড়ির লোকেশন চেয়ে নিন'),
+      h('p', {}, o.loc_at ? `${ago(o.loc_at)} এসেছে। আপনার আর কিছু করতে হবে না।` : 'বাড়ির লোককে লিংকটা পাঠান। তিনি বাড়িতে বসে লিংক খুলে একটা বোতাম চাপলেই ডেলিভারির লোক বাড়ি চিনে যাবে।'),
+      !o.loc_at && [h('a', { class: 'btn big', href: ask.wa, target: '_blank', rel: 'noopener' }, 'WhatsApp এ বাড়িতে পাঠান'), h('a', { class: 'btn plain big', href: ask.sms }, 'SMS এ পাঠান'),
+        h('p', { class: 'hint' }, 'imo বা Messenger এ পাঠাতে নিচের "লিংক বাড়ির লোককে পাঠান" চাপুন। বাড়িতে স্মার্টফোন না থাকলেও সমস্যা নেই, ডেলিভারির লোক ফোন করে চিনে নেবে।')]),
+    going && o.from && !sent && !on && !o.loc_at && h('section', { class: 'askhome' }, h('h2', {}, `${o.from} আপনাদের বাড়ির জন্য বাজার পাঠাচ্ছেন`),
+      h('p', {}, 'আপনি কি এখন বাড়িতে? তাহলে নিচের বোতামটা চাপুন, তারপর "Allow" বা "অনুমতি দিন" চাপুন।'), locBtn),
     h('h1', {}, `অর্ডার ${bn(o.id)}`), h('p', {}, `${o.name}, ${o.area}। ${dateText(o.slot_date)}, ${SLOT[o.slot]}।`),
     o.status === 'cancelled' ? h('p', { class: 'notice' }, 'এই অর্ডার বাতিল হয়েছে।') :
       h('ol', { class: 'steps' }, STEPS.map(([, t], i) => h('li', { class: i <= at ? 'done' : '', 'aria-current': i === at ? 'step' : null }, t))),
@@ -501,8 +514,7 @@ async function trackView(token) {
     o.code && h('section', { class: 'code' }, h('p', {}, 'জিনিস হাতে পেয়ে এই কোড বলুন'), h('strong', {}, bn(o.code)), h('p', {}, 'জিনিস না পাওয়া পর্যন্ত কাউকে বলবেন না।')),
     o.rider && h('section', { class: 'courier' }, o.rider.photo && h('img', { src: `/api/orders/${token}/rider.jpg`, alt: `${o.rider.name} এর ছবি` }),
       h('div', {}, h('p', {}, 'ডেলিভারি দেবেন'), h('b', {}, o.rider.name)), h('a', { class: 'btn', href: 'tel:' + o.rider.phone }, 'কল করুন')),
-    at >= 0 && at < 3 && h('div', { class: 'locbox' }, h('button', { type: 'button', class: 'locbtn' + (on ? ' on' : ''), onclick: sendLoc }, icon('pin'),
-      h('span', {}, h('b', {}, on ? 'লাইভ লোকেশন চলছে' : 'বাড়ির লাইভ লোকেশন দিন'), h('small', {}, on ? 'পাতাটা খোলা রাখুন। বন্ধ করতে চাপুন' : o.loc_at ? `আগে দেওয়া আছে (${ago(o.loc_at)})। নতুন করে দিতে চাপুন` : 'যে বাড়িতে জিনিস যাবে সেখান থেকে চাপুন')))),
+    !(o.from && !on && !o.loc_at) && locBtn,
     h('section', { class: 'paper' }, h('h2', {}, 'যা যা যাচ্ছে'), h('ul', {}, o.items.map(i => h('li', { class: i.qty ? '' : 'gone' }, h('span', { class: 'n' }, i.name), h('span', {}, i.qty ? qtyText(i.qty, i.unit) : 'পাওয়া যায়নি'), h('b', { class: 'p' }, i.price == null ? 'দাম জানাব' : taka(Math.round(i.price * i.qty))))))),
     h('dl', { class: 'sum' }, h('dt', {}, 'জিনিসের দাম'), h('dd', {}, taka(o.subtotal)), h('dt', {}, 'ডেলিভারি'), h('dd', {}, o.delivery ? taka(o.delivery) : 'ফ্রি'),
       o.heavy > 0 && [h('dt', {}, 'ভারী মাল'), h('dd', {}, taka(o.heavy))], h('dt', { class: 'grand' }, 'মোট'), h('dd', { class: 'grand' }, taka(o.total)),

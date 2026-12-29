@@ -241,6 +241,7 @@ async function track(c, token) {
     code: live || status === 'new' ? o.code : null,
     rider: live && rider ? { name: rider.name, phone: rider.phone, photo: !!rider.photo } : null,
     spot: spot ? { ...spot, km: loc ? kmBetween(spot, loc) : null } : null, // শুধু রাস্তায় থাকা অবস্থায়
+    from: o.payer_name || null, // দূর থেকে কে দিয়েছেন, বাড়ির লোক যেন চিনতে পারে
     loc_at: loc?.at || null, // কখন দিয়েছে শুধু এটুকু, জায়গাটা এখানে দেখাই না
   };
 }

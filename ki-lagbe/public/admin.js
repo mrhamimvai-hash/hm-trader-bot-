@@ -1,4 +1,5 @@
 import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapRow, stars, ago } from './common.js';
+import { askHome } from './home.js';
 import { pinMap } from './map.js';
 import { zoneAt } from './places.js';
 import { toEnDigits } from './logic.js';
@@ -74,7 +75,8 @@ function orderCard(o) {
     h('p', {}, h('a', { href: 'tel:' + o.phone }, o.phone), ' ', h('a', { href: 'https://wa.me/88' + o.phone, rel: 'noopener' }, 'WhatsApp')),
     more && h('p', { class: 'notice' }, `লোকেশন পড়েছে ${at.village}, ${at.para} এ, যেখানে চার্জ ${taka(at.charge)}। অর্ডারে ধরা আছে ${taka(o.zone_charge)}, ফোনে মিলিয়ে নিন।`),
     h('p', {}, o.address), mapRow(o, pinMap), o.note && h('p', {}, 'কথা: ' + o.note),
-    o.payer_name && h('p', {}, `টাকা দেবেন: ${o.payer_name}, ${o.payer_phone}`),
+    o.payer_name && h('p', {}, `বিদেশ বা দূর থেকে দিয়েছেন: ${o.payer_name}, ${o.payer_phone}`),
+    o.payer_name && live && o.lat == null && h('p', { class: 'notice' }, 'বাড়ির লোকেশন এখনো আসেনি। ', h('a', { href: askHome(o.payer_name, `${location.origin}/#t=${o.token}`, o.phone).wa, target: '_blank', rel: 'noopener' }, 'WhatsApp এ বাড়িতে চেয়ে পাঠান')),
     h('p', {}, PAY[o.pay_method], o.trx && ` TrxID ${o.trx} `, o.trx && h('span', { class: 'tag' + (o.paid ? '' : ' warn') }, o.paid ? `পেয়েছি ${taka(o.paid)}` : `মেলানো বাকি, ${taka(o.asked)} আসার কথা`), o.paid > 0 && live && o.paid !== o.total && h('span', { class: 'tag warn' }, o.paid < o.total ? `আরও নিতে হবে ${taka(o.total - o.paid)}` : `ফেরত দিতে হবে ${taka(o.paid - o.total)}`), o.trx_dup > 0 && h('span', { class: 'tag bad' }, 'একই TrxID আগেও এসেছে')),
     h('details', { open: wait && live }, h('summary', {}, `${bn(o.items.length)} পদ`), itemsForm(o, live)),
     live && h('div', { class: 'acts' },

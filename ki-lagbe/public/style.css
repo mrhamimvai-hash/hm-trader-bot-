@@ -234,3 +234,4 @@ dialog{border:0;border-radius:10px;padding:1.2rem;width:min(34rem,94vw);max-heig
 /* রকম বাছার তালিকা: ছবি বড়, যাতে প্যাকেট দেখেই চেনা যায় */
 .opt:not(.plain){grid-template-columns:6.2rem 1fr;gap:.2rem .9rem}.opt:not(.plain) .pic{grid-row:1/3}.opt:not(.plain) .n{align-self:end}.opt:not(.plain) .step{align-self:start;max-width:11rem}
 .pline .shot::after{content:"";position:absolute;right:0;bottom:0;width:1.2rem;height:1.2rem;border-radius:8px 0 0;background:var(--leaf) url("/cam.svg") center/70% no-repeat;pointer-events:none}
+.askhome{background:#fff;border:2px solid var(--leaf);border-radius:20px;padding:1.1rem 1.2rem;margin:0 0 1.4rem}.askhome h2{margin:0 0 .4rem;font-size:1.35rem}.askhome p{margin:0 0 .9rem}.askhome .btn{margin-top:.6rem;text-align:center}.askhome .hint{margin:.9rem 0 0}.askhome.ok{border-width:1px}.askhome.ok p{margin:0}.askhome .locbox{margin:0}
