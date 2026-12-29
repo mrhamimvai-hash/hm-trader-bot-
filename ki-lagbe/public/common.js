@@ -1,0 +1,54 @@
+// সব লেখা textContent দিয়ে বসে, তাই কাস্টমারের লেখা কখনো কোড হয়ে চলে না
+export function h(tag, props = {}, ...kids) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else if (k === 'class') el.className = v;
+    else if (['value', 'checked', 'disabled', 'selected'].includes(k)) el[k] = v;
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  el.append(...kids.flat(9).filter(x => x != null && x !== false).map(x => x instanceof Node ? x : String(x)));
+  return el;
+}
+export const $ = s => document.querySelector(s);
+export const bn = n => String(n).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
+export const taka = n => '৳' + Number(n).toLocaleString('bn-BD');
+export const qtyText = (q, unit) => {
+  if (unit === 'কেজি' && q < 1) return `${bn(Math.round(q * 1000))} গ্রাম`;
+  return `${bn(Math.round(q * 100) / 100)} ${unit}`.trim();
+};
+export const dateText = d => new Date(d + 'T00:00:00+06:00').toLocaleDateString('bn-BD', { timeZone: 'Asia/Dhaka', weekday: 'long', day: 'numeric', month: 'long' });
+export const SLOT = { am: 'সকাল', pm: 'বিকাল', urgent: 'জরুরি' };
+export const clock = t => { const [a, m] = t.split(':').map(Number); return `${bn(a % 12 || 12)}${m ? ':' + bn(String(m).padStart(2, '0')) : ''}টার`; };
+export const PAY = { cod: 'হাতে নগদ', bkash: 'bKash', nagad: 'Nagad' };
+export const STATUS = { new: 'নতুন', confirmed: 'নিশ্চিত', out: 'রাস্তায়', delivered: 'পৌঁছেছে', cancelled: 'বাতিল' };
+export async function api(path, data, opt = {}) {
+  let res;
+  try {
+    res = await fetch('/api/' + path, data === undefined ? {} : { method: 'POST', headers: { 'content-type': opt.type || 'application/json' }, body: opt.type ? data : JSON.stringify(data) });
+  } catch { throw Object.assign(new Error('ইন্টারনেট নেই, সংযোগ দেখে আবার চেষ্টা করুন'), { status: 0 }); }
+  const out = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(bn(out.error || 'সমস্যা হয়েছে, আবার চেষ্টা করুন')), out, { status: res.status });
+  return out;
+}
+let timer;
+export function toast(msg, isError) {
+  const t = $('#toast');
+  t.textContent = msg; t.className = 'show' + (isError ? ' err' : '');
+  clearTimeout(timer); timer = setTimeout(() => t.className = '', isError ? 5000 : 2500);
+}
+// বোতাম একবার চাপলে কাজ শেষ না হওয়া পর্যন্ত বন্ধ থাকে
+export const act = fn => async e => {
+  const b = e.currentTarget; e.preventDefault?.();
+  const btn = b.tagName === 'FORM' ? b.querySelector('[type=submit]') : b;
+  if (btn.disabled) return;
+  btn.disabled = true;
+  try { await fn(e, b); } catch (x) { toast(x.message, true); if (x.status === 401) dispatchEvent(new Event('logged-out')); }
+  finally { btn.disabled = false; }
+};
+export const field = (label, input, hint) => h('label', { class: 'field' }, h('span', {}, label), input, hint && h('small', {}, hint));
+export const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('kl-' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('kl-' + k, JSON.stringify(v)); } catch { /* জায়গা নেই */ } },
+};

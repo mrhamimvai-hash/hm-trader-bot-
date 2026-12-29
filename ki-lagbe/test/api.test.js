@@ -1,0 +1,128 @@
+// আসল সার্ভার চালিয়ে পুরো পথ পরীক্ষা করে। আলাদা অস্থায়ী ডাটাবেস ব্যবহার করে।
+import test, { before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+const PORT = 8791, B = `http://localhost:${PORT}`, PW = 'test-password-123';
+let proc, dir, admin = '', rider = '';
+const call = async (path, data, { cookie = '', headers = {}, raw } = {}) => {
+  const r = await fetch(B + '/api/' + path, data === undefined ? { headers: { cookie, ...headers } } : { method: 'POST', headers: { 'content-type': 'application/json', cookie, ...headers }, body: raw ? data : JSON.stringify(data) });
+  return { s: r.status, b: await r.json().catch(() => null), c: (r.headers.get('set-cookie') || '').split(';')[0], full: r.headers.get('set-cookie') };
+};
+const A = (p, d) => call('admin/' + p, d, { cookie: admin }), R = (p, d) => call('rider/' + p, d, { cookie: rider });
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'kl-'));
+  proc = spawn('node_modules/.bin/wrangler', ['dev', '--port', PORT, '--persist-to', dir, '--var', `ADMIN_PASSWORD:${PW}`], { stdio: 'ignore', detached: true, env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } });
+  for (let i = 0; i < 80; i++) { try { if ((await fetch(B + '/api/shop')).ok) return; } catch { /* চালু হচ্ছে */ } await new Promise(r => setTimeout(r, 500)); }
+  throw new Error('সার্ভার চালু হয়নি');
+});
+after(() => { try { process.kill(-proc.pid); } catch { /* আগেই বন্ধ */ } rmSync(dir, { recursive: true, force: true }); });
+
+const order = (over = {}) => ({ name: 'রহিমা', phone: '01712345678', address: 'মাস্টার বাড়ি', zone: 3, pay: 'cod', items: [{ id: 14, qty: 5 }], extra: [], total: 290, ...over });
+let slot, placed;
+
+test('লগইন ছাড়া অ্যাডমিন ও ডেলিভারির তথ্য বন্ধ', async () => {
+  for (const p of ['admin/data', 'admin/orders?date=2026-01-01', 'admin/report?from=2026-01-01&to=2026-01-02', 'rider/orders']) assert.equal((await call(p)).s, 401, p);
+  assert.equal((await call('admin/settings', { open: true })).s, 401);
+  assert.equal((await call('admin/orders/1', { status: 'delivered' }, { cookie: 'kl_admin=x' })).s, 401);
+});
+test('নতুন দোকান বন্ধ থাকে, নমুনা দামে খোলা যায় না', async () => {
+  const shop = (await call('shop')).b;
+  assert.equal(shop.rules.open, false); assert.equal(shop.products.length, 34); assert.ok(!('cost' in shop.products[0]));
+  slot = shop.slots.find(s => s.slot !== 'urgent').id;
+  assert.equal((await call('orders', order({ slot }))).s, 409);
+  const l = await call('admin/login', { password: PW });
+  assert.equal(l.s, 200); assert.match(l.full, /HttpOnly/); assert.match(l.full, /SameSite=Strict/); admin = l.c;
+  assert.equal((await A('settings', { open: true })).s, 400);
+  assert.equal((await A('check-prices', {})).s, 200);
+  assert.equal((await A('settings', { open: true })).s, 200);
+});
+test('অর্ডারের দাম সার্ভার ঠিক করে', async () => {
+  assert.equal((await call('orders', order({ slot, total: 1 }))).s, 409);
+  assert.equal((await call('orders', order({ slot, items: [{ id: 14, qty: 1.5 }] }))).s, 400);
+  assert.equal((await call('orders', order({ slot, items: [{ id: 14, qty: -5 }] }))).s, 400);
+  assert.equal((await call('orders', order({ slot, items: [{ id: 14, qty: 1 }], total: 98 }))).s, 400);
+  assert.equal((await call('orders', order({ slot, zone: 13 }))).s, 400);
+  assert.equal((await call('orders', order({ slot: '2020-01-01_am' }))).s, 409);
+  assert.equal((await call('orders', order({ slot, pay: 'bkash', trx: 'ABCD123456' }))).s, 400);
+  assert.equal((await call('orders', order({ slot }), { headers: { origin: 'https://evil.example' } })).s, 403);
+  const r = await call('orders', order({ slot, extra: ['গায়ে মাখার তেল <img src=x>'] }));
+  assert.equal(r.s, 200, JSON.stringify(r.b)); placed = r.b; assert.equal(placed.token.length, 32);
+});
+test('ট্র্যাকিং শুধু গোপন লিংকে, ঠিকানা ও ফোন দেখায় না', async () => {
+  const t = await call('orders/' + placed.token);
+  assert.equal(t.s, 200); assert.equal(t.b.total, 290); assert.match(t.b.code, /^\d{4}$/);
+  assert.ok(!('phone' in t.b) && !('address' in t.b)); placed.code = t.b.code;
+  assert.equal((await call('orders/' + placed.id)).s, 404); assert.equal((await call('orders/' + 'a'.repeat(32))).s, 404);
+});
+test('দাম বসানো, লোক দেওয়া, কোড দিয়ে ডেলিভারি, হিসাব', async () => {
+  const date = slot.slice(0, 10), get = async () => (await A('orders?date=' + date)).b.orders.find(o => o.id === placed.id);
+  let o = await get(); assert.equal(o.items.length, 2); assert.equal(o.past, 0);
+  const u = `orders/${placed.id}`;
+  assert.equal((await A(u, { status: 'delivered' })).s, 409);
+  assert.equal((await A(u, { status: 'confirmed' })).s, 200);
+  assert.equal((await A(u, { status: 'out' })).s, 409, 'দাম ছাড়া বেরোনো যাবে না');
+  const m = await A('riders', { name: 'করিম', phone: '01812345678', active: true, newCode: true });
+  const other = await A('riders', { name: 'সোহেল', phone: '01912345678', active: true, newCode: true });
+  assert.equal(m.b.code.length, 10);
+  assert.equal((await call('rider/login', { code: 'WRONGCODE1' })).s, 401);
+  rider = (await call('rider/login', { code: m.b.code })).c;
+  assert.equal((await R('orders')).b.orders.length, 0);
+  assert.equal((await A(u, { rider_id: m.b.id })).s, 200);
+  assert.equal((await R(u + '/out', {})).s, 409);
+  assert.equal((await A(u, { items: o.items.map(i => ({ id: i.id, qty: i.qty, price: i.price ?? 120, cost: i.cost ?? 100 })) })).s, 200);
+  assert.equal((await get()).total, 410);
+  assert.equal((await R('orders')).b.orders[0].total, 410); assert.ok(!('code' in (await R('orders')).b.orders[0]));
+  const oc = (await call('rider/login', { code: other.b.code })).c;
+  assert.equal((await call(`rider/${u}/deliver`, { code: placed.code }, { cookie: oc })).s, 409, 'অন্যের অর্ডার');
+  assert.equal((await call('admin/data', undefined, { cookie: oc })).s, 401);
+  assert.equal((await R(u + '/deliver', { code: placed.code })).s, 409, 'রওনা না দিয়ে শেষ করা যাবে না');
+  assert.equal((await R(u + '/out', {})).s, 200);
+  assert.equal((await call('orders/' + placed.token)).b.rider.name, 'করিম');
+  assert.equal((await call(`orders/${placed.token}/cancel`, {})).s, 409);
+  const wrong = placed.code === '0000' ? '1111' : '0000';
+  assert.equal((await R(u + '/deliver', { code: wrong })).s, 400);
+  assert.equal((await R(u + '/deliver', { code: placed.code })).s, 200);
+  assert.equal((await R('orders')).b.orders.length, 0);
+  assert.equal((await call('orders/' + placed.token)).b.rider, null);
+  const today = (await A('data')).b.today, d = (await A(`report?from=${today}&to=${today}`)).b.days[0];
+  assert.deepEqual([d.orders, d.total, d.goods, d.cost, d.delivery], [1, 410, 360, 320, 50]);
+  await A('riders/' + m.b.id, { name: 'করিম', phone: '01812345678', active: false });
+  assert.equal((await R('orders')).s, 401, 'বন্ধ করলে সাথে সাথে ঢোকা বন্ধ');
+});
+test('৫ বার ভুল কোডে তালা, কাস্টমার নতুন অর্ডার বাতিল করতে পারে', async () => {
+  const r = (await call('orders', order({ slot }))).b, m = (await A('riders', { name: 'ক', phone: '01812345679', active: true, newCode: true })).b;
+  const ck = (await call('rider/login', { code: m.code })).c, code = (await call('orders/' + r.token)).b.code, wrong = code === '0000' ? '1111' : '0000';
+  await A('orders/' + r.id, { rider_id: m.id, status: 'confirmed' }); await call(`rider/orders/${r.id}/out`, {}, { cookie: ck });
+  for (let i = 0; i < 5; i++) assert.equal((await call(`rider/orders/${r.id}/deliver`, { code: wrong }, { cookie: ck })).s, 400);
+  assert.equal((await call(`rider/orders/${r.id}/deliver`, { code }, { cookie: ck })).s, 409);
+  const x = (await call('orders', order({ slot }))).b;
+  assert.equal((await call(`orders/${x.token}/cancel`, {})).s, 200); assert.equal((await call('orders/' + x.token)).b.status, 'cancelled');
+});
+test('বিদেশ থেকে bKash অর্ডার, একই TrxID ধরা পড়ে', async () => {
+  await A('settings', { bkash: '01712345670' });
+  const o = order({ slot, phone: '01712345679', pay: 'bkash', trx: 'abcd১২৩৪৫৬', payer: { name: 'হাসান', phone: '+966 501234567' } });
+  assert.equal((await call('orders', o)).s, 200); assert.equal((await call('orders', o)).s, 200);
+  const l = (await A('orders?date=' + slot.slice(0, 10))).b.orders.filter(x => x.trx);
+  assert.deepEqual([l.length, l[0].trx, l[0].trx_dup, l[0].payer_phone], [2, 'ABCD123456', 1, '+966501234567']);
+  // আগে টাকা দেওয়ার পর জিনিস যোগ হলে বাকিটা দেখা যায়
+  const x = l[0], m = (await A('riders', { name: 'খ', phone: '01812345670', active: true, newCode: true })).b;
+  assert.equal((await A('orders/' + x.id, { paid: 290 })).s, 200);
+  await A('orders/' + x.id, { rider_id: m.id, status: 'confirmed', items: x.items.map(i => ({ id: i.id, qty: 10, price: 48, cost: 44 })) });
+  const ck = (await call('rider/login', { code: m.code })).c, ro = (await call('rider/orders', undefined, { cookie: ck })).b.orders[0];
+  assert.deepEqual([ro.total, ro.due], [530, 240]);
+  assert.equal((await A('orders/' + x.id, { paid: -5 })).s, 400);
+});
+test('ছবি: শুধু JPEG', async () => {
+  const up = (data, type) => fetch(B + '/api/admin/photo/product/1', { method: 'POST', headers: { cookie: admin, 'content-type': type }, body: data });
+  assert.equal((await up('<svg/>', 'image/jpeg')).status, 400);
+  assert.equal((await up(new Uint8Array([0xff, 0xd8, 0xff, 1, 2]), 'image/jpeg')).status, 200);
+  const g = await fetch(B + '/img/p/1'); assert.equal(g.headers.get('content-type'), 'image/jpeg'); assert.equal((await g.arrayBuffer()).byteLength, 5);
+});
+test('নিরাপত্তার হেডার আছে', async () => assert.match((await fetch(B + '/')).headers.get('content-security-policy'), /script-src 'self'/));
+test('পাসওয়ার্ড বারবার ভুল দিলে তালা', async () => {
+  for (let i = 0; i < 5; i++) assert.equal((await call('admin/login', { password: 'x' })).s, 401);
+  assert.equal((await call('admin/login', { password: PW })).s, 429);
+});
