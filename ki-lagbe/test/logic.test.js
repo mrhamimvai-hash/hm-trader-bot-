@@ -73,5 +73,5 @@ test('তালিকার সব ছবি ফাইলে আছে, আর �
   const { existsSync } = await import('node:fs'), { CATALOG, IMAGES } = await import('../src/catalog.js');
   for (const [id, img] of IMAGES) assert.ok(!img || existsSync(new URL(`../public/photos/${img}.webp`, import.meta.url)), `${id} ${img}`);
   const has = (name, img) => assert.equal(CATALOG.find(p => p.name === name)?.img, img, name);
-  has('সয়াবিন তেল, রূপচাঁদা ৫ লিটার', 'pk-oil-rup5'); has('সয়াবিন তেল, তীর ২ লিটার', 'pk-oil-teer1'); has('হলুদ গুঁড়া, প্রাণ ২০০ গ্রাম', 'pk-hol-pran'); has('সয়াবিন তেল, ফ্রেশ ১ লিটার', '22'); has('ডাল', undefined);
+  has('সয়াবিন তেল, রূপচাঁদা ৫ লিটার', 'pk-oil-rup5'); has('সয়াবিন তেল, তীর ২ লিটার', 'pk-oil-teer1'); has('হলুদ গুঁড়া, প্রাণ ২০০ গ্রাম', 'pk-hol-pran'); has('সয়াবিন তেল, ফ্রেশ ১ লিটার', 'pk-oil-fresh1'); has('চা পাতা, সিলন ২০০ গ্রাম', '27'); has('ডাল', undefined);
 });
