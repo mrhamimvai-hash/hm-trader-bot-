@@ -4,6 +4,7 @@ import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
 import { liveMap, pinMap } from './map.js';
 import { zoneAt, landmark } from './places.js';
 import { intro } from './intro.js';
+import { appCard } from './install.js';
 
 let loc = null, loyal = null;
 let S, cat = 'সব', find = '';
@@ -227,6 +228,7 @@ function home() {
     h('section', { class: 'ask' }, h('label', { for: 'find' }, first() ? `আজ কি লাগবে, ${first()}?` : 'আজ কি লাগবে?'), h('div', { class: 'findbox' }, icon('find'), box)),
     !S.rules.open && h('p', { class: 'notice' }, h('b', {}, 'দোকান এখন বন্ধ। '), 'দাম দেখে রাখতে পারেন, অর্ডার নেওয়া শুরু হলে এখান থেকেই দিতে পারবেন।'),
     S.rules.notice && h('p', { class: 'notice' }, S.rules.notice),
+    appCard(),
     tabs,
     h('section', { class: 'banner' }, h('div', {}, h('h2', {}, S.rules.freeOver ? `${taka(S.rules.freeOver)} টাকার বাজারে ডেলিভারি ফ্রি` : 'বাজার পৌঁছে যাবে দরজায়'),
       h('p', {}, `নাহলে মাত্র ${taka(Math.min(...S.zones.map(z => z.charge)))} থেকে`)), scooter()),
@@ -398,6 +400,7 @@ function meView() {
       Object.assign(form, { name: f.name.value.trim(), phone, address: f.address.value.trim() }); store.set('form', form); route(); toast('সেভ হয়েছে');
     }) }, field('নাম', f.name), field('মোবাইল নম্বর', f.phone), field('বাড়ির ঠিকানা', f.address), h('button', { type: 'submit', class: 'btn big' }, 'সেভ করুন')),
     h('div', { class: 'quick help' }, h('a', { href: 'tel:' + S.rules.phone }, 'দোকানে কল করুন'), h('a', { href: wa(S.rules.phone), rel: 'noopener' }, 'WhatsApp করুন')),
+    appCard(true),
     h('button', { type: 'button', class: 'link', onclick: () => {
       if (!confirm('এই ফোন থেকে আপনার নাম, নম্বর, ঠিকানা আর অর্ডারের লিস্ট মুছে যাবে। মুছবেন?')) return;
       ['form', 'mine', 'last', 'cart', 'seen', 'spot'].forEach(k => store.set(k, null)); location.hash = ''; location.reload();

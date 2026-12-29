@@ -2,6 +2,7 @@
 import { h, field, act } from './common.js';
 import { normPhone } from './logic.js';
 import { scooter } from './scooter.js';
+import { toChrome } from './install.js';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const wait = ms => new Promise(r => setTimeout(r, calm ? 0 : ms));
 const move = (el, frames, ms, opt = {}) => el.animate(frames, { duration: calm ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both', ...opt }).finished.catch(() => {});
@@ -62,7 +63,7 @@ function login(el, shift, save) {
       if (!p) throw new Error('মোবাইল নম্বর ১১ সংখ্যার হতে হবে, যেমন ০১৭...');
       document.querySelector('#toast').className = '';
       save({ name: n, phone: p }); await leave({ name: n });
-    }) }, h('h1', {}, 'লগইন করুন'), field('নাম', name), field('মোবাইল নম্বর', phone),
+    }) }, toChrome(), h('h1', {}, 'লগইন করুন'), field('নাম', name), field('মোবাইল নম্বর', phone),
       h('button', { type: 'submit', class: 'btn big' }, 'বাজারে ঢুকুন'),
       h('button', { type: 'button', class: 'link', onclick: act(async () => { save(null); await leave({}); }) }, 'লগইন ছাড়া দেখুন'),
       h('p', { class: 'hint' }, 'নাম আর নম্বর শুধু এই ফোনে থাকে। অর্ডার দিলে তখন দোকানে যায়।'));
