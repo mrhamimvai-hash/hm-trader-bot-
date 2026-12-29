@@ -1,4 +1,7 @@
 User-agent: *
+Allow: /api/shop
 Disallow: /admin
 Disallow: /rider
 Disallow: /api/
+
+Sitemap: https://ki-lagbe.kilagbe.workers.dev/sitemap.xml
