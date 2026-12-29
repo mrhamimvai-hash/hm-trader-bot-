@@ -8,7 +8,8 @@ for (const f of readdirSync('public', { recursive: true, withFileTypes: true }))
   if (!f.isFile() || f.name === '_headers') continue;
   const path = `${f.parentPath}/${f.name}`, data = readFileSync(path), ext = extname(f.name);
   if (!TYPE[ext]) throw new Error('অজানা ফাইল: ' + path);
-  const url = path.replace(/^public/, '').replace(/\/index\.html$/, '/').replace(/\.html$/, '');
+  // গুগলের মালিকানা যাচাইয়ের ফাইলটা .html সহ হুবহু নামে লাগে
+  const url = path.replace(/^public/, '').replace(/\/index\.html$/, '/').replace(/(?<!^\/google\w+)\.html$/, '');
   files[url] = { type: TYPE[ext], etag: `"${createHash('sha256').update(data).digest('hex').slice(0, 20)}"`, data: data.toString('base64') };
 }
 // _headers: "/*" সবার জন্য, "/fonts/*" শুধু ওই ফোল্ডারের জন্য
