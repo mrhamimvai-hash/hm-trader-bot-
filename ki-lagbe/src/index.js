@@ -67,12 +67,39 @@ const all = async (stmt) => (await stmt.all()).results;
 // ---------- কাস্টমার ----------
 async function shop(c) {
   const r = await getRules(c.db);
-  const [zones, products] = await Promise.all([
+  const [zones, products, reviews] = await Promise.all([
     all(c.db.prepare(`SELECT id,village,para,charge,urgent FROM zones WHERE active=1 ORDER BY id`)),
     // দোকান খোলা থাকলে শুধু দাম মিলিয়ে নেওয়া পণ্য দেখাই
     all(c.db.prepare(`SELECT id,name,cat,emoji,unit,step,price,weight,photo FROM products WHERE active=1 AND (checked=1 OR ?=0) ORDER BY id`).bind(r.open ? 1 : 0)),
+    listReviews(c.db, 3),
   ]);
-  return { rules: r, zones, products, slots: openSlots(Date.now(), r) };
+  return { rules: r, zones, products, reviews, slots: openSlots(Date.now(), r) };
+}
+
+// ---------- রিভিউ: যার হাতে জিনিস পৌঁছেছে শুধু সে, প্রতি অর্ডারে একটা ----------
+// সবাই দেখে নামের প্রথম অংশ আর গ্রাম। অ্যাডমিন লেখা লুকালেও তারা গড়ে থাকে, যাতে গড়টা সত্যি থাকে
+async function listReviews(db, max) {
+  const [sum, rows] = await Promise.all([
+    db.prepare(`SELECT count(*) n, avg(stars) avg FROM reviews`).first(),
+    all(db.prepare(`SELECT o.name,o.area,r.stars,r.text,r.reply,r.at FROM reviews r JOIN orders o ON o.id=r.order_id WHERE r.hidden=0 AND r.text<>'' ORDER BY r.at DESC LIMIT ?`).bind(max)),
+  ]);
+  return { n: sum.n, avg: sum.n ? Math.round(sum.avg * 10) / 10 : null, list: rows.map(({ name, area, ...r }) => ({ ...r, name: name.split(/\s+/)[0], village: area.split(',')[0] })) };
+}
+async function saveReview(c, token) {
+  const b = await body(c), o = await byToken(c, token);
+  if (o.status !== 'delivered') throw new HttpError(409, 'জিনিস পৌঁছানোর পর রিভিউ দিতে পারবেন');
+  if (!Number.isInteger(b.stars) || b.stars < 1 || b.stars > 5) bad('কয়টা তারা দেবেন, বাছুন');
+  const words = text(b.text, 500, 'কথা', false);
+  await limit(c.db, `review:${o.id}`, 10, DAY, 'আজ অনেকবার বদলেছেন, কাল আবার চেষ্টা করুন');
+  await c.db.prepare(`INSERT INTO reviews(order_id,stars,text,at) VALUES(?,?,?,?) ON CONFLICT(order_id) DO UPDATE SET stars=excluded.stars,text=excluded.text,at=excluded.at`).bind(o.id, b.stars, words, Date.now()).run();
+  c.ctx.waitUntil(telegram(c.db, `অর্ডার #${o.id}: ${b.stars} তারা\n${words}\n${c.url.origin}/admin`).catch(() => {}));
+}
+const adminReviews = async c => ({ ...(await listReviews(c.db, 0)), list: await all(c.db.prepare(`SELECT r.*,o.name,o.phone,o.area FROM reviews r JOIN orders o ON o.id=r.order_id ORDER BY r.at DESC LIMIT 200`)) });
+async function adminReview(c, id) {
+  const b = await body(c), run = [];
+  if ('hidden' in b) run.push(c.db.prepare(`UPDATE reviews SET hidden=? WHERE order_id=?`).bind(b.hidden ? 1 : 0, Number(id)));
+  if ('reply' in b) run.push(c.db.prepare(`UPDATE reviews SET reply=? WHERE order_id=?`).bind(text(b.reply, 500, 'উত্তর', false), Number(id)));
+  if (run.length) await c.db.batch(run);
 }
 
 // ---------- লোকেশন: শুধু চলতি অর্ডারের জন্য থাকে, শেষ হলে মুছে যায় ----------
@@ -178,16 +205,17 @@ const byToken = async (c, token) =>
 
 async function track(c, token) {
   const o = await byToken(c, token);
-  const [items, rider, loc, spot] = await Promise.all([
+  const [items, rider, loc, spot, review] = await Promise.all([
     all(c.db.prepare(`SELECT product_id,name,unit,qty,price FROM items WHERE order_id=? ORDER BY id`).bind(o.id)),
     o.rider_id ? c.db.prepare(`SELECT name,phone,photo FROM riders WHERE id=?`).bind(o.rider_id).first() : null,
     c.db.prepare(`SELECT lat,lng,at FROM locations WHERE order_id=?`).bind(o.id).first(),
     o.status === 'out' && o.rider_id ? c.db.prepare(`SELECT lat,lng,at FROM rider_spots WHERE rider_id=? AND at>?`).bind(o.rider_id, Date.now() - SPOT_FRESH).first() : null,
+    c.db.prepare(`SELECT stars,text,reply FROM reviews WHERE order_id=?`).bind(o.id).first(),
   ]);
   const live = o.status === 'confirmed' || o.status === 'out';
   const { id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid } = o;
   return {
-    id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid, items,
+    id, name, area, slot_date, slot, subtotal, delivery, heavy, total, status, pay_method, paid, items, review,
     code: live || status === 'new' ? o.code : null,
     rider: live && rider ? { name: rider.name, phone: rider.phone, photo: !!rider.photo } : null,
     spot: spot ? { ...spot, km: loc ? kmBetween(spot, loc) : null } : null, // শুধু রাস্তায় থাকা অবস্থায়
@@ -394,6 +422,10 @@ const ROUTES = [
   ['GET', new RegExp(`^/api/orders/${T}/rider\\.jpg$`), null, trackRiderPhoto],
   ['POST', new RegExp(`^/api/orders/${T}/cancel$`), null, cancelOwn],
   ['POST', new RegExp(`^/api/orders/${T}/location$`), null, setLoc],
+  ['POST', new RegExp(`^/api/orders/${T}/review$`), null, saveReview],
+  ['GET', /^\/api\/reviews$/, null, c => listReviews(c.db, 50)],
+  ['GET', /^\/api\/admin\/reviews$/, 'admin', adminReviews],
+  ['POST', /^\/api\/admin\/reviews\/(\d+)$/, 'admin', adminReview],
   ['GET', /^\/img\/p\/(\d+)$/, null, (c, id) => photo(c, 'product', id, 'public, max-age=31536000, immutable')],
   ['POST', /^\/api\/admin\/login$/, null, adminLogin],
   ['POST', /^\/api\/admin\/logout$/, null, logout('admin')],

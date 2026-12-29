@@ -71,3 +71,5 @@ const locError = e => new Error(LOC_ERR[e.code] || 'লোকেশন পাও
 export const point = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
 export const GPS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
 export const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(point(p)), e => no(locError(e)), GPS) : no(new Error('এই ফোনে লোকেশন চলে না')));
+
+export const stars = n => h('span', { class: 'stars', role: 'img', 'aria-label': `৫ এর মধ্যে ${bn(n)} তারা` }, [1, 2, 3, 4, 5].map(i => h('i', { class: i <= Math.round(n) ? 'on' : '' }, '★')));

@@ -1,4 +1,4 @@
-import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI, stars } from './common.js';
 import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
 import { liveMap } from './map.js';
@@ -112,6 +112,34 @@ function drawNav(n) {
 }
 const first = () => (form.name || '').trim().split(/\s+/)[0].slice(0, 14);
 
+const reviewItem = r => h('li', {}, h('p', { class: 'who' }, stars(r.stars), h('b', {}, r.name), h('small', {}, `${r.village}, ${ago(r.at)}`)), h('p', {}, r.text), r.reply && h('p', { class: 'reply' }, h('b', {}, 'দোকানের উত্তর: '), r.reply));
+const score = r => h('p', { class: 'score' }, h('strong', {}, bn(r.avg)), h('span', {}, stars(r.avg), h('small', {}, `${bn(r.n)}টা রিভিউ`)));
+async function reviewsView() {
+  const r = await api('reviews');
+  return [h('h1', {}, 'কাস্টমারের রিভিউ'), r.n ? score(r) : h('p', { class: 'empty' }, 'এখনো কেউ রিভিউ দেননি।'), h('p', { class: 'hint' }, 'যাঁর হাতে জিনিস পৌঁছেছে, শুধু তিনিই রিভিউ দিতে পারেন।'),
+    h('ul', { class: 'reviews' }, r.list.map(reviewItem)), h('a', { class: 'back', href: '#' }, 'বাজারে ফিরুন')];
+}
+// জিনিস পৌঁছানোর পর অর্ডারের পাতায় তারা দেওয়ার ঘর
+function reviewBox(token, old) {
+  const WORD = ['', 'খুব খারাপ', 'ভালো না', 'মোটামুটি', 'ভালো', 'খুব ভালো'], box = h('section', { class: 'rate' });
+  const form = () => {
+    let n = old?.stars || 0;
+    const word = h('p', { class: 'word', 'aria-live': 'polite' }), msg = h('textarea', { maxlength: 500, rows: 3, placeholder: 'যেমন সবজি তাজা ছিল, সময়মতো এসেছে' }); msg.value = old?.text || '';
+    const row = h('div', { class: 'pickstars', role: 'radiogroup', 'aria-label': 'কয় তারা দেবেন' }, [1, 2, 3, 4, 5].map(i => h('label', {}, h('input', { type: 'radio', name: 'stars', value: i, checked: i === n, 'aria-label': `${bn(i)} তারা, ${WORD[i]}`, onchange: () => { n = i; paint(); } }), h('i', {}, '★'))));
+    const paint = () => { row.querySelectorAll('i').forEach((x, i) => { x.className = i < n ? 'on' : ''; }); word.textContent = WORD[n] || 'তারায় চাপুন'; };
+    paint();
+    box.replaceChildren(h('h2', {}, 'বাজার কেমন লাগল?'), h('form', { onsubmit: act(async () => {
+      if (!n) throw new Error('কয়টা তারা দেবেন, আগে চাপুন');
+      old = { ...old, stars: n, text: msg.value.trim() };
+      await api(`orders/${token}/review`, { stars: n, text: old.text }); done(); toast('ধন্যবাদ, রিভিউ পেয়েছি');
+      S = await api('shop').catch(() => S);
+    }) }, row, word, field('কিছু বলতে চাইলে', msg, 'আপনার নামের প্রথম অংশ আর গ্রামের নামসহ সবাই দেখতে পাবে'), h('button', { type: 'submit', class: 'btn big' }, 'রিভিউ পাঠান')));
+  };
+  const done = () => box.replaceChildren(h('h2', {}, 'আপনার রিভিউ'), stars(old.stars), ...[old.text && h('p', {}, old.text), old.reply && h('p', { class: 'reply' }, h('b', {}, 'দোকানের উত্তর: '), old.reply), h('button', { type: 'button', class: 'link', onclick: form }, 'বদলান')].filter(Boolean));
+  if (old) done(); else form();
+  return box;
+}
+
 function home() {
   const list = h('div', { class: 'goods' });
   const cats = ['সব', ...new Set(S.products.map(p => p.cat))];
@@ -146,6 +174,7 @@ function home() {
       } }, 'আগের বাজার আবার দিন'),
       mine.length > 0 && h('a', { href: '#t=' + mine[0].token }, `অর্ডার ${bn(mine[0].id)} কোথায়?`)),
     list,
+    S.reviews?.n > 0 && h('section', { class: 'said' }, h('h2', {}, 'কাস্টমাররা যা বলছেন'), score(S.reviews), h('ul', { class: 'reviews' }, S.reviews.list.map(reviewItem)), h('a', { class: 'back', href: '#reviews' }, 'সব রিভিউ দেখুন')),
     h('ul', { class: 'facts' }, h('li', {}, h('b', {}, 'হাতে পেয়ে টাকা'), 'আগে দেখে নিন, তারপর দিন'),
       h('li', {}, h('b', {}, 'দিনে দুইবার ডেলিভারি'), `সকাল ${clock(S.rules.amTime)}, বিকাল ${clock(S.rules.pmTime)}`),
       h('li', {}, h('b', {}, 'কোড মিলিয়ে ডেলিভারি'), 'জিনিস অন্যের হাতে যায় না')),
@@ -274,7 +303,7 @@ async function ordersView() {
   if (!mine.length) return [h('h1', {}, 'আমার অর্ডার'), h('div', { class: 'empty' }, h('p', {}, 'এই ফোন থেকে এখনো কোনো অর্ডার দেননি।'), h('a', { class: 'btn', href: '#' }, 'জিনিস বাছুন'))];
   const got = await Promise.all(mine.map(m => api('orders/' + m.token).then(o => ({ ...o, token: m.token }), e => { if (e.status === 404) return null; throw e; })));
   return [h('h1', {}, 'আমার অর্ডার'), h('ul', { class: 'mine' }, got.filter(Boolean).map(o => h('li', {}, h('a', { href: '#t=' + o.token },
-    h('span', {}, h('b', {}, `অর্ডার ${bn(o.id)}`), h('small', {}, `${dateText(o.slot_date)}, ${bn(o.items.length)} পদ`)), h('span', {}, h('b', {}, taka(o.total)), h('small', { class: 'st ' + o.status }, STATUS[o.status]))))))];
+    h('span', {}, h('b', {}, `অর্ডার ${bn(o.id)}`), h('small', {}, `${dateText(o.slot_date)}, ${bn(o.items.length)} পদ`)), h('span', {}, h('b', {}, taka(o.total)), h('small', { class: 'st ' + o.status }, STATUS[o.status]), o.status === 'delivered' && (o.review ? stars(o.review.stars) : h('small', { class: 'st' }, 'তারা দিন ★')))))))];
 }
 function meView() {
   const f = { name: h('input', { value: form.name || '', maxlength: 60, required: true, autocomplete: 'name' }), phone: h('input', { type: 'tel', value: form.phone || '', maxlength: 18, required: true, autocomplete: 'tel' }), address: h('input', { value: form.address || '', maxlength: 200, placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে' }) };
@@ -312,6 +341,7 @@ async function trackView(token) {
     h('h1', {}, `অর্ডার ${bn(o.id)}`), h('p', {}, `${o.name}, ${o.area}। ${dateText(o.slot_date)}, ${SLOT[o.slot]}।`),
     o.status === 'cancelled' ? h('p', { class: 'notice' }, 'এই অর্ডার বাতিল হয়েছে।') :
       h('ol', { class: 'steps' }, STEPS.map(([, t], i) => h('li', { class: i <= at ? 'done' : '', 'aria-current': i === at ? 'step' : null }, t))),
+    o.status === 'delivered' && reviewBox(token, o.review),
     o.status === 'out' && h('section', { class: 'where' }, h('h2', {}, o.spot ? `${o.rider.name} আসছেন` : 'ডেলিভারির লোক রাস্তায়'),
       o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), `${ago(o.spot.at)} দেখা গেছে`), map.el,
         h('a', { class: 'back', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}` }, 'Google Maps এ দেখুন')]
@@ -344,7 +374,7 @@ async function route() {
     $('#contact').replaceChildren(h('a', { class: 'call', href: 'tel:' + S.rules.phone }, 'কল করুন'));
     $('#foot').replaceChildren(h('b', {}, 'কি লাগবে'), h('p', {}, `ছনধরা বাজার। ফোন ও WhatsApp: ${bn(S.rules.phone)}`),
       h('p', {}, 'ছবিগুলো নমুনা, হাতে পাওয়া জিনিস দেখতে একটু আলাদা হতে পারে। ', h('a', { href: '/credits' }, 'ছবির সূত্র')));
-    show(x.startsWith('t=') ? await trackView(x.slice(2)) : x === 'fordo' ? fordo() : x === 'orders' ? await ordersView() : x === 'me' ? meView() : home());
+    show(x.startsWith('t=') ? await trackView(x.slice(2)) : x === 'fordo' ? fordo() : x === 'orders' ? await ordersView() : x === 'me' ? meView() : x === 'reviews' ? await reviewsView() : home());
   } catch (e) {
     show([h('div', { class: 'empty' }, h('p', {}, e.message), h('button', { class: 'btn', onclick: route }, 'আবার চেষ্টা করুন'), h('a', { class: 'back', href: '#' }, 'বাজারে ফিরুন'))]);
   }

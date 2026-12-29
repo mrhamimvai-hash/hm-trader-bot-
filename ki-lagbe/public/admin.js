@@ -1,4 +1,4 @@
-import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapLink } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapLink, stars, ago } from './common.js';
 import { toEnDigits } from './logic.js';
 
 let D, tab = 'orders', date, slotF = '', O;
@@ -18,7 +18,7 @@ async function start() {
   D = await api('admin/data'); date ||= D.today;
   await draw();
 }
-const TABS = { orders: 'অর্ডার', bazar: 'আজকের বাজার', products: 'পণ্য', zones: 'এলাকা', riders: 'ডেলিভারির লোক', report: 'হিসাব', settings: 'সেটিংস' };
+const TABS = { orders: 'অর্ডার', bazar: 'আজকের বাজার', products: 'পণ্য', zones: 'এলাকা', riders: 'ডেলিভারির লোক', reviews: 'রিভিউ', report: 'হিসাব', settings: 'সেটিংস' };
 async function draw() {
   const nav = h('div', { class: 'tabs' }, Object.entries(TABS).map(([k, v]) => h('button', { 'aria-pressed': String(k === tab), onclick: act(async () => { tab = k; await draw(); }) }, v)));
   const on = D.rules.open, left = D.products.filter(p => p.active && !p.checked).length, ready = D.products.some(p => p.active && p.checked);
@@ -190,5 +190,19 @@ function settings() {
       h('div', { class: 'bar2' }, h('button', { class: 'btn', type: 'submit' }, 'চালু করে টেস্ট মেসেজ পাঠান'), D.telegramOn && h('button', { class: 'btn red', type: 'button', onclick: act(async () => { await api('admin/telegram', {}); await refresh('Telegram বন্ধ হয়েছে'); }) }, 'বন্ধ করুন'))),
     h('button', { class: 'btn plain', onclick: act(async () => { await api('admin/logout', {}); login(); }) }, 'লগআউট'));
 }
-const VIEWS = { orders, bazar, products, zones, riders, report, settings };
+async function reviews() {
+  const r = await api('admin/reviews');
+  if (!r.n) return h('p', { class: 'empty' }, 'এখনো কোনো রিভিউ আসেনি। জিনিস পৌঁছানোর পর কাস্টমার নিজের অর্ডারের পাতা থেকে দেয়।');
+  return [h('p', { class: 'score' }, h('strong', {}, bn(r.avg)), h('span', {}, stars(r.avg), h('small', {}, `${bn(r.n)}টা রিভিউ`))),
+    h('p', { class: 'hint' }, 'গালি বা কারও ব্যক্তিগত তথ্য থাকলে লেখা লুকান। লুকালেও তারা গড়ে থাকবে।'),
+    r.list.map(x => {
+      const reply = inp(x.reply, { maxlength: 500 });
+      return h('article', { class: 'order' }, h('header', {}, h('div', {}, h('b', {}, `#${bn(x.order_id)} ${x.name}`), h('p', {}, `${x.area}, ${ago(x.at)}`)), stars(x.stars)),
+        x.text ? h('p', {}, x.text) : h('p', { class: 'hint' }, 'শুধু তারা দিয়েছে, কিছু লেখেনি'), x.hidden > 0 && h('span', { class: 'tag warn' }, 'লেখা লুকানো আছে'),
+        x.text && h('form', { onsubmit: act(async () => { await api('admin/reviews/' + x.order_id, { reply: reply.value }); toast('উত্তর সেভ হয়েছে'); }) }, field('আপনার উত্তর, সবাই দেখবে', reply), h('div', { class: 'acts' }, h('button', { class: 'btn', type: 'submit' }, 'উত্তর দিন'),
+          h('button', { class: 'btn plain', type: 'button', onclick: act(async () => { await api('admin/reviews/' + x.order_id, { hidden: !x.hidden }); await draw(); }) }, x.hidden ? 'লেখা দেখান' : 'লেখা লুকান'))),
+        h('p', {}, h('a', { href: 'tel:' + x.phone }, 'কাস্টমারকে কল করুন')));
+    })];
+}
+const VIEWS = { reviews, orders, bazar, products, zones, riders, report, settings };
 start().catch(e => e.status === 401 ? login() : show(h('p', { class: 'empty' }, e.message)));

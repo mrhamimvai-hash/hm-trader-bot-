@@ -140,6 +140,23 @@ test('লোকেশন: শুধু অ্যাডমিন ও নিজে
   assert.equal((await call(`orders/${far.token}/location`, here)).s, 200);
   await A('orders/' + far.id, { status: 'cancelled' }); assert.equal((await row(far.id)).lat, null);
 });
+test('রিভিউ: জিনিস পৌঁছানোর পর, প্রতি অর্ডারে একটা', async () => {
+  const open = (await call('orders', order({ slot, phone: '01812345688' }))).b, rv = (t, d) => call(`orders/${t}/review`, d);
+  assert.equal((await rv(open.token, { stars: 5 })).s, 409);
+  assert.equal((await rv('a'.repeat(32), { stars: 5 })).s, 404);
+  for (const stars of [0, 6, 4.5, '5', null]) assert.equal((await rv(placed.token, { stars })).s, 400);
+  assert.equal((await rv(placed.token, { stars: 5, text: 'x'.repeat(501) })).s, 400);
+  assert.equal((await rv(placed.token, { stars: 2, text: 'দেরি' })).s, 200);
+  assert.equal((await rv(placed.token, { stars: 4, text: '<b>তাজা</b>' })).s, 200);
+  const pub = (await call('reviews')).b; assert.deepEqual([pub.n, pub.avg, pub.list.length], [1, 4, 1]);
+  assert.deepEqual(Object.keys(pub.list[0]).sort(), ['at', 'name', 'reply', 'stars', 'text', 'village']);
+  assert.equal((await call('admin/reviews')).s, 401); assert.equal((await call('admin/reviews/' + placed.id, { hidden: true })).s, 401);
+  await A('reviews/' + placed.id, { reply: 'ধন্যবাদ' }); assert.equal((await call('orders/' + placed.token)).b.review.reply, 'ধন্যবাদ');
+  await A('reviews/' + placed.id, { hidden: true });
+  const hid = (await call('shop')).b.reviews; assert.deepEqual([hid.n, hid.avg, hid.list.length], [1, 4, 0]);
+  assert.equal((await A('reviews')).b.list[0].hidden, 1);
+  await call(`orders/${open.token}/cancel`, {});
+});
 test('ছবি: শুধু JPEG', async () => {
   const up = (data, type) => fetch(B + '/api/admin/photo/product/1', { method: 'POST', headers: { cookie: admin, 'content-type': type }, body: data });
   assert.equal((await up('<svg/>', 'image/jpeg')).status, 400);
