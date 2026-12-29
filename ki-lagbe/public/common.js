@@ -16,7 +16,7 @@ export function h(tag, props = {}, ...kids) {
 export const pic = p => {
   const icon = h('span', { class: 'emoji', 'aria-hidden': 'true' }, p.emoji);
   if (!p.photo && !p.img) return icon;
-  const img = h('img', { src: p.photo ? `/img/p/${p.id}?v=${p.photo}` : `/photos/${p.img}.webp`, alt: '', width: 400, height: 400, loading: 'lazy' });
+  const img = h('img', { src: p.photo ? `/img/p/${p.id}?v=${p.photo}` : `/photos/${p.img}.webp?v=2`, class: p.photo ? 'own' : null, alt: '', width: 400, height: 400, loading: 'lazy' });
   img.addEventListener('error', () => img.replaceWith(icon));
   return img;
 };

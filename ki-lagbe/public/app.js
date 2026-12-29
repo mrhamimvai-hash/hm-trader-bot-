@@ -3,6 +3,7 @@ import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
 import { askHome } from './home.js';
 import { liveMap, pinMap } from './map.js';
+import { drawNav } from './nav.js';
 import { zoneAt, landmark } from './places.js';
 import { intro } from './intro.js';
 import { appCard } from './install.js';
@@ -26,8 +27,9 @@ function setQty(p, q) {
   if (q > 0) cart.items[p.id] = Math.min(q, 200); else delete cart.items[p.id];
   saveCart();
 }
-function stepper(p, after) {
-  const box = h('div', { class: 'step' });
+// small: ছবির কোনায় বসা গোল যোগ চিহ্ন, নিলে সেটাই লম্বা হয়ে কমানো-বাড়ানো হয়
+function stepper(p, after, small) {
+  const box = h('div', { class: 'step' + (small ? ' small' : '') });
   const draw = focus => {
     const q = cart.items[p.id] || 0;
     const go = d => e => {
@@ -35,11 +37,12 @@ function stepper(p, after) {
       setQty(p, q + d * p.step); draw(d); after?.();
       if (src) intoBag(src, !q, had);
     };
+    box.classList.toggle('has', q > 0);
     box.replaceChildren(...(q ? [
       h('button', { type: 'button', 'aria-label': `${p.name} কমান`, onclick: go(-1) }, '−'),
       h('b', {}, qtyText(q, p.unit)),
       h('button', { type: 'button', 'aria-label': `${p.name} বাড়ান`, onclick: go(1) }, '+'),
-    ] : [h('button', { type: 'button', class: 'add', 'aria-label': `${p.name} ব্যাগে নিন`, onclick: go(1) }, 'ব্যাগে নিন')]));
+    ] : [h('button', { type: 'button', class: 'add', 'aria-label': `${p.name} ব্যাগে নিন`, onclick: go(1) }, small ? '+' : 'ব্যাগে নিন')]));
     if (focus) box.querySelector(focus > 0 ? 'button:last-child' : 'button').focus({ preventScroll: true });
   };
   draw();
@@ -86,7 +89,7 @@ async function intoBag(src, isNew, had, a = src.getBoundingClientRect()) {
 function detail(p) {
   const total = h('b'), after = () => { const q = cart.items[p.id]; total.textContent = q ? `মোট ${taka(Math.round(q * p.price))}` : ''; draw?.(); };
   const d = h('dialog', { class: 'detail', 'aria-label': p.name, onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() },
-    h('button', { type: 'button', class: 'close', 'aria-label': 'বন্ধ করুন', onclick: () => d.close() }, '×'), h('div', { class: 'pic' }, pic(p)),
+    h('button', { type: 'button', class: 'close', 'aria-label': 'বন্ধ করুন', onclick: () => d.close() }, '×'), h('div', { class: tone(p.cat) }, pic(p)),
     h('div', { class: 'about' }, h('h2', {}, p.name), h('p', { class: 'price' }, h('b', {}, taka(p.price)), ` / ${p.unit}`),
       h('p', { class: 'hint' }, `প্রতি চাপে ${qtyText(p.step, p.unit)}। হাতে পেয়ে দেখে নেবেন।`),
       h('div', { class: 'buy' }, stepper(p, after), total)));
@@ -108,7 +111,7 @@ function takePack(k, src) {
   redraw?.(); intoBag(src, true, had, at);
   toast(`${bn(k.items.length)} পদ ব্যাগে উঠেছে`);
 }
-const packBtn = (k, src, after) => hasPack(k) ? h('a', { class: 'btn plain', href: '#fordo' }, 'ব্যাগে আছে, দেখুন')
+const packBtn = (k, src, after) => hasPack(k) ? h('a', { class: 'btn plain', href: '#fordo' }, 'ব্যাগে আছে')
   : h('button', { type: 'button', class: 'btn', onclick: () => { takePack(k, src()); after?.(); } }, 'প্যাকেজ নিন');
 function packDetail(k) {
   const foot = h('div', { class: 'packfoot' }), top = collage(k);
@@ -126,8 +129,8 @@ function packStrip() {
     const list = find || cat !== 'সব' ? [] : packs(), at = box.querySelector('.strip')?.scrollLeft || 0;
     box.replaceChildren(...(list.length ? [h('h2', {}, 'বাজার প্যাকেজ'), h('div', { class: 'strip' }, list.map(k => {
       const art = collage(k);
-      return h('article', { class: 'pack' }, h('button', { type: 'button', class: 'packopen', 'aria-label': `${k.name}, কী কী আছে দেখুন`, onclick: () => packDetail(k) }, art, h('h3', {}, k.name), h('p', {}, `${bn(k.items.length)} পদ, দেখুন`)),
-        h('p', { class: 'price' }, h('b', {}, taka(k.total)), S.rules.freeOver > 0 && k.total >= S.rules.freeOver && h('span', { class: 'tag' }, 'ডেলিভারি ফ্রি')), packBtn(k, () => art));
+      return h('article', { class: 'pack' }, h('button', { type: 'button', class: 'packopen', 'aria-label': `${k.name}, কী কী আছে দেখুন`, onclick: () => packDetail(k) }, art, h('h3', {}, k.name), h('p', {}, `${bn(k.items.length)} পদ একসাথে${S.rules.freeOver > 0 && k.total >= S.rules.freeOver ? ', ডেলিভারি ফ্রি' : ''}`)),
+        h('div', { class: 'packend' }, h('b', {}, taka(k.total)), packBtn(k, () => art)));
     }))] : []));
     if (at) box.querySelector('.strip').scrollLeft = at;
   };
@@ -148,14 +151,9 @@ function drawBar() {
   const n = count();
   drawNav(n); repack?.(); refree?.();
   $('#bar').replaceChildren(...(n && inShop() ? [h('a', { class: 'openlist', href: '#fordo', 'aria-label': `ব্যাগ দেখুন, ${bn(n)} পদ, ${taka(bill().subtotal)}` },
-bagFull(), h('i', {}, bn(n)), h('b', {}, taka(bill().subtotal)))] : []));
+bagFull(), h('span', {}, h('b', {}, taka(bill().subtotal)), h('small', {}, `${bn(n)} পদ, দেখুন`)))] : []));
 }
 
-const TAB = [['', 'home', 'হোম'], ['orders', 'list', 'অর্ডার'], ['fordo', 'bag', 'ব্যাগ'], ['me', 'me', 'আমি']];
-function drawNav(n) {
-  const at = location.hash.slice(1), on = at.startsWith('t=') ? 'orders' : at.startsWith('k=') ? '' : at;
-  $('#nav').replaceChildren(...TAB.map(([k, i, t]) => h('a', { href: '#' + k, 'aria-current': on === k ? 'page' : null }, h('span', {}, icon(i), k === 'fordo' && n > 0 && h('i', {}, bn(n))), t)));
-}
 const first = () => (form.name || '').trim().split(/\s+/)[0].slice(0, 14);
 
 const reviewItem = r => h('li', {}, h('p', { class: 'who' }, stars(r.stars), h('b', {}, r.name), h('small', {}, `${r.village}, ${ago(r.at)}`)), h('p', {}, r.text), r.reply && h('p', { class: 'reply' }, h('b', {}, 'দোকানের উত্তর: '), r.reply));
@@ -224,21 +222,24 @@ function options(g) {
   const after = () => { sum(); draw?.(); };
   const paint = () => {
     chips.replaceChildren(...(g.ps.length > 6 && sizes.length > 1 ? ['', ...sizes].map(x => h('button', { type: 'button', 'aria-pressed': String(x === size), onclick: () => { size = x; paint(); } }, x || 'সব মাপ')) : []));
-    list.replaceChildren(...g.ps.filter(p => !size || p.name.endsWith(size)).map(p => h('li', { class: 'opt' + (many ? '' : ' plain') }, many && h('span', { class: 'pic' }, pic(p)),
+    list.replaceChildren(...g.ps.filter(p => !size || p.name.endsWith(size)).map(p => h('li', { class: 'opt' + (many ? '' : ' plain') }, many && h('span', { class: tone(p.cat) }, pic(p)),
       h('span', { class: 'n' }, h('b', {}, optName(p)), h('small', {}, `${taka(p.price)} / ${p.unit}`)), stepper(p, after))));
   };
   const d = h('dialog', { class: 'detail sheet', 'aria-label': g.grp, onclick: e => { if (e.target === d) d.close(); }, onclose: () => d.remove() },
     h('button', { type: 'button', class: 'close', 'aria-label': 'বন্ধ করুন', onclick: () => d.close() }, '×'),
-    h('div', { class: 'sheethead' }, h('span', { class: 'pic' }, pic(g.ps[0])), h('span', {}, h('h2', {}, g.grp), h('p', {}, `${bn(g.ps.length)} রকম আছে, যেটা লাগে সেটা নিন`))),
+    h('div', { class: 'sheethead' }, h('span', { class: tone(g.ps[0].cat) }, pic(g.ps[0])), h('span', {}, h('h2', {}, g.grp), h('p', {}, `${bn(g.ps.length)} রকম আছে, যেটা লাগে সেটা নিন`))),
     chips, list, h('div', { class: 'sheetfoot' }, h('span', {}, total, foot), h('button', { type: 'button', class: 'btn', onclick: () => d.close() }, 'হয়ে গেছে')));
   paint(); sum(); document.body.append(d); d.showModal();
 }
+// ছবির পেছনের রং বিভাগ দেখে, তাই না পড়েও বোঝা যায় কোন তাকে আছি
+const TONE = { 'সবজি': 'veg', 'মাছ': 'fish', 'মাংস-ডিম': 'meat', 'চাল-ডাল': 'grain', 'তেল-মসলা': 'spice', 'চা-নাশতা': 'snack', 'ফল': 'fruit', 'ঘরের জিনিস': 'home' };
+const tone = c => 'pic t-' + (TONE[c] || 'veg');
 function card(x) {
-  if (!x.ps) return h('article', {}, h('button', { type: 'button', class: 'pic', 'aria-label': `${x.name} বড় করে দেখুন`, onclick: () => detail(x) }, pic(x)), h('h3', {}, x.name),
-    h('p', { class: 'price' }, h('b', {}, taka(x.price)), ` / ${x.unit}`), stepper(x));
+  if (!x.ps) return h('article', {}, h('div', { class: 'tile' }, h('button', { type: 'button', class: tone(x.cat), 'aria-label': `${x.name} বড় করে দেখুন`, onclick: () => detail(x) }, pic(x)), stepper(x, null, true)),
+    h('h3', {}, x.name), h('p', { class: 'price' }, h('b', {}, taka(x.price)), ` / ${x.unit}`));
   const n = x.ps.filter(p => cart.items[p.id]).length, open = () => options(x), low = Math.min(...x.ps.map(p => p.price));
-  return h('article', { class: 'many' }, h('button', { type: 'button', class: 'pic', 'aria-label': `${x.grp}, ${bn(x.ps.length)} রকম দেখুন`, onclick: open }, pic(x.ps[0]), h('i', {}, `${bn(x.ps.length)} রকম`)), h('h3', {}, x.grp),
-    h('p', { class: 'price' }, h('b', {}, taka(low)), ' থেকে'), h('button', { type: 'button', class: 'choose' + (n ? ' on' : ''), onclick: open }, n ? `${bn(n)} রকম নিয়েছেন` : 'বেছে নিন'));
+  return h('article', { class: 'many' }, h('div', { class: 'tile' }, h('button', { type: 'button', class: tone(x.ps[0].cat), 'aria-label': `${x.grp}, ${bn(x.ps.length)} রকম দেখুন`, onclick: open }, pic(x.ps[0])),
+    h('button', { type: 'button', class: 'choose' + (n ? ' on' : ''), onclick: open }, n ? `${bn(n)} রকম নিয়েছেন` : `${bn(x.ps.length)} রকম`)), h('h3', {}, x.grp), h('p', { class: 'price' }, h('b', {}, taka(low)), ' থেকে'));
 }
 
 const CATS = ['সবজি', 'মাছ', 'মাংস-ডিম', 'চাল-ডাল', 'তেল-মসলা', 'চা-নাশতা', 'ফল', 'ঘরের জিনিস'];
@@ -253,7 +254,7 @@ function freeBar() {
   refree = () => {
     const goal = S.rules.freeOver, have = bill().subtotal, left = goal - have, low = Math.min(...S.zones.map(z => z.charge));
     if (!goal) return box.replaceChildren(h('h2', {}, `ডেলিভারি মাত্র ${taka(low)} থেকে`));
-    const bar = h('i'); bar.style.width = Math.min(100, Math.round(have / goal * 100)) + '%';
+    const bar = h('i', {}, scooter()); bar.style.width = `calc(3.4rem + (100% - 3.4rem) * ${Math.min(1, have / goal)})`;
     box.replaceChildren(h('h2', {}, left <= 0 ? 'আপনার ডেলিভারি ফ্রি!' : have ? `আর ${taka(left)} টাকার নিলেই ডেলিভারি ফ্রি` : `${taka(goal)} টাকার বাজারে ডেলিভারি ফ্রি`),
       h('p', {}, left <= 0 ? 'ব্যাগে গিয়ে অর্ডার দিন' : `নাহলে মাত্র ${taka(low)} থেকে`), h('div', { class: 'road2', 'aria-hidden': 'true' }, bar));
   };
@@ -266,7 +267,8 @@ function home(want) {
   const face = c => { const own = S.products.filter(p => p.cat === c); return pic(own.find(p => p.id === FACE[c]) || own[0]); };
   const list = h('div'), part = dayPart();
   const link = c => h('a', { href: c === 'সব' ? '#' : toCat(c), 'aria-current': c === cat ? 'true' : null }, h('span', {}, c === 'সব' ? h('img', { src: '/logo.svg', alt: '' }) : face(c)), h('b', {}, c));
-  const tiles = h('nav', { class: 'tiles', 'aria-label': 'বিভাগ' }, cats.map(link)), rail = h('nav', { class: 'rail', 'aria-label': 'বিভাগ' }, ['সব', ...cats].map(link));
+  const block = c => h('a', { href: toCat(c), class: tone(c).slice(4) }, h('b', {}, c), face(c));
+  const tiles = h('nav', { class: 'tiles', 'aria-label': 'বিভাগ' }, cats.map(block)), rail = h('nav', { class: 'rail', 'aria-label': 'বিভাগ' }, ['সব', ...cats].map(link));
   const box = h('input', { id: 'find', type: 'search', placeholder: 'যেমন আলু, ডিম, রূপচাঁদা তেল', value: find, maxlength: 100, autocomplete: 'off', oninput: e => { find = e.target.value; draw(); } });
   const hero = h('section', { class: 'hero ' + part }, h('div', { class: 'sky' }, h('p', {}, HELLO[part] + (first() ? `, ${first()}` : '')), h('label', { for: 'find' }, 'আজ কি লাগবে?'),
     S.rules.open && nextRound() && h('p', { class: 'round' }, nextRound())), scene(), h('div', { class: 'rider' }, scooter()), h('div', { class: 'findbox' }, icon('find'), box));
@@ -286,7 +288,7 @@ function home(want) {
       h('li', {}, h('b', {}, 'কোড মিলিয়ে ডেলিভারি'), 'জিনিস অন্যের হাতে যায় না')));
   const shelf = c => {
     const xs = bunch(S.products.filter(p => p.cat === c));
-    return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, c), h('a', { href: toCat(c) }, `সব দেখুন (${bn(xs.length)})`)), h('div', { class: 'strip', 'data-c': c }, xs.slice(0, 8).map(card)));
+    return h('section', { class: 'shelf' }, h('header', {}, h('h2', {}, c), h('a', { href: toCat(c) }, `সব ${bn(xs.length)}টা`)), h('div', { class: 'strip' + (c === cats[0] && xs.length > 7 ? ' two' : ''), 'data-c': c }, xs.slice(0, c === cats[0] ? 12 : 8).map(card)));
   };
   const draw = () => {
     repack?.();
@@ -351,7 +353,7 @@ function fordo() {
     const add = () => { if (addExtra(write.value)) { drawPaper(); paper.querySelector('.write input').focus(); } };
     write.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); add(); } });
     paper.replaceChildren(h('h1', {}, 'আপনার ব্যাগ'), h('ul', {},
-      rows().map(p => h('li', { class: 'has' }, h('span', { class: 'pic' }, pic(p)), h('span', { class: 'n' }, p.name, h('small', {}, `${taka(p.price)} / ${p.unit}`)),
+      rows().map(p => h('li', { class: 'has' }, h('span', { class: tone(p.cat) }, pic(p)), h('span', { class: 'n' }, p.name, h('small', {}, `${taka(p.price)} / ${p.unit}`)),
         cut(p.name, 'বাদ দিন', () => { delete cart.items[p.id]; return () => { cart.items[p.id] = p.qty; }; }), stepper(p, drawPaper), h('b', { class: 'p' }, taka(Math.round(p.price * p.qty))))),
       cart.extra.map((t, i) => h('li', { class: 'own' }, h('span', { class: 'n' }, t, h('small', {}, 'দাম জানাব')), cut(t, 'বাদ দিন', () => { cart.extra.splice(i, 1); return () => { cart.extra.splice(i, 0, t); }; }))),
       gone && h('li', { class: 'undo', role: 'status' }, h('span', { class: 'n' }, `${gone.name} বাদ গেছে`), h('button', { type: 'button', class: 'link', onclick: () => { gone.back(); gone = null; saveCart(); drawPaper(); } }, 'ফিরিয়ে আনুন')),
