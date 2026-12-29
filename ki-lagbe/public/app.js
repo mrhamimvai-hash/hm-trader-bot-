@@ -1,7 +1,7 @@
-import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI, stars } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, field, store, pic, ago, STATUS, point, GPS, whereAmI, stars, accText } from './common.js';
 import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
-import { liveMap } from './map.js';
+import { liveMap, pinMap } from './map.js';
 import { intro } from './intro.js';
 
 let loc = null;
@@ -290,9 +290,16 @@ function fordo() {
     h('p', { class: 'hint' }, `${taka(bill().total)} টাকা এই ${PAY[form.pay]} নম্বরে Send Money করুন: `, h('b', {}, S.rules[form.pay]), '। PIN কাউকে দেবেন না, আমরাও কখনো চাই না।'),
     field('TrxID (টাকা পাঠানোর মেসেজে আছে)', input('trx', { maxlength: 14, autocapitalize: 'characters', autocomplete: 'off' }))]));
   const locBox = h('div', { class: 'locbox' });
+  const takeLoc = act(async () => {
+    const say = t => { const x = locBox.querySelector('.locbtn small, .hint, .notice'); if (x) x.textContent = t; };
+    say('GPS খুঁজছি, কয়েক সেকেন্ড ফোনটা স্থির রাখুন');
+    try { loc = await whereAmI({ onfix: p => say(`${accText(p.acc)}, আরও নিখুঁত করছি`) }); } finally { drawLoc(); }
+    if (form.payer) { loc = null; drawLoc(); }
+  });
   const drawLoc = () => locBox.replaceChildren(...(form.payer ? [h('p', { class: 'hint' }, 'দূর থেকে দিচ্ছেন, তাই আপনার লোকেশন লাগবে না। অর্ডারের পর লিংকটা বাড়ির লোককে পাঠান, তিনি সেখান থেকে বাড়ির লোকেশন দিতে পারবেন।')] : [
-    h('button', { type: 'button', class: 'locbtn' + (loc ? ' on' : ''), onclick: act(async () => { if (loc) loc = null; else { loc = await whereAmI(); toast('বাড়ির লোকেশন নেওয়া হয়েছে'); } drawLoc(); }) }, icon('pin'),
-      h('span', {}, h('b', {}, loc ? 'লোকেশন যোগ হয়েছে' : 'বাড়ির লোকেশন দিন'), h('small', {}, loc ? `${bn(Math.max(5, Math.round(loc.acc)))} মিটারের মধ্যে। বাদ দিতে আবার চাপুন` : 'বাড়িতে থাকলে চাপুন, ডেলিভারির লোক সহজে চিনবে')))]));
+    ...(loc ? [h('b', { class: 'loctitle' }, 'আপনি এখানে আছেন'), h('p', { class: loc.acc > 100 ? 'notice' : 'hint' }, loc.acc > 100 ? `লোকেশন ${accText(loc.acc)}। ফোনের Location চালু করে "Precise" দিন, জানালার পাশে বা উঠানে গিয়ে আবার নিন।` : `${accText(loc.acc)}। দোকান আর ডেলিভারির লোক এই জায়গাটাই দেখবে।`), pinMap(loc),
+      h('div', { class: 'quick' }, h('button', { type: 'button', onclick: takeLoc }, 'আবার নিন'), h('button', { type: 'button', onclick: () => { loc = null; drawLoc(); } }, 'বাদ দিন'))]
+      : [h('button', { type: 'button', class: 'locbtn', onclick: takeLoc }, icon('pin'), h('span', {}, h('b', {}, 'আমি এখন যেখানে আছি, সেই লোকেশন দিন'), h('small', { 'aria-live': 'polite' }, 'চাপুন, তারপর "Allow" দিন। ডেলিভারির লোক ঠিক এই জায়গায় আসবে')))])]));
   const drawPayer = () => payerBox.replaceChildren(...(form.payer ? [
     field('যিনি টাকা দেবেন তার নাম', input('payerName', { maxlength: 60 })),
     field('তার WhatsApp নম্বর, দেশের কোডসহ', input('payerPhone', { type: 'tel', placeholder: '+966...', maxlength: 20 }))] : []));

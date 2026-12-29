@@ -1,4 +1,5 @@
-import { h, $, bn, taka, qtyText, dateText, SLOT, api, toast, act, field, mapLink, store, point, GPS, whereAmI } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, SLOT, api, toast, act, field, mapRow, store, point, GPS, whereAmI } from './common.js';
+import { pinMap } from './map.js';
 const show = (...k) => $('#main').replaceChildren(...k.flat(9).filter(Boolean));
 addEventListener('logged-out', login);
 function login() {
@@ -13,7 +14,7 @@ document.addEventListener('visibilitychange', awake);
 function halt() { if (!share) return; navigator.geolocation.clearWatch(share.id); clearInterval(share.tick); share = null; lock?.release().catch(() => {}); lock = null; }
 const send = async p => api('rider/location', p);
 async function begin() {
-  const p = await whereAmI(); await send(p); halt();
+  const p = await whereAmI({ good: 100 }); await send(p); halt();
   const me = share = { p, t: Date.now() };
   me.id = navigator.geolocation.watchPosition(x => { me.p = point(x); me.t = Date.now(); }, () => {}, GPS);
   me.tick = setInterval(() => { if (Date.now() - me.t < 60000) send(me.p).catch(e => { if (share === me && [401, 409].includes(e.status)) { halt(); if (e.status === 409) draw().catch(() => {}); } }); }, 10000);
@@ -35,7 +36,7 @@ async function draw() {
     orders.map(o => {
       const code = h('input', { inputmode: 'numeric', maxlength: 4, required: true, autocomplete: 'off' });
       return h('article', { class: 'order' }, h('header', {}, h('div', {}, h('b', {}, `#${bn(o.id)} ${o.name}`), h('p', {}, o.area)), h('b', {}, o.due ? `নেবেন ${taka(o.due)}` : 'টাকা দেওয়া আছে')),
-        h('p', {}, o.address), mapLink(o), o.note && h('p', {}, 'কথা: ' + o.note), h('p', {}, `${dateText(o.slot_date)}, ${SLOT[o.slot]}`),
+        h('p', {}, o.address), mapRow(o, pinMap), o.note && h('p', {}, 'কথা: ' + o.note), h('p', {}, `${dateText(o.slot_date)}, ${SLOT[o.slot]}`),
         h('details', {}, h('summary', {}, `${bn(o.items.length)} পদ মিলিয়ে নিন`), h('table', {}, o.items.map(i => h('tr', {}, h('td', {}, i.name), h('td', {}, qtyText(i.qty, i.unit)))))),
         h('div', { class: 'acts' }, h('a', { class: 'btn plain', href: 'tel:' + o.phone }, 'কল করুন'),
           o.status === 'confirmed' && h('button', { class: 'btn', onclick: act(async () => { await api(`rider/orders/${o.id}/out`, {}); if (!share) await begin().catch(e => toast(e.message, true)); await draw(); }) }, 'রওনা দিলাম')),

@@ -188,3 +188,7 @@ dialog{border:0;border-radius:10px;padding:1.2rem;width:min(34rem,94vw);max-heig
 .packfoot{display:flex;align-items:center;justify-content:space-between;gap:1rem;margin-top:.9rem}.packfoot b{font-size:1.8rem;font-weight:800}.packfoot .btn{flex:1;text-align:center;max-width:15rem}
 .packrow{display:grid;grid-template-columns:1fr 4.5rem 3.6rem auto;align-items:center;gap:.5rem;padding:.35rem 0;border-bottom:1px solid var(--line)}.packrow input,.packedit select{width:100%;font:inherit;border:1.5px solid var(--line);border-radius:10px;padding:.45rem .6rem;background:#fff}.packedit select{margin-top:.7rem;padding:.7rem}.packsum{font-weight:700;margin:.7rem 0}
 .seen img,.seen .pic{width:6rem;height:6rem;object-fit:cover;border-radius:12px;margin-bottom:.7rem}.seen:empty{display:none}
+
+.m-ring{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%;background:rgba(37,99,235,.18);border:2px solid rgba(37,99,235,.6)}
+.m-pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-88%);color:var(--red)}.m-pin .icon{display:block;width:46px;height:46px;fill:#fff;stroke-width:2.4;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.pinmap{height:13rem}.maprow{max-width:36rem}.maprow .map{margin:.5rem 0}.loctitle{display:block;font-size:1.15rem}.locbox .hint,.locbox .notice{margin:.1rem 0 0}.locbtn:disabled{opacity:1}.locbtn:disabled .icon{animation:seek 1s ease-in-out infinite alternate}@keyframes seek{to{transform:translateY(-5px)}}

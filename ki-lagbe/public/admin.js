@@ -1,4 +1,5 @@
-import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapLink, stars, ago } from './common.js';
+import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapRow, stars, ago } from './common.js';
+import { pinMap } from './map.js';
 import { toEnDigits } from './logic.js';
 
 let D, tab = 'orders', date, slotF = '', O;
@@ -66,7 +67,7 @@ function orderCard(o) {
       o.slot_date < D.today && live && h('span', { class: 'tag bad' }, `আগের দিনের: ${dateText(o.slot_date)}`),
       o.code_fails >= 5 && live && h('span', { class: 'tag bad' }, 'কোড ৫ বার ভুল')),
     h('p', {}, h('a', { href: 'tel:' + o.phone }, o.phone), ' ', h('a', { href: 'https://wa.me/88' + o.phone, rel: 'noopener' }, 'WhatsApp')),
-    h('p', {}, o.address), mapLink(o), o.note && h('p', {}, 'কথা: ' + o.note),
+    h('p', {}, o.address), mapRow(o, pinMap), o.note && h('p', {}, 'কথা: ' + o.note),
     o.payer_name && h('p', {}, `টাকা দেবেন: ${o.payer_name}, ${o.payer_phone}`),
     h('p', {}, PAY[o.pay_method], o.trx && ` TrxID ${o.trx} `, o.trx && h('span', { class: 'tag' + (o.paid ? '' : ' warn') }, o.paid ? `পেয়েছি ${taka(o.paid)}` : `মেলানো বাকি, ${taka(o.asked)} আসার কথা`), o.paid > 0 && live && o.paid !== o.total && h('span', { class: 'tag warn' }, o.paid < o.total ? `আরও নিতে হবে ${taka(o.total - o.paid)}` : `ফেরত দিতে হবে ${taka(o.paid - o.total)}`), o.trx_dup > 0 && h('span', { class: 'tag bad' }, 'একই TrxID আগেও এসেছে')),
     h('details', { open: wait && live }, h('summary', {}, `${bn(o.items.length)} পদ`), itemsForm(o, live)),

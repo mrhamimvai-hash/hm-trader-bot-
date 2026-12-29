@@ -63,13 +63,27 @@ export const store = {
 
 export const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60000)); return m < 1 ? 'এইমাত্র' : m < 60 ? `${bn(m)} মিনিট আগে` : m < 1440 ? `${bn(Math.round(m / 60))} ঘণ্টা আগে` : `${bn(Math.round(m / 1440))} দিন আগে`; };
 // অ্যাডমিন ও ডেলিভারির জন্য: চাপলে Google Maps এ রাস্তা খোলে
-export const mapLink = o => o.lat == null ? null : h('div', { class: 'maprow' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` }, 'ম্যাপে রাস্তা দেখুন'),
-  h('small', {}, `লোকেশন ${ago(o.loc_at)} পাওয়া, ${o.acc > 150 ? `মোটামুটি (${bn(o.acc)} মিটার এদিক-ওদিক), ফোন করে নিন` : `${bn(Math.max(5, o.acc))} মিটারের মধ্যে`}`));
+export const accText = a => a > 100 ? `মোটামুটি, ${bn(Math.round(a))} মিটার এদিক-ওদিক হতে পারে` : `${bn(Math.max(3, Math.round(a)))} মিটারের মধ্যে সঠিক`;
+export const mapRow = (o, map) => o.lat == null ? null : h('div', { class: 'maprow' }, h('b', {}, 'কাস্টমারের লোকেশন'), h('small', {}, `${ago(o.loc_at)} নেওয়া, ${accText(o.acc)}${o.acc > 100 ? '। ফোন করে মিলিয়ে নিন' : ''}`),
+  map({ lat: o.lat, lng: o.lng, acc: o.acc }), h('div', { class: 'acts' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` }, 'ম্যাপে রাস্তা দেখুন'),
+    h('a', { class: 'btn plain', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps?q=${o.lat},${o.lng}&t=k&z=19` }, 'স্যাটেলাইটে বাড়ি দেখুন')));
 
 const LOC_ERR = { 1: 'লোকেশনের অনুমতি বন্ধ। ব্রাউজারের ঠিকানার পাশের তালা চেপে Location চালু করুন। ফেসবুকের ভেতর থেকে খুললে Chrome এ খুলে নিন', 2: 'লোকেশন পাওয়া যাচ্ছে না, ফোনের Location (GPS) চালু করুন', 3: 'লোকেশন পেতে দেরি হচ্ছে, খোলা জায়গায় গিয়ে আবার চাপুন' };
 const locError = e => new Error(LOC_ERR[e.code] || 'লোকেশন পাওয়া যাচ্ছে না');
 export const point = p => ({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy });
 export const GPS = { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 };
-export const whereAmI = () => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => ok(point(p)), e => no(locError(e)), GPS) : no(new Error('এই ফোনে লোকেশন চলে না')));
+// প্রথম মাপটা অনেক সময় টাওয়ার থেকে আসে, শত মিটার ভুল থাকে। তাই GPS ঠিক হওয়া পর্যন্ত দেখে সবচেয়ে নিখুঁতটা নিই
+export const whereAmI = ({ good = 12, onfix } = {}) => new Promise((ok, no) => {
+  if (!navigator.geolocation) return no(new Error('এই ফোনে লোকেশন চলে না'));
+  let best = null, err = { code: 3 }, soft;
+  const end = () => { navigator.geolocation.clearWatch(id); clearTimeout(soft); clearTimeout(hard); best ? ok(best) : no(locError(err)); };
+  const hard = setTimeout(end, 30000);
+  const id = navigator.geolocation.watchPosition(p => {
+    const x = point(p);
+    if (!best || x.acc < best.acc) { best = x; onfix?.(best); }
+    soft ??= setTimeout(end, 15000);
+    if (best.acc <= good) setTimeout(end, 0);
+  }, e => { err = e; if (e.code === 1) setTimeout(end, 0); }, GPS);
+});
 
 export const stars = n => h('span', { class: 'stars', role: 'img', 'aria-label': `৫ এর মধ্যে ${bn(n)} তারা` }, [1, 2, 3, 4, 5].map(i => h('i', { class: i <= Math.round(n) ? 'on' : '' }, '★')));
