@@ -52,3 +52,19 @@ test('উপহারে ডেলিভারি ফ্রি, তবে জর
   assert.deepEqual([q([L(300, 1)], far, true).total, q([L(300, 1)], far, true).gifted], [360, false]);
   assert.equal(q([L(1000, 1)], far, false).gifted, false);
 });
+
+test('লোকেশন থেকে পাড়া আর চেনা জায়গা', async () => {
+  const { zoneAt, landmark } = await import('../public/places.js'), { ZONES } = await import('../src/seed.js');
+  const at = (lat, lng, acc = 20) => { const z = ZONES.find(z => z.id === zoneAt({ lat, lng, acc })); return z ? `${z.village} ${z.charge}` : null; };
+  assert.equal(at(24.9951, 90.2527), 'ছনধরা 20');
+  assert.equal(at(24.9895, 90.2418), 'চিকনা 20');
+  assert.equal(at(24.9855, 90.2333), 'চিকনা 40');
+  assert.equal(at(24.9850, 90.2735), 'লাউয়ারি 40');
+  assert.equal(at(25.0071, 90.2470), 'কুমার পাড়া 30');
+  assert.equal(at(24.9895, 90.2418, 200), 'চিকনা 20');
+  assert.equal(at(24.9895, 90.2418, 2000), null, 'খুব ঢিলা');
+  assert.equal(at(24.9535, 90.3622), null, 'ফুলপুর শহর');
+  assert.equal(at(24.9747, 90.2388), null, 'হাটপাগলা এলাকার বাইরে');
+  assert.equal(landmark({ lat: 24.9882, lng: 90.2413458 }, String), 'চিকনা পূর্ব পাড়া জামে মসজিদ থেকে 110 মিটার দক্ষিণে');
+  assert.equal(landmark({ lat: 24.7512, lng: 90.4123 }, String), null);
+});

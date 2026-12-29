@@ -13,23 +13,9 @@ function tilesFor({ x, y, z, w, h: hh }) {
   return out;
 }
 const credit = () => h('a', { class: 'm-by', href: 'https://www.openstreetmap.org/copyright', target: '_blank', rel: 'noopener' }, '© OpenStreetMap');
-// একটা জায়গায় পিন। নীল গোলটা বোঝায় GPS কত মিটার এদিক-ওদিক হতে পারে
-export function pinMap(p) {
-  const tiles = h('div'), ring = h('div', { class: 'm-ring' }), pin = h('div', { class: 'm-pin' }, icon('pin'));
-  const el = h('div', { class: 'map pinmap', role: 'img', 'aria-label': 'বাড়ির জায়গা, ম্যাপে' }, tiles, ring, pin, credit());
-  let was = 0;
-  new ResizeObserver(() => {
-    const w = el.clientWidth, hh = el.clientHeight;
-    if (!w || w === was) return;
-    was = w;
-    const perPx = z => 156543.03 * Math.cos(p.lat * Math.PI / 180) / 2 ** z;
-    let z = 18; while (z > 11 && p.acc / perPx(z) > hh * .42) z--;
-    const [x, y] = world(p, z), r = Math.max(9, p.acc / perPx(z));
-    tiles.replaceChildren(...tilesFor({ x: Math.round(x - w / 2), y: Math.round(y - hh / 2), z, w, h: hh }));
-    ring.style.width = ring.style.height = 2 * r + 'px';
-  }).observe(el);
-  return el;
-}
+// একটা জায়গায় পিন, Google এর স্যাটেলাইট ম্যাপে: OpenStreetMap এ এই এলাকার বাড়িঘর আঁকা নেই, দেখে কিছু বোঝা যায় না
+export const pinMap = p => h('iframe', { class: 'map pinmap', title: 'বাড়ির জায়গা, স্যাটেলাইট ম্যাপে', loading: 'lazy', allowfullscreen: true, referrerpolicy: 'no-referrer',
+  src: `https://www.google.com/maps?q=${p.lat},${p.lng}&t=h&z=17&hl=bn&output=embed` });
 export function liveMap() {
   const tiles = h('div'), bike = h('div', { class: 'm-bike' }, scooter()), house = h('div', { class: 'm-home' }, icon('home'));
   const el = h('div', { class: 'map', role: 'img', 'aria-label': 'ডেলিভারির লোক এখন কোথায়, তার ম্যাপ' }, tiles, house, bike,

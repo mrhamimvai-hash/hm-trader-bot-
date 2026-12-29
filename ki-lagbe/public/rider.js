@@ -21,9 +21,12 @@ async function begin() {
   store.set('share', 1); awake();
 }
 async function end() { halt(); store.set('share', null); await api('rider/location', { stop: true }); }
-let tried = false;
-async function draw() {
-  const { rider, orders } = await api('rider/orders');
+let tried = false, was = '';
+async function draw(auto) {
+  const got = await api('rider/orders'), { rider, orders } = got;
+  // নিজে থেকে রিফ্রেশে কিছু না বদলালে পাতা আর ম্যাপ আবার আনি না
+  if (auto === true && was === JSON.stringify(got)) return;
+  was = JSON.stringify(got);
   const out = orders.some(o => o.status === 'out');
   if (!out) halt();
   // পাতা রিফ্রেশ হলে আগের মতো নিজে থেকে আবার চালু হয়
@@ -45,5 +48,5 @@ async function draw() {
     }));
 }
 // কাস্টমারের নতুন লোকেশন আনে, তবে কোড লেখার বা লিস্ট মেলানোর সময় পাতা বদলায় না
-setInterval(() => { if (!document.hidden && $('.order') && !$('details[open]') && ![...document.querySelectorAll('input')].some(i => i.value || i === document.activeElement)) draw().catch(() => {}); }, 30000);
+setInterval(() => { if (!document.hidden && $('.order') && !$('details[open]') && ![...document.querySelectorAll('input')].some(i => i.value || i === document.activeElement)) draw(true).catch(() => {}); }, 30000);
 draw().catch(e => e.status === 401 ? login() : show(h('p', { class: 'empty' }, e.message)));

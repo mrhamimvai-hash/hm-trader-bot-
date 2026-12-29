@@ -1,3 +1,4 @@
+import { landmark } from './places.js';
 // সব লেখা textContent দিয়ে বসে, তাই কাস্টমারের লেখা কখনো কোড হয়ে চলে না
 export function h(tag, props = {}, ...kids) {
   const el = document.createElement(tag);
@@ -65,6 +66,7 @@ export const ago = t => { const m = Math.max(0, Math.round((Date.now() - t) / 60
 // অ্যাডমিন ও ডেলিভারির জন্য: চাপলে Google Maps এ রাস্তা খোলে
 export const accText = a => a > 100 ? `মোটামুটি, ${bn(Math.round(a))} মিটার এদিক-ওদিক হতে পারে` : `${bn(Math.max(3, Math.round(a)))} মিটারের মধ্যে সঠিক`;
 export const mapRow = (o, map) => o.lat == null ? null : h('div', { class: 'maprow' }, h('b', {}, 'কাস্টমারের লোকেশন'), h('small', {}, `${ago(o.loc_at)} নেওয়া, ${accText(o.acc)}${o.acc > 100 ? '। ফোন করে মিলিয়ে নিন' : ''}`),
+  landmark(o, bn) && h('span', { class: 'spotname' }, landmark(o, bn)),
   map({ lat: o.lat, lng: o.lng, acc: o.acc }), h('div', { class: 'acts' }, h('a', { class: 'btn', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/dir/?api=1&destination=${o.lat},${o.lng}` }, 'ম্যাপে রাস্তা দেখুন'),
     h('a', { class: 'btn plain', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps?q=${o.lat},${o.lng}&t=k&z=19` }, 'স্যাটেলাইটে বাড়ি দেখুন')));
 

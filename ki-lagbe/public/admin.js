@@ -1,5 +1,6 @@
 import { h, $, bn, taka, qtyText, dateText, SLOT, PAY, STATUS, api, toast, act, field, pic as photo, mapRow, stars, ago } from './common.js';
 import { pinMap } from './map.js';
+import { zoneAt } from './places.js';
 import { toEnDigits } from './logic.js';
 
 let D, tab = 'orders', date, slotF = '', O;
@@ -57,6 +58,8 @@ function orderCard(o) {
   const live = !['delivered', 'cancelled'].includes(o.status);
   const every = D.rules.loyalEvery, due = every ? Math.floor(o.past / every) - o.gifts_used : 0;
   const wait = o.items.some(i => i.price == null && i.qty > 0);
+  // লোকেশন যে পাড়ায় পড়ে তার চার্জ বেশি হলে জানাই
+  const at = live && o.lat != null && D.zones.find(z => z.id === zoneAt(o)), more = at && at.charge > o.zone_charge;
   const status = (s, label, cls = '') => h('button', { class: 'btn ' + cls, onclick: act(async () => {
     if (['cancelled', 'delivered'].includes(s) && !confirm(`অর্ডার ${bn(o.id)}: ${label}?`)) return;
     await api('admin/orders/' + o.id, { status: s }); await draw(); toast('সেভ হয়েছে');
@@ -69,6 +72,7 @@ function orderCard(o) {
       o.slot_date < D.today && live && h('span', { class: 'tag bad' }, `আগের দিনের: ${dateText(o.slot_date)}`),
       o.code_fails >= 5 && live && h('span', { class: 'tag bad' }, 'কোড ৫ বার ভুল')),
     h('p', {}, h('a', { href: 'tel:' + o.phone }, o.phone), ' ', h('a', { href: 'https://wa.me/88' + o.phone, rel: 'noopener' }, 'WhatsApp')),
+    more && h('p', { class: 'notice' }, `লোকেশন পড়েছে ${at.village}, ${at.para} এ, যেখানে চার্জ ${taka(at.charge)}। অর্ডারে ধরা আছে ${taka(o.zone_charge)}, ফোনে মিলিয়ে নিন।`),
     h('p', {}, o.address), mapRow(o, pinMap), o.note && h('p', {}, 'কথা: ' + o.note),
     o.payer_name && h('p', {}, `টাকা দেবেন: ${o.payer_name}, ${o.payer_phone}`),
     h('p', {}, PAY[o.pay_method], o.trx && ` TrxID ${o.trx} `, o.trx && h('span', { class: 'tag' + (o.paid ? '' : ' warn') }, o.paid ? `পেয়েছি ${taka(o.paid)}` : `মেলানো বাকি, ${taka(o.asked)} আসার কথা`), o.paid > 0 && live && o.paid !== o.total && h('span', { class: 'tag warn' }, o.paid < o.total ? `আরও নিতে হবে ${taka(o.total - o.paid)}` : `ফেরত দিতে হবে ${taka(o.paid - o.total)}`), o.trx_dup > 0 && h('span', { class: 'tag bad' }, 'একই TrxID আগেও এসেছে')),

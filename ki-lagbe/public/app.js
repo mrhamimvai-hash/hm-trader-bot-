@@ -2,6 +2,7 @@ import { h, $, bn, taka, qtyText, dateText, clock, SLOT, PAY, api, toast, act, f
 import { quote, normPhone } from './logic.js';
 import { scooter, icon, tick, bagBack, bagFront, bagFull } from './scooter.js';
 import { liveMap, pinMap } from './map.js';
+import { zoneAt, landmark } from './places.js';
 import { intro } from './intro.js';
 
 let loc = null, loyal = null;
@@ -317,16 +318,24 @@ function fordo() {
     const say = t => { const x = locBox.querySelector('.locbtn small, .hint, .notice'); if (x) x.textContent = t; };
     say('GPS খুঁজছি, কয়েক সেকেন্ড ফোনটা স্থির রাখুন');
     try { loc = await whereAmI({ onfix: p => say(`${accText(p.acc)}, আরও নিখুঁত করছি`) }); } finally { drawLoc(); }
-    if (form.payer) { loc = null; drawLoc(); }
+    if (form.payer) { loc = null; return drawLoc(); }
+    // লোকেশন থেকে গ্রাম, পাড়া আর চার্জ নিজে থেকে বসে
+    const z = S.zones.find(z => z.id === zoneAt(loc));
+    form.zone = z?.id ?? null; vill.value = z?.village || ''; drawParas(z?.village); drawLoc();
   });
+  const found = () => S.zones.find(z => z.id === zoneAt(loc));
   const drawLoc = () => locBox.replaceChildren(...(form.payer ? [h('p', { class: 'hint' }, 'দূর থেকে দিচ্ছেন, তাই আপনার লোকেশন লাগবে না। অর্ডারের পর লিংকটা বাড়ির লোককে পাঠান, তিনি সেখান থেকে বাড়ির লোকেশন দিতে পারবেন।')] : [
-    ...(loc ? [h('b', { class: 'loctitle' }, 'আপনি এখানে আছেন'), h('p', { class: loc.acc > 100 ? 'notice' : 'hint' }, loc.acc > 100 ? `লোকেশন ${accText(loc.acc)}। ফোনের Location চালু করে "Precise" দিন, জানালার পাশে বা উঠানে গিয়ে আবার নিন।` : `${accText(loc.acc)}। দোকান আর ডেলিভারির লোক এই জায়গাটাই দেখবে।`), pinMap(loc),
+    ...(loc ? [h('b', { class: 'loctitle' }, 'আপনি এখানে আছেন'), landmark(loc, bn) && h('p', { class: 'spotname' }, landmark(loc, bn)),
+      found() ? h('p', { class: 'got' }, h('b', {}, `${found().village}, ${found().para}`), h('span', {}, `ডেলিভারি চার্জ ${taka(found().charge)}, নিজে থেকে বসে গেছে`))
+        : h('p', { class: 'notice' }, loc.acc > 500 ? 'লোকেশন খুব ঢিলা, তাই গ্রাম ধরা গেল না। আবার নিন, নাহলে নিচে গ্রাম বাছুন।' : 'এই জায়গা কোন গ্রামে পড়ে বোঝা গেল না, বা আমাদের এলাকার বাইরে। নিচে গ্রাম বাছুন, না পেলে ফোন করুন।'),
+      pinMap(loc), h('p', { class: 'hint' }, loc.acc > 100 ? `পিন ${accText(loc.acc)}। বাড়ি থেকে দূরে দেখালে ফোনের Location চালু করে উঠানে গিয়ে "আবার নিন" চাপুন।` : `পিন ${accText(loc.acc)}। দোকান আর ডেলিভারির লোক এই জায়গাটাই দেখবে।`),
       h('div', { class: 'quick' }, h('button', { type: 'button', onclick: takeLoc }, 'আবার নিন'), h('button', { type: 'button', onclick: () => { loc = null; drawLoc(); } }, 'বাদ দিন'))]
-      : [h('button', { type: 'button', class: 'locbtn', onclick: takeLoc }, icon('pin'), h('span', {}, h('b', {}, 'আমি এখন যেখানে আছি, সেই লোকেশন দিন'), h('small', { 'aria-live': 'polite' }, 'চাপুন, তারপর "Allow" দিন। ডেলিভারির লোক ঠিক এই জায়গায় আসবে')))])]));
+      : [h('button', { type: 'button', class: 'locbtn', onclick: takeLoc }, icon('pin'), h('span', {}, h('b', {}, 'আমি এখন যেখানে আছি, সেই লোকেশন দিন'), h('small', { 'aria-live': 'polite' }, 'চাপুন, তারপর "Allow" দিন। গ্রাম আর ডেলিভারি চার্জ নিজে থেকে বসে যাবে')))])]));
   const drawPayer = () => payerBox.replaceChildren(...(form.payer ? [
     field('যিনি টাকা দেবেন তার নাম', input('payerName', { maxlength: 60 })),
     field('তার WhatsApp নম্বর, দেশের কোডসহ', input('payerPhone', { type: 'tel', placeholder: '+966...', maxlength: 20 }))] : []));
   const villages = [...new Set(S.zones.map(z => z.village))];
+  const vill = h('select', { required: true, onchange: e => { form.zone = null; drawParas(e.target.value); } }, h('option', { value: '' }, 'গ্রাম বাছুন'), villages.map(v => h('option', { value: v, selected: zone()?.village === v }, v)));
   const f = h('form', { onsubmit: act(async () => {
     if (!zone()) throw new Error('গ্রাম ও পাড়া বাছুন');
     const items = rows().map(p => ({ id: p.id, qty: p.qty })), extra = [...cart.extra];
@@ -347,10 +356,10 @@ function fordo() {
   }) },
     paper,
     h('fieldset', {}, h('legend', {}, 'কোথায় যাবে'),
-      field('গ্রাম', h('select', { required: true, onchange: e => { form.zone = null; drawParas(e.target.value); } }, h('option', { value: '' }, 'গ্রাম বাছুন'), villages.map(v => h('option', { value: v, selected: zone()?.village === v }, v)))),
+      locBox,
+      field('গ্রাম', vill),
       paraBox,
       field('বাড়ির ঠিকানা', input('address', { placeholder: 'যেমন মাস্টার বাড়ি, মসজিদের পাশে', maxlength: 200 })),
-      locBox,
       field('নাম', input('name', { maxlength: 60, autocomplete: 'name' })),
       field('মোবাইল নম্বর', input('phone', { type: 'tel', placeholder: '০১...', maxlength: 18, autocomplete: 'tel', onchange: () => getLoyal().then(drawSum) }), 'প্রথম অর্ডারে এই নম্বরে ফোন করে নিশ্চিত করব')),
     h('fieldset', {}, h('legend', {}, 'কখন লাগবে'), h('div', { class: 'picks' }, S.slots.map(s => radio('slot', s.id,
@@ -419,7 +428,7 @@ async function trackView(token) {
     o.status === 'delivered' && reviewBox(token, o.review),
     o.status === 'delivered' && loyalCard(),
     o.status === 'out' && h('section', { class: 'where' }, h('h2', {}, o.spot ? `${o.rider.name} আসছেন` : 'ডেলিভারির লোক রাস্তায়'),
-      o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), `${ago(o.spot.at)} দেখা গেছে`), map.el,
+      o.spot ? [h('p', {}, o.spot.km != null && h('b', {}, o.spot.km < 0.2 ? 'একদম কাছে এসে গেছেন। ' : `বাড়ি থেকে সোজা পথে প্রায় ${bn(o.spot.km)} কিমি দূরে। `), landmark(o.spot, bn) && `এখন ${landmark(o.spot, bn)}। `, `${ago(o.spot.at)} দেখা গেছে`), map.el,
         h('a', { class: 'back', target: '_blank', rel: 'noopener', href: `https://www.google.com/maps/search/?api=1&query=${o.spot.lat},${o.spot.lng}` }, 'Google Maps এ দেখুন')]
         : h('p', {}, 'এখন তাঁর লোকেশন পাওয়া যাচ্ছে না। পেলে এখানেই ম্যাপ চলে আসবে, দরকার হলে কল করুন।')),
     o.code && h('section', { class: 'code' }, h('p', {}, 'জিনিস হাতে পেয়ে এই কোড বলুন'), h('strong', {}, bn(o.code)), h('p', {}, 'জিনিস না পাওয়া পর্যন্ত কাউকে বলবেন না।')),
