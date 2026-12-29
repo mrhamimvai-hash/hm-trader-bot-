@@ -5,6 +5,8 @@ import { spawn } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PRODUCTS } from '../src/seed.js';
+import { CATALOG } from '../src/catalog.js';
 const PORT = 8791, B = `http://localhost:${PORT}`, PW = 'test-password-123';
 let proc, dir, admin = '', rider = '';
 const call = async (path, data, { cookie = '', headers = {}, raw } = {}) => {
@@ -30,7 +32,7 @@ test('লগইন ছাড়া অ্যাডমিন ও ডেলিভ�
 });
 test('নতুন দোকান বন্ধ থাকে, নমুনা দামে খোলা যায় না', async () => {
   const shop = (await call('shop')).b;
-  assert.equal(shop.rules.open, false); assert.equal(shop.products.length, 34); assert.ok(!('cost' in shop.products[0]));
+  assert.equal(shop.rules.open, false); assert.equal(shop.products.length, PRODUCTS.length + CATALOG.length); assert.ok(!('cost' in shop.products[0]));
   slot = shop.slots.find(s => s.slot !== 'urgent').id;
   assert.equal((await call('orders', order({ slot }))).s, 409);
   const l = await call('admin/login', { password: PW });
@@ -196,6 +198,17 @@ test('ছবি: শুধু JPEG', async () => {
   assert.equal((await up('<svg/>', 'image/jpeg')).status, 400);
   assert.equal((await up(new Uint8Array([0xff, 0xd8, 0xff, 1, 2]), 'image/jpeg')).status, 200);
   const g = await fetch(B + '/img/p/1'); assert.equal(g.headers.get('content-type'), 'image/jpeg'); assert.equal((await g.arrayBuffer()).byteLength, 5);
+});
+test('রকম: দল, এক পাতার দাম একসাথে, নতুন রকমে দলের ছবি', async () => {
+  const oil = () => call('shop').then(r => r.b.products.filter(p => p.grp === 'সয়াবিন তেল'));
+  const list = await oil(); assert.ok(list.length > 10); assert.equal(list[0].id, 22); assert.equal(list[0].img, '22');
+  const [a, b] = list.slice(1);
+  assert.equal((await A('prices', { items: [[a.id, 199, 180, true], [b.id, 210, 200, false]] })).s, 200);
+  const now = await oil(); assert.equal(now.find(p => p.id === a.id).price, 199); assert.ok(!now.some(p => p.id === b.id));
+  for (const items of [[], [[a.id, 0, 5, true]], [[a.id, 1.5, 5, true]], [null], 'x']) assert.equal((await A('prices', { items })).s, 400);
+  assert.equal((await call('admin/prices', { items: [[a.id, 1, 1, true]] })).s, 401);
+  const id = (await A('products', { name: 'সয়াবিন তেল, নতুন ১ লিটার', grp: 'সয়াবিন তেল', cat: 'তেল-মসলা', unit: 'বোতল', emoji: '', step: 1, price: 205, cost: 190, weight: 1, active: true })).b.id;
+  assert.equal((await oil()).find(p => p.id === id).img, '22');
 });
 test('পাতা, হেডার ও ক্যাশ', async () => {
   for (const p of ['/', '/admin', '/rider', '/app.js', '/logic.js', '/style.css', '/icon-192.png', '/manifest.webmanifest', '/fonts/bn.woff2']) {

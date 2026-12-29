@@ -1,4 +1,5 @@
 import { RULES, ZONES, PRODUCTS, PACKAGES } from './seed.js';
+import { MOVED, CATALOG } from './catalog.js';
 
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
@@ -34,12 +35,24 @@ async function setup(db) {
     ...PACKAGES.map(([name, note, items], i) => db.prepare(`INSERT OR IGNORE INTO packages VALUES(?,?,?,?,1)`).bind(i + 1, name, note, JSON.stringify(items))),
     db.prepare(`INSERT OR IGNORE INTO settings VALUES('seeded_packages','1')`),
   ]);
-  if (done.has('seeded')) return;
-  await db.batch([
+  if (!done.has('seeded')) await db.batch([
     ...ZONES.map(z => db.prepare(`INSERT OR IGNORE INTO zones VALUES(?,?,?,?,?,?,?)`).bind(z.id, z.village, z.para, z.km, z.charge, z.urgent, z.active)),
     ...PRODUCTS.map(p => db.prepare(`INSERT OR IGNORE INTO products(id,name,cat,emoji,unit,step,price,cost,weight) VALUES(?,?,?,?,?,?,?,?,?)`).bind(p.id, p.name, p.cat, p.emoji, p.unit, p.step, p.price, p.cost, p.weight)),
     db.prepare(`INSERT OR IGNORE INTO settings VALUES('rules',?)`).bind(JSON.stringify(RULES)),
     db.prepare(`INSERT OR IGNORE INTO settings VALUES('seeded','1')`),
+  ]);
+  if (!done.has('seeded_catalog')) await addCatalog(db);
+}
+// বড় তালিকা একবারই ঢোকে। দোকানদার যে নাম নিজে বদলেছেন সেটা ছুঁই না, পুরনো দামও আগের মতো থাকে
+async function addCatalog(db) {
+  const have = (await db.prepare(`SELECT name FROM pragma_table_info('products')`).all()).results.map(x => x.name);
+  for (const c of ['grp', 'img']) if (!have.includes(c)) await db.prepare(`ALTER TABLE products ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`).run().catch(e => { if (!/duplicate column/i.test(e.message)) throw e; });
+  const old = new Map(PRODUCTS.map(p => [p.id, p.name])), moved = MOVED.map(([id, cat, grp, name]) => ({ id, cat, grp, name, old: old.get(id) }));
+  await db.batch([
+    db.prepare(`UPDATE products SET img=CAST(id AS TEXT) WHERE id<=34`),
+    db.prepare(`UPDATE products SET cat=j.value->>'cat', grp=j.value->>'grp', name=j.value->>'name' FROM json_each(?) j WHERE products.id=j.value->>'id' AND products.name=j.value->>'old'`).bind(JSON.stringify(moved)),
+    db.prepare(`INSERT OR IGNORE INTO products(id,name,cat,emoji,unit,step,price,cost,weight,grp,img) SELECT value->>'id',value->>'name',value->>'cat',value->>'emoji',value->>'unit',value->>'step',value->>'price',value->>'cost',value->>'weight',value->>'grp',value->>'img' FROM json_each(?)`).bind(JSON.stringify(CATALOG)),
+    db.prepare(`INSERT OR IGNORE INTO settings VALUES('seeded_catalog','1')`),
   ]);
 }
 

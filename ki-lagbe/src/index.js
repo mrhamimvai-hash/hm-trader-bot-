@@ -70,7 +70,7 @@ async function shop(c) {
   const [zones, products, reviews, packages] = await Promise.all([
     all(c.db.prepare(`SELECT id,village,para,charge,urgent FROM zones WHERE active=1 ORDER BY id`)),
     // দোকান খোলা থাকলে শুধু দাম মিলিয়ে নেওয়া পণ্য দেখাই
-    all(c.db.prepare(`SELECT id,name,cat,emoji,unit,step,price,weight,photo FROM products WHERE active=1 AND (checked=1 OR ?=0) ORDER BY id`).bind(r.open ? 1 : 0)),
+    all(c.db.prepare(`SELECT id,name,cat,emoji,unit,step,price,weight,photo,grp,img FROM products WHERE active=1 AND (checked=1 OR ?=0) ORDER BY id`).bind(r.open ? 1 : 0)),
     listReviews(c.db, 3),
     listPackages(c.db, true),
   ]);
@@ -344,10 +344,17 @@ async function saveProduct(c, id) {
   const step = num(b.step, 'ধাপ', 50);
   if (step < 0.05) bad('ধাপ ঠিক নেই');
   const v = [text(b.name, 60, 'নাম'), text(b.cat, 30, 'বিভাগ'), text(b.emoji, 12, 'আইকন', false) || '🛒', text(b.unit, 15, 'একক'), step,
-    int(b.price, 'বিক্রির দাম'), int(b.cost, 'কেনা দাম'), num(b.weight, 'ওজন', 100), b.active ? 1 : 0];
-  if (id) await c.db.prepare(`UPDATE products SET name=?,cat=?,emoji=?,unit=?,step=?,price=?,cost=?,weight=?,active=?,checked=1 WHERE id=?`).bind(...v, Number(id)).run();
-  else id = (await c.db.prepare(`INSERT INTO products(name,cat,emoji,unit,step,price,cost,weight,active,checked) VALUES(?,?,?,?,?,?,?,?,?,1)`).bind(...v).run()).meta.last_row_id;
+    int(b.price, 'বিক্রির দাম'), int(b.cost, 'কেনা দাম'), num(b.weight, 'ওজন', 100), b.active ? 1 : 0, text(b.grp ?? '', 40, 'দল', false)];
+  if (id) await c.db.prepare(`UPDATE products SET name=?,cat=?,emoji=?,unit=?,step=?,price=?,cost=?,weight=?,active=?,grp=?,checked=1 WHERE id=?`).bind(...v, Number(id)).run();
+  else id = (await c.db.prepare(`INSERT INTO products(name,cat,emoji,unit,step,price,cost,weight,active,grp,checked,img) VALUES(?,?,?,?,?,?,?,?,?,?,1,COALESCE((SELECT img FROM products WHERE grp=? AND grp<>'' AND img<>'' ORDER BY id LIMIT 1),''))`).bind(...v, v.at(-1)).run()).meta.last_row_id;
   return { id: Number(id) };
+}
+// এক পাতার সব দাম একসাথে: [[id, বিক্রি, কেনা, চালু], ...]। সেভ করা মানেই দোকানদার দাম দেখেছেন
+async function savePrices(c) {
+  const b = await body(c), list = Array.isArray(b.items) ? b.items : [];
+  if (!list.length || list.length > 400) bad('কোনো দাম পাইনি');
+  const rows = list.map(x => { const [id, price, cost, on] = Array.isArray(x) ? x : []; return { id: int(id, 'পণ্য', 1e9), price: int(price, 'বিক্রির দাম') || bad('বিক্রির দাম ০ রাখা যাবে না'), cost: int(cost, 'কেনা দাম'), on: on ? 1 : 0 }; });
+  await c.db.prepare(`UPDATE products SET price=j.value->>'price', cost=j.value->>'cost', active=j.value->>'on', checked=1 FROM json_each(?) j WHERE products.id=j.value->>'id'`).bind(JSON.stringify(rows)).run();
 }
 async function savePackage(c, id) {
   const b = await body(c), items = Array.isArray(b.items) ? b.items : [];
@@ -472,6 +479,7 @@ const ROUTES = [
   ['GET', /^\/api\/admin\/data$/, 'admin', adminData],
   ['GET', /^\/api\/admin\/orders$/, 'admin', adminOrders],
   ['POST', /^\/api\/admin\/orders\/(\d+)$/, 'admin', adminOrder],
+  ['POST', /^\/api\/admin\/prices$/, 'admin', savePrices],
   ['POST', /^\/api\/admin\/products(?:\/(\d+))?$/, 'admin', saveProduct],
   ['POST', /^\/api\/admin\/packages(?:\/(\d+))?$/, 'admin', savePackage],
   ['POST', /^\/api\/admin\/check-prices$/, 'admin', checkAll],

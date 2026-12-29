@@ -12,11 +12,11 @@ export function h(tag, props = {}, ...kids) {
   el.append(...kids.flat(9).filter(x => x != null && x !== false).map(x => x instanceof Node ? x : String(x)));
   return el;
 }
-// নিজের তোলা ছবি থাকলে সেটা, না থাকলে শুরুর ৩৪টা পণ্যের জন্য রাখা ছবি, তাও না থাকলে আইকন
+// নিজের তোলা ছবি থাকলে সেটা, না থাকলে তালিকার সাথে রাখা ছবি, তাও না থাকলে আইকন
 export const pic = p => {
   const icon = h('span', { class: 'emoji', 'aria-hidden': 'true' }, p.emoji);
-  if (!p.photo && !(p.id <= 34)) return icon;
-  const img = h('img', { src: p.photo ? `/img/p/${p.id}?v=${p.photo}` : `/photos/${p.id}.webp`, alt: '', width: 400, height: 400, loading: 'lazy' });
+  if (!p.photo && !p.img) return icon;
+  const img = h('img', { src: p.photo ? `/img/p/${p.id}?v=${p.photo}` : `/photos/${p.img}.webp`, alt: '', width: 400, height: 400, loading: 'lazy' });
   img.addEventListener('error', () => img.replaceWith(icon));
   return img;
 };
